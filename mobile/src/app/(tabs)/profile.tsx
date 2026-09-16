@@ -1,6 +1,7 @@
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { AndroidUpdateCard } from '@/components/android-update-card';
+import { Icon, type IconName } from '@/components/icons';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
 import { Card, LoadingScreen, Screen, SectionTitle, TextButton } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
@@ -87,32 +88,18 @@ export default function ProfileScreen() {
 
     <SectionTitle>设置</SectionTitle>
     <View style={styles.actionList}>
-      <Pressable onPress={() => router.push('/food-packs')} style={styles.actionRow}>
-        <View style={styles.actionMain}><Text style={styles.actionTitle}>食品资料包</Text><Text style={styles.actionDescription}>Wi‑Fi 下载澳洲超市包装离线库；校验后启用，卸载不影响日记。</Text></View><Text style={styles.actionArrow}>›</Text>
-      </Pressable>
-      <Pressable onPress={() => router.push('/trends')} style={styles.actionRow}>
-        <View style={styles.actionMain}><Text style={styles.actionTitle}>饮食趋势</Text><Text style={styles.actionDescription}>查看 7/30 天平均、记录完整度和可执行建议。</Text></View><Text style={styles.actionArrow}>›</Text>
-      </Pressable>
-      <Pressable onPress={() => router.push('/data')} style={styles.actionRow}>
-        <View style={styles.actionMain}><Text style={styles.actionTitle}>备份、恢复和导出</Text><Text style={styles.actionDescription}>{lastBackupAt ? `最近备份 ${new Date(lastBackupAt).toLocaleString('zh-CN')}` : '导出 JSON 备份或 CSV 日志，也可从备份恢复。'}</Text></View><Text style={styles.actionArrow}>›</Text>
-      </Pressable>
-      <Pressable onPress={() => router.push('/privacy')} style={styles.actionRow}>
-        <View style={styles.actionMain}><Text style={styles.actionTitle}>隐私与数据说明</Text><Text style={styles.actionDescription}>查看本机保存内容和你的控制方式。</Text></View><Text style={styles.actionArrow}>›</Text>
-      </Pressable>
-      <Pressable onPress={() => router.push('/onboarding')} style={styles.actionRow}>
-        <View style={styles.actionMain}><Text style={styles.actionTitle}>重新查看使用指南</Text><Text style={styles.actionDescription}>了解记录方式、数据来源和使用边界。</Text></View><Text style={styles.actionArrow}>›</Text>
-      </Pressable>
-      <Pressable onPress={() => router.push('/feedback')} style={styles.actionRow}>
-        <View style={styles.actionMain}><Text style={styles.actionTitle}>提交本地反馈</Text><Text style={styles.actionDescription}>反馈先保存在本机，不会自动上传。</Text></View><Text style={styles.actionArrow}>›</Text>
-      </Pressable>
-      <Pressable onPress={() => router.push('/metrics')} style={styles.actionRow}>
-        <View style={styles.actionMain}><Text style={styles.actionTitle}>查看本地测试指标</Text><Text style={styles.actionDescription}>只显示动作次数，不记录具体搜索或反馈内容。</Text></View><Text style={styles.actionArrow}>›</Text>
-      </Pressable>
+      <SettingsRow icon="barcode" title="食品资料包" description="Wi‑Fi 下载或更新澳洲超市包装离线库；校验后启用，卸载不影响日记。" onPress={() => router.push('/food-packs')} />
+      <SettingsRow icon="chart" title="饮食趋势" description="查看 7/30 天平均、记录完整度和可执行建议。" onPress={() => router.push('/trends')} />
+      <SettingsRow icon="backup" title="备份、恢复和导出" description={lastBackupAt ? `最近备份 ${new Date(lastBackupAt).toLocaleString('zh-CN')}` : '导出 JSON 备份或 CSV 日志，也可从备份恢复。'} onPress={() => router.push('/data')} />
+      <SettingsRow icon="shield" title="隐私与数据说明" description="查看本机保存内容和你的控制方式。" onPress={() => router.push('/privacy')} />
+      <SettingsRow icon="info" title="重新查看使用指南" description="了解记录方式、数据来源和使用边界。" onPress={() => router.push('/onboarding')} />
+      <SettingsRow icon="chat" title="提交本地反馈" description="反馈先保存在本机，不会自动上传。" onPress={() => router.push('/feedback')} />
+      <SettingsRow icon="list" title="查看本地测试指标" description="只显示动作次数，不记录具体搜索或反馈内容。" onPress={() => router.push('/metrics')} />
     </View>
 
     <SectionTitle>数据原则</SectionTitle>
     <Card style={styles.principles}>
-      {['显示每条食物的数据来源和可信等级', '复杂菜肴明确标记为配方估算', '用户记录仅保存在本机，未来接云服务前重新征求同意', '不把健康数据用于广告画像'].map((item) => <View key={item} style={styles.principleRow}><Text style={styles.check}>✓</Text><Text style={styles.principleText}>{item}</Text></View>)}
+      {['显示每条食物的数据来源和可信等级', '复杂菜肴明确标记为配方估算', '用户记录仅保存在本机，未来接云服务前重新征求同意', '不把健康数据用于广告画像'].map((item) => <View key={item} style={styles.principleRow}><Icon name="check" color={colors.brand} size={16} /><Text style={styles.principleText}>{item}</Text></View>)}
     </Card>
 
     <AndroidUpdateCard />
@@ -129,6 +116,14 @@ export default function ProfileScreen() {
   </Screen>;
 }
 
+function SettingsRow({ icon, title, description, onPress }: { icon: IconName; title: string; description: string; onPress: () => void }) {
+  return <Pressable onPress={onPress} style={styles.actionRow}>
+    <View style={styles.actionIcon}><Icon name={icon} color={colors.brand} size={20} /></View>
+    <View style={styles.actionMain}><Text style={styles.actionTitle}>{title}</Text><Text style={styles.actionDescription}>{description}</Text></View>
+    <Icon name="chevronRight" color={colors.brand} size={18} />
+  </Pressable>;
+}
+
 const styles = StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5 },
   notice: { backgroundColor: colors.amberSoft, borderColor: '#E9CF9E' }, noticeTitle: { color: colors.amber, fontSize: 14, fontWeight: '800', marginBottom: spacing.sm }, noticeText: { color: colors.ink, fontSize: 13, lineHeight: 21 },
@@ -139,8 +134,8 @@ const styles = StyleSheet.create({
   presetDescription: { color: colors.inkMuted, fontSize: 12 }, presetValues: { alignItems: 'flex-end', gap: 4 }, presetEnergy: { color: colors.ink, fontSize: 13, fontWeight: '700' }, presetProtein: { color: colors.inkMuted, fontSize: 11 },
   unitRow: { flexDirection: 'row', gap: spacing.sm }, unitChip: { flex: 1, paddingVertical: 12, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center' },
   unitChipActive: { backgroundColor: colors.brand, borderColor: colors.brand }, unitChipText: { color: colors.inkMuted, fontSize: 14, fontWeight: '700' }, unitChipTextActive: { color: colors.white },
-  principles: { gap: spacing.md }, principleRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }, check: { color: colors.brand, fontSize: 16, fontWeight: '800' }, principleText: { flex: 1, color: colors.ink, fontSize: 13, lineHeight: 20 },
-  actionList: { overflow: 'hidden', backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border }, actionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }, actionMain: { flex: 1, gap: 3 }, actionTitle: { color: colors.ink, fontSize: 14, fontWeight: '700' }, actionDescription: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 }, actionArrow: { color: colors.brand, fontSize: 25, fontWeight: '300' },
+  principles: { gap: spacing.md }, principleRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }, principleText: { flex: 1, color: colors.ink, fontSize: 13, lineHeight: 20 },
+  actionList: { overflow: 'hidden', backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border }, actionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }, actionIcon: { width: 28, alignItems: 'center' }, actionMain: { flex: 1, gap: 3 }, actionTitle: { color: colors.ink, fontSize: 14, fontWeight: '700' }, actionDescription: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
   dataCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md }, dataText: { flex: 1, gap: 3 }, dataTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' }, dataDescription: { color: colors.inkMuted, fontSize: 12 },
   version: { color: colors.inkMuted, fontSize: 11, textAlign: 'center', marginTop: spacing.sm },
 });

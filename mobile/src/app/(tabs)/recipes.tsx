@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { FoodThumb } from '@/components/food-thumb';
 import { Card, LoadingScreen, Screen, SectionTitle } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -41,6 +42,7 @@ export default function RecipesScreen() {
     {compositeDishes.map((food) => {
       const estimate = compositionEstimate(food, foodIndex);
       return <Pressable key={food.id} onPress={() => router.push({ pathname: '/food/[id]', params: { id: food.id } })} style={styles.card}>
+        <View style={styles.dishPhoto}><FoodThumb food={food} size={72} /></View>
         <View style={styles.badge}><Text style={styles.badgeText}>单道</Text></View>
         <Text style={styles.name}>{food.nameZh}</Text>
         <Text style={styles.meta}>{estimate ? estimate.ingredients.map((item) => item.nameZh).join('、') : food.nameEn}</Text>
@@ -58,6 +60,7 @@ const styles = StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   card: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.lg, gap: 6 },
+  dishPhoto: { alignSelf: 'flex-start' },
   badge: { alignSelf: 'flex-start', backgroundColor: colors.brandSoft, borderRadius: radii.pill, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { color: colors.brandDark, fontSize: 11, fontWeight: '800' },
   name: { color: colors.ink, fontSize: 20, fontWeight: '800' },

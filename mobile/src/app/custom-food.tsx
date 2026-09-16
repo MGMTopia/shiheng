@@ -9,7 +9,8 @@ import type { CustomFoodDraft, FoodCategory } from '@/types/nutrition';
 
 const categories: { id: FoodCategory; label: string }[] = [
   { id: 'staple', label: '主食' }, { id: 'protein', label: '蛋白质' }, { id: 'vegetable', label: '蔬菜' },
-  { id: 'fruit', label: '水果' }, { id: 'dairy', label: '奶类' }, { id: 'mixed', label: '混合餐' }, { id: 'snack', label: '零食' },
+  { id: 'fruit', label: '水果' }, { id: 'dairy', label: '奶类' }, { id: 'drink', label: '饮料' },
+  { id: 'condiment', label: '调味' }, { id: 'mixed', label: '混合餐' }, { id: 'snack', label: '零食' },
 ];
 
 const initial = {

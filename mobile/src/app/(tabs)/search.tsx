@@ -1,13 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FoodRow } from '@/components/food-row';
+import { FoodThumb } from '@/components/food-thumb';
+import { Icon } from '@/components/icons';
 import { Card, PrimaryButton, Screen, SectionTitle } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { catalogMeta, catalogSourceFilters, foodCategories, loggedFoodIds, SEARCH_MAX_RESULTS, SEARCH_PAGE_SIZE, statusForFood } from '@/data/catalog-constants';
+import { FEATURED_PHOTO_IDS } from '@/data/food-images';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { mergedRecipes } from '@/data/recipes';
-import { formatEnergyPair, mealItemNames, recipeEnergyPerServe } from '@/domain/nutrition';
+import { displayFoodName, formatEnergyPair, mealItemNames, recipeEnergyPerServe } from '@/domain/nutrition';
 import { useDiary, usePersonalFoods, useRecipes } from '@/store/nutrition-store';
 import { incrementLocalMetric } from '@/services/local-metrics';
 import type { CatalogSourceFilter, Food, FoodCategory } from '@/types/nutrition';
@@ -45,6 +48,7 @@ export default function SearchScreen() {
       ...entries.map((entry) => entry.foodId),
       ...quickAdds.map((item) => item.id),
       ...suggested.flatMap((recipe) => recipe.items.map((item) => item.foodId)),
+      ...FEATURED_PHOTO_IDS,
     ], customFoods),
     [customFoods, entries, foods, suggested],
   );
@@ -69,11 +73,15 @@ export default function SearchScreen() {
     router.push({ pathname: '/food/[id]', params: { id: foodId, ...(dateKey ? { dateKey: Array.isArray(dateKey) ? dateKey[0] : dateKey } : {}) } });
   }, [dateKey]);
 
+  const listRef = useRef<FlatList<Food>>(null);
+  const scrollY = useRef(0);
   const submitSearch = () => incrementLocalMetric(results.length ? 'search_used' : 'search_empty').catch(() => undefined);
-  const loadMore = () => {
+  const loadMore = useCallback(() => {
     if (!canLoadMore) return;
+    const y = scrollY.current;
     setLimit((current) => Math.min(current + SEARCH_PAGE_SIZE, SEARCH_MAX_RESULTS));
-  };
+    requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: y, animated: false }));
+  }, [canLoadMore]);
 
   const renderItem = useCallback(({ item }: { item: Food }) => (
     <View style={styles.itemWrap}>
@@ -83,17 +91,28 @@ export default function SearchScreen() {
 
   const listHeader = (
     <View style={styles.header}>
-      <View><Text style={styles.title}>记这一餐</Text><Text style={styles.subtitle}>合菜、油量和份量在下一步确认。空白搜索显示常吃食物，输入后可搜澳洲官方库。</Text></View>
-      <View style={styles.searchBox}><Text style={styles.searchIcon}>⌕</Text><TextInput value={query} onChangeText={setQuery} onSubmitEditing={submitSearch} placeholder="青菜、bok choy、叉烧饭、9300652010794…" placeholderTextColor={colors.inkMuted} style={styles.input} autoCapitalize="none" returnKeyType="search" /></View>
+      <View><Text style={styles.title}>记这一餐</Text><Text style={styles.subtitle}>常用是精选入口。浏览全部请切「全库」。超市、澳洲官方、海外只是来源切片。</Text></View>
+      <View style={styles.searchBox}><Icon name="search" color={colors.brand} size={20} /><TextInput value={query} onChangeText={setQuery} onSubmitEditing={submitSearch} placeholder="青菜、bok choy、叉烧饭、9300652010794…" placeholderTextColor={colors.inkMuted} style={styles.input} autoCapitalize="none" returnKeyType="search" /></View>
 
       <Text style={styles.sectionLabel}>快速添加</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
         {quickAdds.map((item) => <Pressable key={item.id} onPress={() => openFood(item.id)} style={styles.quickChip}><Text style={styles.quickText}>{item.label}</Text></Pressable>)}
-        <Pressable onPress={() => router.push('/custom-food')} style={[styles.quickChip, styles.quickCustom]}><Text style={styles.quickCustomText}>自定义</Text></Pressable>
-        <Pressable onPress={() => router.push({ pathname: '/scan', params: dateKey ? { dateKey: Array.isArray(dateKey) ? dateKey[0] : dateKey } : {} })} style={[styles.quickChip, styles.quickCustom]}><Text style={styles.quickCustomText}>扫条码</Text></Pressable>
+        <Pressable onPress={() => router.push('/custom-food')} style={[styles.quickChip, styles.quickCustom]}><Icon name="plus" color={colors.brandDark} size={16} /><Text style={styles.quickCustomText}>自定义</Text></Pressable>
+        <Pressable onPress={() => router.push({ pathname: '/scan', params: dateKey ? { dateKey: Array.isArray(dateKey) ? dateKey[0] : dateKey } : {} })} style={[styles.quickChip, styles.quickCustom]}><Icon name="barcode" color={colors.brandDark} size={16} /><Text style={styles.quickCustomText}>扫条码</Text></Pressable>
       </ScrollView>
 
       {!showBrowse && <>
+        <SectionTitle>常吃菜</SectionTitle>
+        <View style={styles.photoGrid}>
+          {FEATURED_PHOTO_IDS.map((id) => {
+            const food = foodIndex[id];
+            if (!food) return null;
+            return <Pressable key={id} onPress={() => openFood(id)} style={styles.photoCard}>
+              <FoodThumb food={food} size={118} radius={16} style={styles.photo} />
+              <Text style={styles.photoName}>{displayFoodName(food)}</Text>
+            </Pressable>;
+          })}
+        </View>
         <SectionTitle action={<Pressable onPress={() => router.push('/recipes')}><Text style={styles.link}>全部菜谱</Text></Pressable>}>常吃套餐</SectionTitle>
         {suggested.map((recipe) => <Pressable key={recipe.id} onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })} style={styles.recipeCard}>
           <View style={styles.recipeMain}>
@@ -126,12 +145,13 @@ export default function SearchScreen() {
           <Text style={[styles.chipText, category === item.id && styles.chipTextActive]}>{item.label}</Text>
         </Pressable>)}
       </ScrollView>
-      <View style={styles.resultHeader}><Text style={styles.resultCount}>{results.length} 个结果</Text><Text style={styles.resultMeta}>{catalogueHint(catalogMeta.version)}</Text></View>
+      <View style={styles.resultHeader}><Text style={styles.resultCount}>{resultCountLabel(source, query, results.length)}</Text><Text style={styles.resultMeta}>{catalogueHint(catalogMeta.version)}</Text></View>
     </View>
   );
 
   return <Screen scroll={false}>
     <FlatList
+      ref={listRef}
       style={styles.list}
       data={results}
       keyExtractor={(item) => item.id}
@@ -140,20 +160,28 @@ export default function SearchScreen() {
       ListEmptyComponent={<View style={styles.empty}><Text style={styles.emptyTitle}>{emptyTitle(source)}</Text><Text style={styles.emptyText}>{emptyText(source)}</Text></View>}
       ListFooterComponent={<View style={styles.footer}>
         {canLoadMore ? <Pressable onPress={loadMore} style={styles.moreButton}><Text style={styles.moreText}>显示更多</Text></Pressable> : null}
-        <PrimaryButton label="＋ 创建自定义食品" onPress={() => router.push('/custom-food')} />
+        <PrimaryButton label="创建自定义食品" onPress={() => router.push('/custom-food')} />
       </View>}
       keyboardShouldPersistTaps="handled"
       initialNumToRender={12}
       maxToRenderPerBatch={8}
       windowSize={7}
-      onEndReached={loadMore}
-      onEndReachedThreshold={0.4}
+      onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
+      scrollEventThrottle={16}
     />
   </Screen>;
 }
 
 function catalogueHint(version: string) {
-  return `底库 ${version}`;
+  return `底库 ${version} · 全库 ${catalogMeta.counts.total ?? catalogMeta.counts.imported} 条`;
+}
+
+function resultCountLabel(source: CatalogSourceFilter, query: string, shown: number) {
+  const total = catalogMeta.counts.total ?? catalogMeta.counts.imported;
+  if (!query.trim() && source === 'common') return `常用 ${shown} 条 · 全库请切「全库」`;
+  if (!query.trim() && source === 'all') return `全库已显示 ${shown} 条 · 共 ${total} 条`;
+  if (!query.trim() && source === 'supermarket') return `超市包装已显示 ${shown} 条`;
+  return `本页 ${shown} 条`;
 }
 
 function emptyTitle(source: CatalogSourceFilter) {
@@ -181,17 +209,21 @@ const styles = StyleSheet.create({
   header: { gap: spacing.lg, paddingBottom: spacing.md },
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   searchBox: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.lg, backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, gap: spacing.md },
-  searchIcon: { fontSize: 25, color: colors.brand }, input: { flex: 1, color: colors.ink, fontSize: 15 },
+  input: { flex: 1, color: colors.ink, fontSize: 15 },
   sectionLabel: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   filterLabel: { color: colors.inkMuted, fontSize: 12, fontWeight: '700' },
   quickRow: { gap: spacing.sm, paddingRight: spacing.lg },
-  quickChip: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  quickChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   quickText: { color: colors.ink, fontSize: 14, fontWeight: '700' },
   quickCustom: { backgroundColor: colors.brandSoft, borderColor: '#C1DBC8' },
   quickCustomText: { color: colors.brandDark, fontSize: 14, fontWeight: '800' },
   recipeCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border },
   recipeMain: { flex: 1, gap: 4 }, recipeName: { color: colors.ink, fontSize: 16, fontWeight: '800' }, recipeMeta: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
   recipeEnergy: { color: colors.brandDark, fontSize: 11, fontWeight: '700', maxWidth: 108, textAlign: 'right' },
+  photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  photoCard: { width: '47%', gap: 8 },
+  photo: { width: '100%', height: 118, borderRadius: 16 },
+  photoName: { color: colors.ink, fontSize: 14, fontWeight: '700' },
   link: { color: colors.brand, fontSize: 13, fontWeight: '700' },
   chips: { gap: spacing.sm, paddingRight: spacing.lg },
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }, chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },

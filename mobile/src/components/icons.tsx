@@ -1,0 +1,121 @@
+import { type ComponentType } from 'react';
+import Svg, { Circle, Path, type CircleProps, type PathProps, type SvgProps } from 'react-native-svg';
+import { colors } from '@/constants/theme';
+
+const SvgMark = Svg as unknown as ComponentType<SvgProps>;
+const SvgPath = Path as unknown as ComponentType<PathProps>;
+const SvgCircle = Circle as unknown as ComponentType<CircleProps>;
+
+export type IconName =
+  | 'home'
+  | 'search'
+  | 'utensils'
+  | 'book'
+  | 'list'
+  | 'person'
+  | 'plus'
+  | 'minus'
+  | 'chevronRight'
+  | 'check'
+  | 'star'
+  | 'barcode'
+  | 'chart'
+  | 'shield'
+  | 'backup'
+  | 'chat'
+  | 'info'
+  | 'sun';
+
+type IconProps = {
+  name: IconName;
+  color?: string;
+  size?: number;
+  filled?: boolean;
+};
+
+const stroke = {
+  strokeWidth: 1.8,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+};
+
+export function Icon({ name, color = colors.ink, size = 24, filled = false }: IconProps) {
+  return (
+    <SvgMark width={size} height={size} viewBox="0 0 24 24" fill="none" accessibilityRole="image">
+      {renderIcon(name, color, filled)}
+    </SvgMark>
+  );
+}
+
+function renderIcon(name: IconName, color: string, filled: boolean) {
+  switch (name) {
+    case 'home':
+      return <SvgPath d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5.2v-6.2H10.2V21H5a1 1 0 0 1-1-1Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />;
+    case 'search':
+      return <>
+        <SvgCircle cx="11" cy="11" r="6.2" stroke={color} fill="none" {...stroke} />
+        <SvgPath d="m16 16 4 4" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'utensils':
+      return <>
+        <SvgPath d="M8 3.5v7.2c0 1.3-.8 2.3-2 2.3S4 12 4 10.7V3.5" stroke={color} fill="none" {...stroke} />
+        <SvgPath d="M6 3.5v17" stroke={color} fill="none" {...stroke} />
+        <SvgPath d="M10 3.5v7.2c0 1.3.8 2.3 2 2.3h.2V21" stroke={color} fill="none" {...stroke} />
+        <SvgPath d="M18.2 3.6c2.2 2.4 2.2 7.6 0 10.2L16 16.2V21" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'book':
+      return <>
+        <SvgPath d="M5 5.2A2.2 2.2 0 0 1 7.2 3h4.3v16.5H7.4A2.4 2.4 0 0 0 5 21.9Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M19 5.2A2.2 2.2 0 0 0 16.8 3H12.5v16.5h4.1A2.4 2.4 0 0 1 19 21.9Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+      </>;
+    case 'list':
+      return <>
+        <SvgPath d="M7 5h12v14H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M10 9h6M10 12.5h6M10 16h4" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'person':
+      return <>
+        <SvgCircle cx="12" cy="8" r="3.2" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M5.4 19.2c.7-3.2 3.3-5.2 6.6-5.2s5.9 2 6.6 5.2" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'plus':
+      return <SvgPath d="M12 5v14M5 12h14" stroke={color} fill="none" {...stroke} />;
+    case 'minus':
+      return <SvgPath d="M5 12h14" stroke={color} fill="none" {...stroke} />;
+    case 'chevronRight':
+      return <SvgPath d="m9 5 7 7-7 7" stroke={color} fill="none" {...stroke} />;
+    case 'check':
+      return <SvgPath d="m5 12.2 4.4 4.4L19 7.4" stroke={color} fill="none" {...stroke} />;
+    case 'star':
+      return <SvgPath d="m12 3.4 2.3 5.5 6 .5-4.5 3.9 1.4 5.8L12 16.4 6.8 19.1l1.4-5.8L3.7 9.4l6-.5Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />;
+    case 'barcode':
+      return <>
+        <SvgPath d="M5 6v12M8.2 6v12M10.4 6v12M14.8 6v12M17.2 6v12M19.5 6v12" stroke={color} fill="none" strokeWidth={1.6} strokeLinecap="round" />
+        <SvgPath d="M4 6v12" stroke={color} fill="none" strokeWidth={2.2} strokeLinecap="round" />
+      </>;
+    case 'chart':
+      return <>
+        <SvgPath d="M4 19h16" stroke={color} fill="none" {...stroke} />
+        <SvgPath d="M7 16V11M12 16V7M17 16v-5" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'shield':
+      return <SvgPath d="M12 3.2 19 6v6.2c0 4.2-2.9 7.2-7 8.6-4.1-1.4-7-4.4-7-8.6V6Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />;
+    case 'backup':
+      return <>
+        <SvgPath d="M7 7H5.4A2.4 2.4 0 0 0 3 9.4v9.2A2.4 2.4 0 0 0 5.4 21h13.2A2.4 2.4 0 0 0 21 18.6V9.4A2.4 2.4 0 0 0 18.6 7H17" stroke={color} fill="none" {...stroke} />
+        <SvgPath d="M8 10V5.8A1.8 1.8 0 0 1 9.8 4h4.4A1.8 1.8 0 0 1 16 5.8V10" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'chat':
+      return <SvgPath d="M5 17.6V7.4A2.4 2.4 0 0 1 7.4 5h9.2A2.4 2.4 0 0 1 19 7.4v6.2A2.4 2.4 0 0 1 16.6 16H9.2Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />;
+    case 'info':
+      return <>
+        <SvgCircle cx="12" cy="12" r="8.2" stroke={color} fill="none" {...stroke} />
+        <SvgPath d="M12 11v5.2M12 8.2h.01" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'sun':
+      return <>
+        <SvgCircle cx="12" cy="12" r="3.4" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M12 3.5v1.8M12 18.7v1.8M4.8 4.8l1.3 1.3M17.9 17.9l1.3 1.3M3.5 12h1.8M18.7 12h1.8M4.8 19.2l1.3-1.3M17.9 6.1l1.3-1.3" stroke={color} fill="none" {...stroke} />
+      </>;
+  }
+}

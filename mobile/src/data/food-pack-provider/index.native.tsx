@@ -1,5 +1,4 @@
 import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
 import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 import { AVAILABLE_FOOD_PACKS } from '@/data/available-food-packs';
 import {
@@ -15,10 +14,12 @@ import {
   disableFoodPack,
   downloadAndInstallFoodPack,
   enableFoodPack,
+  checkFoodPackRemoteUpdate,
   packDatabaseName,
   packDbFile,
   safeFileExists,
   uninstallFoodPack,
+  type FoodPackRemoteResult,
 } from '@/services/food-pack-install';
 
 type FoodPackContextValue = {
@@ -26,7 +27,9 @@ type FoodPackContextValue = {
   available: typeof AVAILABLE_FOOD_PACKS;
   busy: boolean;
   message: string;
+  remote: Record<string, FoodPackRemoteResult>;
   refresh: () => Promise<void>;
+  checkRemote: () => Promise<void>;
   download: (packId: string) => Promise<boolean>;
   enable: (packId: string) => Promise<boolean>;
   disable: (packId: string) => Promise<void>;
@@ -64,6 +67,7 @@ export function FoodPackProvider({ children }: PropsWithChildren) {
   const state = useSyncExternalStore(subscribeFoodPackInstall, getFoodPackInstallSnapshot, getFoodPackInstallSnapshot);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [remote, setRemote] = useState<Record<string, FoodPackRemoteResult>>({});
 
   useEffect(() => {
     void reloadFoodPackInstallSnapshot();
@@ -74,9 +78,6 @@ export function FoodPackProvider({ children }: PropsWithChildren) {
   }, []);
 
   const { repository, opened } = useMemo(() => {
-    if (Platform.OS === 'web') {
-      return { repository: main, opened: [] as { id: string; db: SQLiteDatabase }[] };
-    }
     const result = openEnabledPackRepositories(state.packs);
     return {
       repository: result.repositories.length ? createMergedFoodRepository(main, result.repositories) : main,
@@ -90,6 +91,24 @@ export function FoodPackProvider({ children }: PropsWithChildren) {
     }
   }, [opened]);
 
+  const checkRemote = useCallback(async () => {
+    setBusy(true);
+    setMessage('');
+    const next: Record<string, FoodPackRemoteResult> = {};
+    let updates = 0;
+    for (const pack of AVAILABLE_FOOD_PACKS) {
+      const result = await checkFoodPackRemoteUpdate(pack.id);
+      next[pack.id] = result;
+      if (result.status === 'update' || result.status === 'replaced') {
+        const installed = state.packs.some((row) => row.id === pack.id);
+        if (installed) updates += 1;
+      }
+    }
+    setRemote(next);
+    setBusy(false);
+    setMessage(updates ? `发现 ${updates} 个可更新资料包。请连接 Wi‑Fi 后下载。` : '资料包已是远程清单中的版本。');
+  }, [state.packs]);
+
   const download = useCallback(async (packId: string) => {
     setBusy(true);
     setMessage('');
@@ -99,7 +118,12 @@ export function FoodPackProvider({ children }: PropsWithChildren) {
       setMessage(result.error);
       return false;
     }
-    setMessage(`已安装并启用「${result.record.title}」（${result.record.foodCount} 条）。`);
+    setMessage(`已安装并启用「${result.record.title}」（${result.record.foodCount} 条 · v${result.record.version}）。`);
+    setRemote((current) => {
+      const next = { ...current };
+      delete next[packId];
+      return next;
+    });
     await refresh();
     return true;
   }, [refresh]);
@@ -140,12 +164,14 @@ export function FoodPackProvider({ children }: PropsWithChildren) {
     available: AVAILABLE_FOOD_PACKS,
     busy,
     message,
+    remote,
     refresh,
+    checkRemote,
     download,
     enable,
     disable,
     uninstall,
-  }), [state, busy, message, refresh, download, enable, disable, uninstall]);
+  }), [state, busy, message, remote, refresh, checkRemote, download, enable, disable, uninstall]);
 
   return (
     <FoodPackContext.Provider value={value}>

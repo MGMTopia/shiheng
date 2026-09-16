@@ -8,11 +8,11 @@
  * Publish Release assets from the output directory (see packs/.../README.md).
  */
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import {
-  createWriteStream, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync,
+  createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { finished } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
@@ -86,15 +86,17 @@ const foods = chosen.map((row) => rowToFood(row, { updatedAt }));
 mkdirSync(outDir, { recursive: true });
 const dbPath = join(outDir, 'foods.db');
 if (existsSync(dbPath)) unlinkSync(dbPath);
-
-function sqlLiteral(value) {
-  return `'${String(value).replaceAll("'", "''")}'`;
+const leftoverSql = join(outDir, '.build.sql');
+if (existsSync(leftoverSql)) unlinkSync(leftoverSql);
+for (const name of readdirSync(outDir)) {
+  if (name.endsWith('.foods.db.gz')) unlinkSync(join(outDir, name));
 }
 
 const builtAt = new Date().toISOString();
-const sqlParts = [
-  'PRAGMA journal_mode = DELETE;',
-  `CREATE TABLE foods (
+const db = new DatabaseSync(dbPath);
+db.exec('PRAGMA journal_mode = DELETE');
+db.exec(`
+  CREATE TABLE foods (
     id TEXT PRIMARY KEY,
     cluster_id TEXT NOT NULL,
     category TEXT NOT NULL,
@@ -107,62 +109,61 @@ const sqlParts = [
     name_en TEXT NOT NULL,
     search_extra TEXT NOT NULL,
     json TEXT NOT NULL
-  );`,
-  `CREATE VIRTUAL TABLE foods_fts USING fts5(
+  );
+`);
+db.exec(`
+  CREATE VIRTUAL TABLE foods_fts USING fts5(
     id UNINDEXED,
     search,
     tokenize = 'unicode61 remove_diacritics 2'
-  );`,
-  'BEGIN;',
-];
-
-for (const food of foods) {
-  sqlParts.push(`INSERT INTO foods (
+  );
+`);
+const insertFood = db.prepare(`
+  INSERT INTO foods (
     id, cluster_id, category, is_featured, is_supermarket, is_fsanz, is_overseas,
     has_composition, name_zh, name_en, search_extra, json
-  ) VALUES (
-    ${sqlLiteral(food.id)},
-    ${sqlLiteral(food.id)},
-    ${sqlLiteral(food.category)},
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`);
+const insertFts = db.prepare('INSERT INTO foods_fts (id, search) VALUES (?, ?)');
+db.exec('BEGIN');
+for (const food of foods) {
+  insertFood.run(
+    food.id,
+    food.id,
+    food.category,
     0,
-    ${food.tags.includes('supermarket') ? 1 : 0},
-    0, 0, 0,
-    ${sqlLiteral(food.nameZh)},
-    ${sqlLiteral(food.nameEn)},
-    ${sqlLiteral(searchExtra(food))},
-    ${sqlLiteral(JSON.stringify(food))}
-  );`);
-  sqlParts.push(`INSERT INTO foods_fts (id, search) VALUES (${sqlLiteral(food.id)}, ${sqlLiteral(searchText(food))});`);
+    food.tags.includes('supermarket') ? 1 : 0,
+    0,
+    0,
+    0,
+    food.nameZh,
+    food.nameEn,
+    searchExtra(food),
+    JSON.stringify(food),
+  );
+  insertFts.run(food.id, searchText(food));
 }
-
-sqlParts.push(
-  'COMMIT;',
-  'CREATE INDEX IF NOT EXISTS foods_cluster_id ON foods(cluster_id);',
-  'CREATE INDEX IF NOT EXISTS foods_category ON foods(category);',
-  `CREATE TABLE catalog_meta (
+db.exec('COMMIT');
+db.exec('CREATE INDEX IF NOT EXISTS foods_cluster_id ON foods(cluster_id)');
+db.exec('CREATE INDEX IF NOT EXISTS foods_category ON foods(category)');
+db.exec(`
+  CREATE TABLE catalog_meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
-  );`,
-  `INSERT INTO catalog_meta (key, value) VALUES ('packId', ${sqlLiteral(packId)});`,
-  `INSERT INTO catalog_meta (key, value) VALUES ('version', ${sqlLiteral(packVersion)});`,
-  `INSERT INTO catalog_meta (key, value) VALUES ('builtAt', ${sqlLiteral(builtAt)});`,
-  `INSERT INTO catalog_meta (key, value) VALUES ('foodCount', ${sqlLiteral(String(foods.length))});`,
-  `INSERT INTO catalog_meta (key, value) VALUES ('source', 'open-food-facts');`,
-  `INSERT INTO catalog_meta (key, value) VALUES ('licence', 'ODbL-1.0');`,
-);
-
-const sqlPath = join(outDir, '.build.sql');
-writeFileSync(sqlPath, sqlParts.join('\n'));
-const sqlite = spawnSync('sqlite3', [dbPath], {
-  input: readFileSync(sqlPath),
-  encoding: 'utf8',
-  maxBuffer: 64 * 1024 * 1024,
-});
-unlinkSync(sqlPath);
-if (sqlite.status !== 0) {
-  console.error(sqlite.stderr || sqlite.stdout || 'sqlite3 failed');
-  process.exit(1);
+  );
+`);
+const insertMeta = db.prepare('INSERT INTO catalog_meta (key, value) VALUES (?, ?)');
+for (const [key, value] of Object.entries({
+  packId,
+  version: packVersion,
+  builtAt,
+  foodCount: String(foods.length),
+  source: 'open-food-facts',
+  licence: 'ODbL-1.0',
+})) {
+  insertMeta.run(key, value);
 }
+db.close();
 
 const dbSha = sha256File(dbPath);
 const archiveName = `${packId}-v${packVersion}.foods.db.gz`;
@@ -177,7 +178,7 @@ const manifest = {
   version: packVersion,
   title: '澳洲超市包装食品包',
   titleEn: 'AU supermarket packaged foods',
-  description: 'Open Food Facts Australia 高质量包装食品离线包（约 500–2000 条）。Wi‑Fi 下手动下载，校验后启用。',
+  description: 'Open Food Facts Australia 高质量包装食品离线包（约 500–4000 条）。Wi‑Fi 下手动下载，校验后启用。',
   descriptionEn: 'Higher-quality Open Food Facts Australia packaged products for offline barcode/search. Manual Wi‑Fi download only.',
   foodCount: foods.length,
   sha256: {

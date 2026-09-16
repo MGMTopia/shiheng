@@ -61,6 +61,59 @@ export function resolvePackAssetUrl(manifest: FoodPackManifest, asset: string): 
     .replaceAll('{asset}', asset);
 }
 
+/** GitHub `main` copy is the live catalog pointer so an old APK can discover a newer pack. */
+export function packCatalogManifestUrl(packId: string): string {
+  return `https://raw.githubusercontent.com/MGMTopia/shiheng/main/mobile/packs/${packId}/manifest.json`;
+}
+
+export function packManifestLookupUrls(packId: string, bundled: FoodPackManifest): string[] {
+  const urls = [
+    packCatalogManifestUrl(packId),
+    resolvePackAssetUrl(bundled, bundled.assets?.manifest || 'manifest.json'),
+  ];
+  return [...new Set(urls.map((url) => url.trim()).filter(Boolean))];
+}
+
+/** Compare dotted pack versions (`1.0.2` > `1.0.0`). Non-numeric segments compare as strings. */
+export function comparePackVersions(left: string, right: string): number {
+  const parts = (value: string) => value.trim().replace(/^v/i, '').split(/[.+-]/);
+  const a = parts(left);
+  const b = parts(right);
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i += 1) {
+    const rawA = a[i] ?? '0';
+    const rawB = b[i] ?? '0';
+    const numA = /^\d+$/.test(rawA) ? Number(rawA) : Number.NaN;
+    const numB = /^\d+$/.test(rawB) ? Number(rawB) : Number.NaN;
+    if (Number.isFinite(numA) && Number.isFinite(numB)) {
+      if (numA !== numB) return numA < numB ? -1 : 1;
+      continue;
+    }
+    if (rawA !== rawB) return rawA < rawB ? -1 : 1;
+  }
+  return 0;
+}
+
+export type PackRemoteCheck =
+  | { status: 'current'; remote: FoodPackManifest }
+  | { status: 'update'; remote: FoodPackManifest }
+  | { status: 'replaced'; remote: FoodPackManifest };
+
+export function classifyPackRemote(input: {
+  installedVersion?: string;
+  installedSha256?: string;
+  remote: FoodPackManifest;
+}): PackRemoteCheck {
+  const { installedVersion, installedSha256, remote } = input;
+  if (!installedVersion) return { status: 'update', remote };
+  if (comparePackVersions(installedVersion, remote.version) < 0) return { status: 'update', remote };
+  const remoteSha = remote.sha256['foods.db'];
+  if (installedSha256 && remoteSha && installedSha256.toLowerCase() !== remoteSha.toLowerCase()) {
+    return { status: 'replaced', remote };
+  }
+  return { status: 'current', remote };
+}
+
 /**
  * expo-sqlite's `defaultDatabaseDirectory` is a bare absolute path on Android/iOS
  * (e.g. `/data/.../files/SQLite`), while expo-file-system's `File`/`Directory`

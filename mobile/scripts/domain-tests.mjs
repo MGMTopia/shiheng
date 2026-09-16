@@ -125,7 +125,7 @@ assert.ok(foods.some((food) => food.tags.includes('usda-sr-legacy')), '应包含
 assert.ok(foods.some((food) => food.tags.includes('usda-fndds')), '应包含筛选后的 USDA FNDDS');
 assert.ok(foodsById['ausnut-29101001'].nutrientsPer100g.fibreG < 5, '啤酒纤维不应被能量列误映射');
 assert.ok(catalog.searchCatalog({}).length < 200, '空白搜索只应返回常用食物');
-assert.ok(catalog.searchCatalog({ officialOnly: true }).length <= 30, '官方库搜索应分页');
+assert.ok(catalog.searchCatalog({ officialOnly: true }).length <= catalog.SEARCH_PAGE_SIZE, '官方库搜索应分页');
 assert.ok(catalog.searchCatalog({ query: 'milk' }).some((food) => food.tags.includes('fsanz')), 'milk 应命中 FSANZ 条目');
 assert.ok(foodsById['char-siu-rice'], '应包含叉烧饭');
 assert.ok(foodsById['egg-boiled'], '应包含水煮蛋');
@@ -236,7 +236,7 @@ for (const [id, composition] of Object.entries(compositions.dishCompositions)) {
 
 assert.ok(recipes.starterRecipes.every((recipe) => recipe.items.length >= 2), '套餐应包含不止一道菜');
 assert.ok(!('composition' in recipes.starterRecipes[0]), '套餐不是单道复合菜');
-assert.ok(catalog.searchCatalog({ source: 'official' }).length <= 30, '来源筛选澳洲官方应分页');
+assert.ok(catalog.searchCatalog({ source: 'official' }).length <= catalog.SEARCH_PAGE_SIZE, '来源筛选澳洲官方应分页');
 assert.ok(catalog.searchCatalog({ source: 'common' }).length < 200, '常用来源空白搜索只返回常用食物');
 
 const { existsSync, readFileSync } = await import('node:fs');
@@ -257,7 +257,7 @@ const sqliteFoods = createSqliteFoodRepository({
   },
 });
 assert.ok(sqliteFoods.search({}).length < 200, 'SQLite 空白搜索只应返回常用食物');
-assert.ok(sqliteFoods.search({ officialOnly: true }).length <= 30, 'SQLite 官方库搜索应分页');
+assert.ok(sqliteFoods.search({ officialOnly: true }).length <= catalog.SEARCH_PAGE_SIZE, 'SQLite 官方库搜索应分页');
 assert.ok(sqliteFoods.search({ query: 'milk' }).some((food) => food.tags.includes('fsanz')), 'SQLite milk 应命中 FSANZ 条目');
 const sqliteEggHits = sqliteFoods.search({ query: '水煮蛋' });
 assert.ok(sqliteEggHits.some((food) => food.id === 'egg-boiled' || food.alternateSources?.some((item) => item.foodId === 'egg-boiled')), 'SQLite 水煮蛋搜索应覆盖家常条目');
@@ -444,7 +444,7 @@ assert.ok(existsSync(packManifestPath), '应提交 pack-au-supermarket/manifest.
 const packManifest = foodPack.parseFoodPackManifest(readFileSync(packManifestPath, 'utf8'));
 assert.ok(packManifest, 'manifest 应可解析');
 assert.equal(packManifest.id, 'pack-au-supermarket');
-assert.ok(packManifest.foodCount >= 500 && packManifest.foodCount <= 2000, '资料包规模应在 500–2000');
+assert.ok(packManifest.foodCount >= 500 && packManifest.foodCount <= 4000, '资料包规模应在 500–4000');
 assert.ok(packManifest.sha256['foods.db'], 'manifest 应含 foods.db sha256');
 assert.match(packManifest.licence, /ODbL/i);
 assert.match(packManifest.attribution, /Open Food Facts/i);
@@ -455,7 +455,7 @@ assert.equal(typeof resolvedFoodsUrl, 'string', 'resolvePackAssetUrl 必须返�
 assert.match(resolvedFoodsUrl, /^https:\/\//, '资料包下载 URL 必须是 https 字符串');
 assert.equal(
   resolvedFoodsUrl,
-  'https://github.com/MGMTopia/shiheng/releases/download/pack-au-supermarket-v1.0.0/foods.db',
+  `https://github.com/MGMTopia/shiheng/releases/download/pack-au-supermarket-v${packManifest.version}/foods.db`,
 );
 assert.equal(foodPack.assertHttpUrl(resolvedFoodsUrl), resolvedFoodsUrl);
 assert.throws(() => foodPack.assertHttpUrl({ url: resolvedFoodsUrl }), /资料包下载地址无效/);
@@ -577,4 +577,24 @@ assert.deepEqual(foodPack.enabledPackIds(packState), []);
 packState = foodPack.removePackRecord(packState, 'pack-au-supermarket');
 assert.equal(packState.packs.length, 0, '卸载应移除安装记录');
 
-console.log('Domain checks passed: nutrition math, shared meals, recipes vs foods, sources, catalog quality, persistence, backup, trends, and food packs (AC1–AC7).');
+assert.equal(foodPack.comparePackVersions('1.0.0', '1.0.0'), 0);
+assert.equal(foodPack.comparePackVersions('1.0.0', '1.0.1'), -1, 'AC8: 更高版本视为可更新');
+assert.equal(foodPack.comparePackVersions('1.0.2', '1.0.1'), 1);
+assert.equal(foodPack.classifyPackRemote({ installedVersion: packManifest.version, remote: packManifest }).status, 'current');
+assert.equal(foodPack.classifyPackRemote({
+  installedVersion: '1.0.0',
+  remote: { ...packManifest, version: '1.0.1' },
+}).status, 'update', 'AC8: 远程版本更高时应提示更新');
+assert.equal(foodPack.classifyPackRemote({
+  installedVersion: '1.0.0',
+  installedSha256: 'aa',
+  remote: { ...packManifest, version: '1.0.0', sha256: { ...packManifest.sha256, 'foods.db': 'bb' } },
+}).status, 'replaced', 'AC8: 同版本哈希变化应提示重新下载');
+assert.match(foodPack.packCatalogManifestUrl('pack-au-supermarket'), /raw\.githubusercontent\.com\/MGMTopia\/shiheng\/main\/mobile\/packs\/pack-au-supermarket\/manifest\.json/);
+assert.ok(foodPack.packManifestLookupUrls('pack-au-supermarket', packManifest).includes(foodPack.packCatalogManifestUrl('pack-au-supermarket')));
+const privacySource = readFileSync(fileURLToPath(new URL('../src/app/privacy.tsx', import.meta.url)), 'utf8');
+assert.match(privacySource, /不会静默自动更新资料包/);
+assert.match(privacySource, /手动检查 GitHub/);
+assert.match(privacySource, /Wi‑Fi 下于启动时向 Expo 查询/);
+
+console.log('Domain checks passed: nutrition math, shared meals, recipes vs foods, sources, catalog quality, persistence, backup, trends, food packs (AC1–AC7), and remote pack updates (AC8).');

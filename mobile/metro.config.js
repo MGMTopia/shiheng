@@ -7,6 +7,17 @@ for (const ext of ['db', 'wasm']) {
   }
 }
 
+const previousResolveRequest = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (platform === 'web' && (moduleName === 'expo-sqlite' || moduleName.startsWith('expo-sqlite/'))) {
+    return { type: 'empty' };
+  }
+  if (previousResolveRequest) {
+    return previousResolveRequest(context, moduleName, platform);
+  }
+  return context.resolveRequest(context, moduleName, platform);
+};
+
 const previousEnhance = config.server?.enhanceMiddleware;
 config.server = {
   ...config.server,

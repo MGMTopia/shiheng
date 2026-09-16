@@ -5,13 +5,15 @@ import { userLabelFoods } from '@/data/generated/user-label-foods';
 import { packagedFoods } from '@/data/packaged-foods';
 import { foods as seedFoods } from '@/data/seed-foods';
 import { inferChineseNames, sanitizeInheritedNames } from '@/domain/catalog-groups';
+import { classifyFoodCategory } from '@/domain/food-category';
 import type { Food } from '@/types/nutrition';
 
 export { foodCategories } from '@/data/seed-foods';
 
 function withComposition(food: Food): Food {
   const composition = dishCompositions[food.id];
-  return composition ? { ...food, composition } : food;
+  const categorized = { ...food, category: classifyFoodCategory(food) };
+  return composition ? { ...categorized, composition } : categorized;
 }
 
 function uniqueByBarcode(list: Food[]): Food[] {

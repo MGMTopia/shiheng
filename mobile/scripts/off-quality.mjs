@@ -4,7 +4,9 @@
  */
 
 export const PACK_MIN = 500;
-export const PACK_MAX = 2000;
+export const PACK_MAX = 4000;
+/** Slim APK / web memory catalog. Extra packaged foods go in the optional pack. */
+export const MAIN_OFF_MAX = 650;
 
 export function number(value) {
   const parsed = typeof value === 'number' ? value : Number(value);

@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon } from '@/components/icons';
 import { Card, PrimaryButton, Screen, SourceBadge } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -68,7 +69,7 @@ export default function RecipeDetailScreen() {
     <View style={styles.section}><Text style={styles.sectionLabel}>合菜分食</Text><Card style={styles.shareCard}>
       <View style={styles.servingCard}>
         <View style={styles.servingCopy}><Text style={styles.servingName}>几个人吃</Text></View>
-        <View style={styles.stepper}><Pressable onPress={() => changePeople(sharedWith - 1)} style={styles.stepButton}><Text style={styles.stepText}>−</Text></Pressable><Text style={styles.servingValue}>{sharedWith}</Text><Pressable onPress={() => changePeople(sharedWith + 1)} style={styles.stepButton}><Text style={styles.stepText}>＋</Text></Pressable></View>
+        <View style={styles.stepper}><Pressable onPress={() => changePeople(sharedWith - 1)} style={styles.stepButton}><Icon name="minus" color={colors.brand} size={16} /></Pressable><Text style={styles.servingValue}>{sharedWith}</Text><Pressable onPress={() => changePeople(sharedWith + 1)} style={styles.stepButton}><Icon name="plus" color={colors.brand} size={16} /></Pressable></View>
       </View>
       <Text style={styles.shareHint}>默认按人数均分，也可改成你实际吃到的份额。</Text>
       <Text style={styles.shareHint}>我吃了大约</Text>
@@ -102,7 +103,7 @@ const styles = StyleSheet.create({
   servingName: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flexShrink: 0 },
   stepButton: { width: 38, height: 38, borderRadius: radii.pill, backgroundColor: colors.brandSoft, alignItems: 'center', justifyContent: 'center' },
-  stepText: { color: colors.brand, fontSize: 20, fontWeight: '700' }, servingValue: { minWidth: 28, color: colors.ink, fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  servingValue: { minWidth: 28, color: colors.ink, fontSize: 17, fontWeight: '800', textAlign: 'center' },
   shareHint: { color: colors.inkMuted, fontSize: 12, fontWeight: '600', lineHeight: 18 },
   portionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   portionChip: { width: '31%', paddingVertical: 10, borderRadius: radii.pill, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },

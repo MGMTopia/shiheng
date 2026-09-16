@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PACK_MAX, PACK_MIN, selectQualityRows } from './off-quality.mjs';
+import { MAIN_OFF_MAX, PACK_MIN, selectQualityRows } from './off-quality.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const mobileRoot = join(root, '..');
@@ -30,7 +30,7 @@ for (const line of readFileSync(sourcePath, 'utf8').split(/\n/)) {
   try { products.push(JSON.parse(line)); } catch { /* skip */ }
 }
 
-const { accepted, chosen, belowMin } = selectQualityRows(products, { min: PACK_MIN, max: PACK_MAX });
+const { accepted, chosen, belowMin } = selectQualityRows(products, { min: PACK_MIN, max: MAIN_OFF_MAX });
 if (belowMin) {
   console.error(`Only ${chosen.length} quality AU products; need at least ${PACK_MIN}.`);
   process.exit(1);

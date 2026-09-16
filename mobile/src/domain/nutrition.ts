@@ -104,7 +104,7 @@ export function scaleNutrients(nutrients: Nutrients, factor: number): Nutrients 
 }
 
 export function foodSupportsOilLevel(food: Food): boolean {
-  if (food.tags.includes('drink') || food.category === 'fruit' || food.category === 'dairy') return false;
+  if (food.tags.includes('drink') || food.category === 'fruit' || food.category === 'dairy' || food.category === 'drink' || food.category === 'condiment') return false;
   if (food.tags.includes('supermarket') || food.tags.includes('packaged')) return false;
   if (food.composition) {
     return food.composition.ingredients.some((item) => item.foodId === 'cooking-oil' && item.grams > 0);
@@ -167,6 +167,8 @@ export function groupContribution(food: Food): FoodGroupTotals {
     case 'dairy': return { vegetableServes: 0, grainServes: 0, proteinServes: 0.3, fruitServes: 0 };
     case 'mixed': return { vegetableServes: 0.4, grainServes: 0.35, proteinServes: 0.5, fruitServes: 0 };
     case 'fruit': return { vegetableServes: 0, grainServes: 0, proteinServes: 0, fruitServes: 1 };
+    case 'drink': return { vegetableServes: 0, grainServes: 0, proteinServes: 0, fruitServes: 0 };
+    case 'condiment': return { vegetableServes: 0, grainServes: 0, proteinServes: 0, fruitServes: 0 };
     case 'snack': return { vegetableServes: 0, grainServes: 0.2, proteinServes: 0, fruitServes: 0 };
   }
 }

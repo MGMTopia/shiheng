@@ -6,7 +6,7 @@ Offline packaged-food resource pack for 食衡. **Not** bundled into the APK.
 
 - `manifest.json` — pack metadata, ODbL attribution, SHA-256 hashes
 - `foods.db` — SQLite catalog (same `foods` / `foods_fts` schema as the main catalog)
-- `pack-au-supermarket-v1.0.0.foods.db.gz` — gzip of `foods.db` for smaller GitHub Release uploads
+- `pack-au-supermarket-v1.0.1.foods.db.gz` — gzip of `foods.db` for smaller GitHub Release uploads
 
 ## Regenerate
 
@@ -22,13 +22,13 @@ Quality filters match `import:off` (AU/GTIN 93, name, barcode ≥8, energy, some
 
 ## Publish to GitHub Release
 
-Create a release tagged `pack-au-supermarket-v1.0.0` and attach:
+Create a release tagged `pack-au-supermarket-v1.0.1` and attach:
 
 | Asset | Expected SHA-256 |
 | --- | --- |
-| `foods.db` | `4c213ad2aebf3f9d894c769a035731dc0b6913b8aee4780298fdfd61ad845bc5` |
+| `foods.db` | `994984a0284bdb52eab3cd1d94d58e4e4b3104a80ed08c50744f48199a6cd5b4` |
 | `manifest.json` | (commit this file; app also fetches it) |
-| `pack-au-supermarket-v1.0.0.foods.db.gz` | `c53cb142bf5129df5843980555b42e4b5576edadfbdb805c8047d5d3d6eca684` |
+| `pack-au-supermarket-v1.0.1.foods.db.gz` | `515ca22cdc63c6a2463a0c6a7405d314b5a0194a170232de6004e5cf1cb327ba` |
 
 Download URL pattern used by the app:
 
@@ -36,7 +36,7 @@ Download URL pattern used by the app:
 
 Example foods.db URL:
 
-`https://github.com/MGMTopia/shiheng/releases/download/pack-au-supermarket-v1.0.0/foods.db`
+`https://github.com/MGMTopia/shiheng/releases/download/pack-au-supermarket-v1.0.1/foods.db`
 
 ## Licence
 
@@ -44,4 +44,4 @@ Open Food Facts Australia packaged foods (ODbL 1.0)
 
 Contains information from Open Food Facts (https://openfoodfacts.org/), which is made available under the Open Database License (ODbL 1.0). Product data is community-contributed; always prefer the package label.
 
-Current build: **612** foods (from 612 quality matches), version **1.0.0**, created **2026-09-09T05:15:43.747Z**.
+Current build: **3987** foods (from 3987 quality matches), version **1.0.1**, created **2026-09-16T02:57:48.857Z**.

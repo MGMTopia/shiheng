@@ -1,6 +1,9 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BrandMarkTile } from '@/components/brand-mark';
+import { Icon } from '@/components/icons';
+import { LocalPhoto } from '@/components/food-thumb';
+import { EMPTY_STATE_PHOTO } from '@/data/food-images';
 import { RingStat } from '@/components/ring-stat';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
 import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton } from '@/components/ui';
@@ -41,7 +44,7 @@ export default function TodayScreen() {
     <StorageRecoveryBanner />
     <View style={styles.header}>
       <View>
-        <Text style={styles.greeting}>{hello}，{profile.firstName.trim() || '朋友'}</Text>
+        <View style={styles.greetingRow}><Icon name="sun" color={colors.amber} size={18} filled /><Text style={styles.greeting}>{hello}，{profile.firstName.trim() || '朋友'}</Text></View>
         <Text style={styles.eyebrow}>{date}</Text>
       </View>
       <Pressable onPress={() => router.push('/recipes')} accessibilityLabel="家庭菜谱"><BrandMarkTile size={40} /></Pressable>
@@ -137,6 +140,13 @@ export default function TodayScreen() {
 
     <PrimaryButton label="＋ 记录这一餐" onPress={() => router.push('/(tabs)/search')} />
 
+    {todayEntries.length === 0 ? (
+      <View style={styles.emptyToday}>
+        <LocalPhoto source={EMPTY_STATE_PHOTO} style={styles.emptyPhoto} />
+        <Text style={styles.emptyText}>还没有记录。先记一顿家常饭。</Text>
+      </View>
+    ) : null}
+
     <SectionTitle action={<TextButton label="查看全部" onPress={() => router.push('/(tabs)/log')} />}>今日餐次</SectionTitle>
     {(['breakfast', 'lunch', 'dinner', 'snack'] as MealType[]).map((meal) => {
       const mealCards = cards.filter((card) => card.meal === meal);
@@ -174,6 +184,7 @@ export default function TodayScreen() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  greetingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   greeting: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   eyebrow: { color: colors.inkMuted, fontSize: 13, marginTop: 4 },
   heroCard: { gap: spacing.md },
@@ -200,5 +211,7 @@ const styles = StyleSheet.create({
   mealEnergy: { color: colors.inkMuted, fontSize: 12, fontWeight: '600' },
   mealFoods: { color: colors.ink, fontSize: 14, lineHeight: 22 },
   shareNote: { color: colors.inkMuted, fontSize: 11, lineHeight: 17 },
+  emptyToday: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  emptyPhoto: { width: '100%', height: 180, borderRadius: 20 },
   emptyText: { color: colors.inkMuted, fontSize: 13 },
 });

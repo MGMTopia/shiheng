@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon } from '@/components/icons';
 import { Card, PrimaryButton, Screen, TextButton } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -59,17 +60,17 @@ export default function LogEntryScreen() {
     </View>
     <View style={styles.section}><Text style={styles.label}>份量</Text>
       <View style={styles.row}>
-        <Pressable onPress={() => setServings((value) => Math.max(0.5, value - 0.5))} style={styles.step}><Text style={styles.stepText}>−</Text></Pressable>
+        <Pressable onPress={() => setServings((value) => Math.max(0.5, value - 0.5))} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
         <Text style={styles.date}>{servings} × {food.servingLabel}</Text>
-        <Pressable onPress={() => setServings((value) => Math.min(5, value + 0.5))} style={styles.step}><Text style={styles.stepText}>＋</Text></Pressable>
+        <Pressable onPress={() => setServings((value) => Math.min(5, value + 0.5))} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
       </View>
     </View>
     {showOil ? <View style={styles.section}><Text style={styles.label}>用油</Text><View style={styles.chips}>{oilLevels.map((level) => <Pressable key={level} onPress={() => setOilLevel(level)} style={[styles.chip, oilLevel === level && styles.chipActive]}><Text style={[styles.chipText, oilLevel === level && styles.chipTextActive]}>{oilLevelLabels[level]}</Text></Pressable>)}</View></View> : null}
     <View style={styles.section}><Text style={styles.label}>合菜</Text>
       <View style={styles.row}>
-        <Pressable onPress={() => { const people = Math.max(1, sharedWith - 1); setSharedWith(people); setPortionShare(defaultPortionShare(people)); }} style={styles.step}><Text style={styles.stepText}>−</Text></Pressable>
+        <Pressable onPress={() => { const people = Math.max(1, sharedWith - 1); setSharedWith(people); setPortionShare(defaultPortionShare(people)); }} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
         <Text style={styles.date}>{sharedWith} 人</Text>
-        <Pressable onPress={() => { const people = Math.min(8, sharedWith + 1); setSharedWith(people); setPortionShare(defaultPortionShare(people)); }} style={styles.step}><Text style={styles.stepText}>＋</Text></Pressable>
+        <Pressable onPress={() => { const people = Math.min(8, sharedWith + 1); setSharedWith(people); setPortionShare(defaultPortionShare(people)); }} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
       </View>
       <View style={styles.chips}>{portionChoices.map((choice) => <Pressable key={choice.label} onPress={() => setPortionShare(choice.value)} style={[styles.chip, Math.abs(portionShare - choice.value) < 0.02 && styles.chipActive]}><Text style={[styles.chipText, Math.abs(portionShare - choice.value) < 0.02 && styles.chipTextActive]}>{choice.label}</Text></Pressable>)}</View>
     </View>

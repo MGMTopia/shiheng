@@ -1,6 +1,7 @@
 import { SEARCH_MAX_RESULTS, SEARCH_PAGE_SIZE, loggedFoodIds, resolveSource } from '@/data/catalog-constants';
 import type { FoodRepository, FoodSearchQuery } from '@/data/food-repository-types';
 import { attachCustomSources, buildClusterIndex, collapseSearchHits } from '@/domain/catalog-groups';
+import { compareFoodBrowseOrder, FOOD_CATEGORY_ORDER } from '@/domain/food-category';
 import { bestCatalogSearchScore, matchesFoodQuery } from '@/domain/nutrition';
 import { extractIngredientTokens, normalizeFoodQuery } from '@/domain/search';
 import type { Food } from '@/types/nutrition';
@@ -71,7 +72,7 @@ export function createSqliteFoodRepository(sql: SqlQuery): FoodRepository {
       const logged = new Set(loggedFoodIds(entries));
       const verified = new Set(verifiedFoodIds);
       const customIds = new Set(customFoods.map((food) => food.id));
-      const browseAll = source === 'official' || source === 'overseas' || source === 'supermarket' || source === 'logged';
+      const browseAll = source === 'all' || source === 'official' || source === 'overseas' || source === 'supermarket' || source === 'logged';
       const pageSize = Math.min(Math.max(1, limit), SEARCH_MAX_RESULTS);
 
       let rows: FoodRow[] = [];
@@ -103,6 +104,7 @@ export function createSqliteFoodRepository(sql: SqlQuery): FoodRepository {
       const byId = new Map(catalog.map((food) => [food.id, food]));
       const ctx = { favouriteFoodIds, logged, featuredIds, customIds };
       collapsed.sort((a, b) => {
+        if (source === 'all' && !needle) return compareFoodBrowseOrder(a, b);
         const delta = bestCatalogSearchScore(b, byId, query, ctx) - bestCatalogSearchScore(a, byId, query, ctx);
         return delta !== 0 ? delta : a.nameEn.localeCompare(b.nameEn);
       });
@@ -201,8 +203,11 @@ function loadFiltered(
   limit: number,
 ): FoodRow[] {
   const filter = foodWhere(source, category, logged, verified);
+  const order = source === 'all'
+    ? `CASE category ${FOOD_CATEGORY_ORDER.map((item, index) => `WHEN '${item}' THEN ${index}`).join(' ')} ELSE 99 END, name_zh`
+    : 'name_zh';
   return sql.all<FoodRow>(
-    `SELECT id, cluster_id, json FROM foods WHERE ${filter.sql} LIMIT ?`,
+    `SELECT id, cluster_id, json FROM foods WHERE ${filter.sql} ORDER BY ${order} LIMIT ?`,
     [...filter.params, limit],
   );
 }

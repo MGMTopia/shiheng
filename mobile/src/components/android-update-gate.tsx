@@ -4,7 +4,7 @@ import { androidUpdatesEnabled } from '@/services/android-updates';
 
 /**
  * Applies a pending EAS Update on Android release builds.
- * Availability is detected by expo-updates (ON_LOAD); this gate does not poll on foreground.
+ * Availability is detected by expo-updates (WIFI_ONLY on launch); this gate does not poll on foreground.
  */
 export function AndroidUpdateGate() {
   const { isUpdateAvailable, isUpdatePending, isDownloading } = Updates.useUpdates();

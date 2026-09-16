@@ -45,7 +45,7 @@ type UnknownRecord = Record<string, unknown>;
 
 const MEALS: readonly MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const OIL_LEVELS: readonly OilLevel[] = ['light', 'normal', 'restaurant'];
-const FOOD_CATEGORIES: readonly FoodCategory[] = ['staple', 'protein', 'vegetable', 'fruit', 'dairy', 'mixed', 'snack'];
+const FOOD_CATEGORIES: readonly FoodCategory[] = ['staple', 'protein', 'vegetable', 'fruit', 'dairy', 'mixed', 'snack', 'drink', 'condiment'];
 const SOURCE_TYPES: readonly FoodSource['type'][] = ['official', 'label', 'recipe', 'demo'];
 const SOURCE_REGIONS: readonly FoodSource['region'][] = ['AU', 'CN', 'AU/CN', 'US'];
 const SOURCE_CONFIDENCE: readonly FoodSource['confidence'][] = ['high', 'medium', 'estimate'];

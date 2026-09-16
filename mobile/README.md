@@ -105,7 +105,9 @@ pnpm pack:build     # 生成 packs/pack-au-supermarket/{manifest.json,foods.db,.
 
 发布：创建 GitHub Release，tag 形如 `pack-au-supermarket-v1.0.0`，上传 `foods.db`、`manifest.json` 与可选的 `*.foods.db.gz`。期望 SHA-256 写在 `packs/pack-au-supermarket/manifest.json` 与同目录 `README.md`。应用优先从 Release 下载；若尚未发布，会回退到 `raw.githubusercontent.com/.../mobile/packs/...`。
 
-应用内路径：我的 → 食品资料包。启用后搜索/条码离线合并（自定义食品优先）；卸载只删资料包文件，不删日记。
+应用内路径：我的 → 食品资料包。可「检查远程更新」读取 `main` 上的 `manifest.json`，再 Wi‑Fi 下载 GitHub Release 里的新 `foods.db`。不会静默自动更新。启用后搜索/条码离线合并（自定义食品优先）；卸载只删资料包文件，不删日记。
+
+发布新版资料包时：提高 `FOOD_PACK_VERSION`、提交新的 `packs/pack-au-supermarket/manifest.json` 到 `main`，并创建对应 tag 的 GitHub Release。旧安装包靠 `main` 上的清单发现新版本，不必先发程序 OTA。
 
 ## 安卓封闭测试安装包
 
@@ -116,11 +118,11 @@ cd mobile
 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-android-apk.mjs
 ```
 
-生成文件：`mobile/release/shiheng-1.0.0-closed-trial.apk`。上传密钥在 `mobile/credentials/`（已 gitignore），覆盖安装必须使用同一把密钥。
+生成文件：`mobile/release/shiheng-1.0.3-closed-trial.apk`。上传密钥在 `mobile/credentials/`（已 gitignore），覆盖安装必须使用同一把密钥。
 
 在安卓手机上：把 APK 拷到手机 → 允许该文件管理器安装未知应用 → 打开安装。流程包含引导、搜索、记餐、日志、自定义食品、隐私、反馈和本机清除。卸载会删除沙箱数据，且已关闭系统备份。
 
-**自动更新**走 Expo `expo-updates` + EAS Update。未配置 `EAS_PROJECT_ID` 时更新关闭，安装包可独立使用。OTA 渠道只有两个：`preview`（封闭测试 APK）和 `production`。登录后：
+**程序远程更新**走 Expo `expo-updates` + EAS Update，与资料包更新分开。未配置 `EAS_PROJECT_ID` 时程序更新关闭，安装包可独立使用。配置后仅在 **Wi‑Fi** 下于启动时检查 JS/资源包，也可在「我的」手动检查。OTA 渠道只有两个：`preview`（封闭测试 APK）和 `production`。登录后：
 
 ```powershell
 npx eas-cli login
@@ -128,6 +130,8 @@ npx eas-cli init
 npx eas-cli update:configure
 npx eas-cli build -p android --profile preview
 ```
+
+打本机 APK 且要带上程序更新通道时，先设置 `EAS_PROJECT_ID` 再跑 `build-android-apk.mjs`（`app.config.js` 会写入 `updates.url`）。资料包更新不依赖该变量。
 
 Expo Go 和网页不会拉取该更新。改原生依赖或升 `version`（`appVersion` 策略）后需要重新出安卓包。
 

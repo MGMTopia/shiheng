@@ -9,6 +9,7 @@ import {
 } from '@/data/catalog-constants';
 import { featuredFoods, foods } from '@/data/foods';
 import { attachCustomSources, buildClusterIndex, clusterMembers, collapseSearchHits, presentCluster } from '@/domain/catalog-groups';
+import { compareFoodBrowseOrder } from '@/domain/food-category';
 import { bestCatalogSearchScore, catalogStatus, matchesFoodQuery } from '@/domain/nutrition';
 import type { CatalogSourceFilter, CatalogStatus, Food, FoodCategory, FoodLogEntry } from '@/types/nutrition';
 
@@ -89,7 +90,7 @@ export function searchCatalog(options: {
   const customIds = new Set(customFoods.map((food) => food.id));
   const needle = query.trim();
   const featuredIds = new Set(featuredFoods.map((food) => food.id));
-  const browseAll = source === 'official' || source === 'overseas' || source === 'supermarket' || source === 'logged';
+  const browseAll = source === 'all' || source === 'official' || source === 'overseas' || source === 'supermarket' || source === 'logged';
   const catalog = mergedFoodCatalog(customFoods);
   const index = customFoods.length ? buildClusterIndex(catalog) : clusterOf;
 
@@ -110,6 +111,7 @@ export function searchCatalog(options: {
   const byId = new Map(catalog.map((food) => [food.id, food]));
   const ctx = { favouriteFoodIds, logged, featuredIds, customIds };
   const results = collapsed.sort((a, b) => {
+    if (source === 'all' && !needle) return compareFoodBrowseOrder(a, b);
     const delta = bestCatalogSearchScore(b, byId, query, ctx) - bestCatalogSearchScore(a, byId, query, ctx);
     return delta !== 0 ? delta : a.nameEn.localeCompare(b.nameEn);
   });

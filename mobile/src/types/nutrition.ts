@@ -1,5 +1,5 @@
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
-export type FoodCategory = 'staple' | 'protein' | 'vegetable' | 'fruit' | 'dairy' | 'mixed' | 'snack';
+export type FoodCategory = 'staple' | 'protein' | 'vegetable' | 'fruit' | 'dairy' | 'mixed' | 'snack' | 'drink' | 'condiment';
 export type EnergyUnit = 'kj' | 'kcal';
 export type OilLevel = 'light' | 'normal' | 'restaurant';
 
@@ -52,7 +52,7 @@ export type DishComposition = {
   note?: string;
 };
 
-export type CatalogSourceFilter = 'common' | 'logged' | 'supermarket' | 'official' | 'overseas';
+export type CatalogSourceFilter = 'common' | 'all' | 'logged' | 'supermarket' | 'official' | 'overseas';
 
 export type AlternateSource = {
   foodId: string;
@@ -73,6 +73,8 @@ export type Food = {
   barcode?: string; brand?: string; stores?: Supermarket[]; overseasReference?: OverseasReference;
   composition?: DishComposition;
   alternateSources?: AlternateSource[];
+  /** Saved pack shot URL from the computer-side map. Not fetched from Open Food Facts at runtime. */
+  imageUrl?: string;
 };
 
 /** A single catalog item the user typed in. Not a multi-dish recipe. */

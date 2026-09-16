@@ -1,6 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FoodHero } from '@/components/food-thumb';
+import { FOOD_PHOTOS } from '@/data/food-images';
+import { Icon } from '@/components/icons';
 import { Card, PrimaryButton, Screen, SourceBadge, TextButton } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { packagedFoods } from '@/data/packaged-foods';
@@ -86,7 +89,11 @@ export default function FoodDetailScreen() {
   };
 
   return <Screen>
-    <View style={styles.heading}><View style={styles.titleRow}><Text style={styles.title}>{displayFoodName(titleFood ?? food)}</Text><SourceBadge confidence={food.source.confidence} dataset={food.source.dataset} /><Pressable onPress={() => toggleFavourite(food.id)} style={styles.favoriteButton}><Text style={styles.favoriteText}>{favouriteFoodIds.includes(food.id) ? '★ 已收藏' : '☆ 收藏'}</Text></Pressable></View><Text style={styles.subtitle}>{[food.nameEn, food.category === 'mixed' ? '家常菜' : food.source.region === 'US' ? '美国对照' : '澳洲食物'].join(' · ')}</Text></View>
+    <View style={styles.heading}><View style={styles.titleRow}><Text style={styles.title}>{displayFoodName(titleFood ?? food)}</Text><SourceBadge confidence={food.source.confidence} dataset={food.source.dataset} /><Pressable onPress={() => toggleFavourite(food.id)} style={styles.favoriteButton}><Icon name="star" color={colors.amber} size={16} filled={favouriteFoodIds.includes(food.id)} /><Text style={styles.favoriteText}>{favouriteFoodIds.includes(food.id) ? '已收藏' : '收藏'}</Text></Pressable></View><Text style={styles.subtitle}>{[food.nameEn, food.category === 'mixed' ? '家常菜' : food.source.region === 'US' ? '美国对照' : '澳洲食物'].join(' · ')}</Text></View>
+    <FoodHero food={food} />
+    {food.barcode && (food.tags.includes('supermarket') || food.source.dataset === 'open-food-facts') && !FOOD_PHOTOS[food.id] ? (
+      <Text style={styles.sourceDate}>包装图来自 Open Food Facts 社区，不是超市官方商品图。</Text>
+    ) : null}
     <View style={styles.section}>
       <Text style={styles.sectionLabel}>资料来源</Text>
       {sources.map((item) => {
@@ -114,7 +121,7 @@ export default function FoodDetailScreen() {
 
     <View style={styles.section}><Text style={styles.sectionLabel}>份量</Text><Card style={styles.servingCard}>
       <View style={styles.servingCopy}><Text style={styles.servingName} numberOfLines={2}>{food.servingLabel}</Text><Text style={styles.servingGrams}>{food.servingGrams}{massUnit} × {servings}{remembered ? ' · 上次份量' : ''}</Text></View>
-      <View style={styles.stepper}><Pressable onPress={() => { setMassText(null); setServings((value) => Math.max(0.5, value - 0.5)); }} style={styles.stepButton}><Text style={styles.stepText}>−</Text></Pressable><Text style={styles.servingValue}>{servings}</Text><Pressable onPress={() => { setMassText(null); setServings((value) => Math.min(5, value + 0.5)); }} style={styles.stepButton}><Text style={styles.stepText}>＋</Text></Pressable></View>
+      <View style={styles.stepper}><Pressable onPress={() => { setMassText(null); setServings((value) => Math.max(0.5, value - 0.5)); }} style={styles.stepButton}><Icon name="minus" color={colors.brand} size={16} /></Pressable><Text style={styles.servingValue}>{servings}</Text><Pressable onPress={() => { setMassText(null); setServings((value) => Math.min(5, value + 0.5)); }} style={styles.stepButton}><Icon name="plus" color={colors.brand} size={16} /></Pressable></View>
     </Card>
     <View style={styles.massRow}>
       <TextInput
@@ -141,7 +148,7 @@ export default function FoodDetailScreen() {
     <View style={styles.section}><Text style={styles.sectionLabel}>合菜分食</Text><Card style={styles.shareCard}>
       <View style={styles.servingCard}>
         <View style={styles.servingCopy}><Text style={styles.servingName}>几个人吃</Text></View>
-        <View style={styles.stepper}><Pressable onPress={() => changePeople(sharedWith - 1)} style={styles.stepButton}><Text style={styles.stepText}>−</Text></Pressable><Text style={styles.servingValue}>{sharedWith}</Text><Pressable onPress={() => changePeople(sharedWith + 1)} style={styles.stepButton}><Text style={styles.stepText}>＋</Text></Pressable></View>
+        <View style={styles.stepper}><Pressable onPress={() => changePeople(sharedWith - 1)} style={styles.stepButton}><Icon name="minus" color={colors.brand} size={16} /></Pressable><Text style={styles.servingValue}>{sharedWith}</Text><Pressable onPress={() => changePeople(sharedWith + 1)} style={styles.stepButton}><Icon name="plus" color={colors.brand} size={16} /></Pressable></View>
       </View>
       <Text style={styles.shareHint}>默认按人数均分，也可改成你实际吃到的份额。</Text>
       <Text style={styles.shareHint}>我吃了大约</Text>
@@ -174,7 +181,7 @@ export default function FoodDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  heading: { gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }, title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 14 }, favoriteButton: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: colors.amberSoft }, favoriteText: { color: colors.amber, fontSize: 12, fontWeight: '700' },
+  heading: { gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }, title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 14 }, favoriteButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: colors.amberSoft }, favoriteText: { color: colors.amber, fontSize: 12, fontWeight: '700' },
   sourceChoice: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.lg, gap: 4, borderWidth: 1, borderColor: colors.border },
   sourceChoiceActive: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
   estimateCard: { backgroundColor: colors.surface, gap: 6 }, estimateEnergy: { color: colors.brandDark, fontSize: 13, fontWeight: '700', marginTop: 2 }, sourceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.sm }, sourceLabel: { color: colors.brandDark, fontSize: 12, fontWeight: '800', flex: 1 },
@@ -188,7 +195,7 @@ const styles = StyleSheet.create({
   massInput: { minHeight: 44, minWidth: 96, borderWidth: 1, borderColor: colors.border, borderRadius: radii.sm, paddingHorizontal: spacing.md, color: colors.ink, backgroundColor: colors.surface, fontSize: 16, fontWeight: '700' },
   massUnit: { color: colors.ink, fontSize: 14, fontWeight: '700' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flexShrink: 0 },
-  stepButton: { width: 38, height: 38, borderRadius: radii.pill, backgroundColor: colors.brandSoft, alignItems: 'center', justifyContent: 'center' }, stepText: { color: colors.brand, fontSize: 20, fontWeight: '700' }, servingValue: { minWidth: 28, color: colors.ink, fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  stepButton: { width: 38, height: 38, borderRadius: radii.pill, backgroundColor: colors.brandSoft, alignItems: 'center', justifyContent: 'center' }, servingValue: { minWidth: 28, color: colors.ink, fontSize: 17, fontWeight: '800', textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   portionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },

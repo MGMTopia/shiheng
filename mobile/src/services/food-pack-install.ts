@@ -9,6 +9,8 @@ import {
   emptyFoodPackInstallState,
   parseFoodPackInstallState,
   parseFoodPackManifest,
+  packManifestLookupUrls,
+  classifyPackRemote,
   removePackRecord,
   resolvePackAssetUrl,
   setPackEnabled,
@@ -16,6 +18,7 @@ import {
   assertHttpUrl,
   toAbsoluteFileUri,
   upsertPackRecord,
+  type PackRemoteCheck,
   type FoodPackInstallRecord,
   type FoodPackInstallState,
   type FoodPackManifest,
@@ -99,11 +102,40 @@ async function fetchText(url: string): Promise<string> {
 }
 
 function candidateUrls(manifest: FoodPackManifest, asset: string): string[] {
-  const primary = assertHttpUrl(resolvePackAssetUrl(manifest, asset));
-  const fallback = assertHttpUrl(
-    `https://raw.githubusercontent.com/MGMTopia/shiheng/main/mobile/packs/${manifest.id}/${asset}`,
-  );
-  return primary === fallback ? [primary] : [primary, fallback];
+  const urls = [
+    assertHttpUrl(resolvePackAssetUrl(manifest, asset)),
+    assertHttpUrl(`https://raw.githubusercontent.com/MGMTopia/shiheng/main/mobile/packs/${manifest.id}/${asset}`),
+  ];
+  return [...new Set(urls)];
+}
+
+export async function fetchRemotePackManifest(packId: string): Promise<FoodPackManifest | null> {
+  const available = findAvailableFoodPack(packId);
+  if (!available) return null;
+  for (const rawUrl of packManifestLookupUrls(packId, available.manifest)) {
+    try {
+      const remote = parseFoodPackManifest(await fetchText(assertHttpUrl(rawUrl)));
+      if (remote && remote.id === packId) return remote;
+    } catch {
+      // try next candidate
+    }
+  }
+  return available.manifest;
+}
+
+export type FoodPackRemoteResult = PackRemoteCheck | { status: 'missing'; error: string };
+
+export async function checkFoodPackRemoteUpdate(packId: string): Promise<FoodPackRemoteResult> {
+  const available = findAvailableFoodPack(packId);
+  if (!available) return { status: 'missing', error: '未知资料包。' };
+  const remote = await fetchRemotePackManifest(packId);
+  if (!remote) return { status: 'missing', error: '暂时无法读取远程资料包清单。' };
+  const installed = (await loadFoodPackInstallState()).packs.find((pack) => pack.id === packId);
+  return classifyPackRemote({
+    installedVersion: installed?.version,
+    installedSha256: installed?.foodsDbSha256,
+    remote,
+  });
 }
 
 function ensureParentDirectory(file: File): void {
@@ -138,18 +170,8 @@ export async function downloadAndInstallFoodPack(packId: string): Promise<Downlo
     if (!available) return { ok: false, error: '未知资料包。' };
 
     const localHint = available.manifest;
-    let manifest = localHint;
-    for (const url of candidateUrls(localHint, localHint.assets.manifest || 'manifest.json')) {
-      try {
-        const remote = parseFoodPackManifest(await fetchText(url));
-        if (remote && remote.id === packId) {
-          manifest = remote;
-          break;
-        }
-      } catch {
-        // try next candidate / keep bundled manifest
-      }
-    }
+    const remote = await fetchRemotePackManifest(packId);
+    const manifest = remote ?? localHint;
 
     const expected = manifest.sha256['foods.db'];
     const dest = packDbFile(packId);

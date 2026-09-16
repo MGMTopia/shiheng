@@ -14,10 +14,10 @@ export function AndroidUpdateCard() {
 
   const enabled = androidUpdatesEnabled();
   const status = !enabled
-    ? '当前会话未启用远程更新。网页不会拉取更新；正式安卓包会在启动时自动检查。'
+    ? '当前会话未启用程序远程更新。未配置 EAS 项目时安装包可独立使用；网页和 Expo Go 不会拉取程序更新。资料包更新在「食品资料包」里手动检查。'
     : currentlyRunning.isEmbeddedLaunch
-      ? '正在使用安装包内的程序。启动时会自动检查更新，下载完成后会重启应用。'
-      : '正在使用已下载的更新。饮食记录仍只保存在本机，不会随更新上传。';
+      ? '正在使用安装包内的程序。有 Wi‑Fi 时启动会检查程序更新，下载完成后会重启应用。'
+      : '正在使用已下载的程序更新。饮食记录仍只保存在本机，不会随更新上传。';
 
   const check = async () => {
     setBusy(true);

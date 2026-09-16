@@ -7,7 +7,7 @@ import { useSession } from '@/store/nutrition-store';
 
 export default function FoodPacksScreen() {
   const { hydrated } = useSession();
-  const { available, state, busy, message, download, enable, disable, uninstall } = useFoodPacks();
+  const { available, state, busy, message, remote, download, enable, disable, uninstall, checkRemote } = useFoodPacks();
   if (!hydrated) return <LoadingScreen />;
 
   const installedIds = new Set(state.packs.map((pack) => pack.id));
@@ -16,7 +16,7 @@ export default function FoodPacksScreen() {
   return <Screen>
     <View>
       <Text style={styles.title}>食品资料包</Text>
-      <Text style={styles.subtitle}>可选离线包装食品库。仅在 Wi‑Fi 下手动下载，校验通过后才启用。不会写入 APK，也不会自动更新。</Text>
+      <Text style={styles.subtitle}>可选离线包装食品库。下载和更新都要你手动点，且仅在 Wi‑Fi 下进行。不会写入 APK，也不会在后台静默更新。</Text>
     </View>
 
     {Platform.OS === 'web' ? (
@@ -24,20 +24,38 @@ export default function FoodPacksScreen() {
         <Text style={styles.noticeTitle}>网页版不可用</Text>
         <Text style={styles.noticeText}>资料包下载与启用仅支持手机应用。网页仍使用随包底库。</Text>
       </Card>
-    ) : null}
+    ) : (
+      <View style={styles.checkRow}>
+        <PrimaryButton
+          label={busy ? '处理中…' : '检查远程更新'}
+          onPress={() => { void checkRemote(); }}
+          disabled={busy}
+        />
+      </View>
+    )}
 
     <SectionTitle>可下载</SectionTitle>
     {available.map((pack) => {
       const installed = state.packs.find((row) => row.id === pack.id);
-      const manifest = pack.manifest;
+      const remoteStatus = remote[pack.id];
+      const remoteManifest = remoteStatus && remoteStatus.status !== 'missing' ? remoteStatus.remote : undefined;
+      const manifest = remoteManifest ?? pack.manifest;
+      const canUpdate = Boolean(installed) && (remoteStatus?.status === 'update' || remoteStatus?.status === 'replaced');
       return <Card key={pack.id} style={styles.packCard}>
         <Text style={styles.packTitle}>{manifest.title}</Text>
         {manifest.titleEn ? <Text style={styles.packTitleEn}>{manifest.titleEn}</Text> : null}
         <Text style={styles.packBody}>{manifest.description}</Text>
         <Text style={styles.packMeta}>
-          {manifest.foodCount} 条 · v{manifest.version} · {manifest.licence}
-          {installed ? ` · 本机${installed.enabled ? '已启用' : '已停用'}` : ' · 未安装'}
+          {manifest.foodCount} 条 · 远程 v{manifest.version} · {manifest.licence}
+          {installed ? ` · 本机 v${installed.version}${installed.enabled ? ' 已启用' : ' 已停用'}` : ' · 未安装'}
         </Text>
+        {canUpdate ? (
+          <Text style={styles.updateHint}>
+            {remoteStatus.status === 'replaced'
+              ? `远程清单替换了 v${remoteStatus.remote.version} 的文件，可重新下载校验。`
+              : `发现 v${remoteStatus.remote.version}（本机 v${installed?.version ?? '—'}）。`}
+          </Text>
+        ) : null}
         <View style={styles.actions}>
           {!installed ? (
             <PrimaryButton
@@ -56,6 +74,22 @@ export default function FoodPacksScreen() {
             />
           ) : (
             <>
+              {canUpdate ? (
+                <PrimaryButton
+                  label={busy ? '处理中…' : `Wi‑Fi 更新到 v${remoteStatus.remote.version}`}
+                  onPress={() => {
+                    Alert.alert(
+                      '更新食品资料包？',
+                      '请确认已连接 Wi‑Fi。会下载新清单中的 foods.db 并重新校验。日记记录不会删除。',
+                      [
+                        { text: '取消', style: 'cancel' },
+                        { text: '更新', onPress: () => { void download(pack.id); } },
+                      ],
+                    );
+                  }}
+                  disabled={busy || Platform.OS === 'web'}
+                />
+              ) : null}
               {installed.enabled ? (
                 <Pressable disabled={busy} onPress={() => { void disable(pack.id); }} style={styles.secondaryBtn}>
                   <Text style={styles.secondaryBtnText}>停用</Text>
@@ -108,6 +142,7 @@ export default function FoodPacksScreen() {
 const styles = StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
+  checkRow: { marginTop: spacing.sm },
   notice: { backgroundColor: colors.amberSoft, borderColor: '#E9CF9E' },
   noticeTitle: { color: colors.amber, fontSize: 14, fontWeight: '800', marginBottom: spacing.sm },
   noticeText: { color: colors.ink, fontSize: 13, lineHeight: 21 },
@@ -116,6 +151,7 @@ const styles = StyleSheet.create({
   packTitleEn: { color: colors.inkMuted, fontSize: 12 },
   packBody: { color: colors.inkMuted, fontSize: 13, lineHeight: 20 },
   packMeta: { color: colors.inkMuted, fontSize: 12 },
+  updateHint: { color: colors.brandDark, fontSize: 13, lineHeight: 20, fontWeight: '700' },
   actions: { gap: spacing.sm, marginTop: spacing.sm },
   secondaryBtn: {
     minHeight: 44, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.border,
