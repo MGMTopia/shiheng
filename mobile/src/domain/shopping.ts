@@ -38,9 +38,26 @@ export function buildShoppingList(
   plan: WeekPlan,
   recipes: Recipe[],
   foodsById: Record<string, Food>,
+  lookupIngredient: (id: string) => Food | undefined = (id) => foodsById[id],
 ): ShoppingItem[] {
   const totals = new Map<string, ShoppingItem>();
+  // A home-style dish is not something you buy: list what goes into it, scaled to the amount eaten.
   const add = (food: Food, grams: number) => {
+    const composition = food.composition;
+    if (composition && composition.yieldGrams > 0) {
+      const factor = grams / composition.yieldGrams;
+      let expanded = false;
+      for (const ingredient of composition.ingredients) {
+        const part = lookupIngredient(ingredient.foodId);
+        if (!part) continue;
+        addRaw(part, ingredient.grams * factor);
+        expanded = true;
+      }
+      if (expanded) return;
+    }
+    addRaw(food, grams);
+  };
+  const addRaw = (food: Food, grams: number) => {
     const current = totals.get(food.id);
     if (current) current.grams += grams;
     else totals.set(food.id, {
@@ -68,7 +85,7 @@ export function buildShoppingList(
     }
   }
 
-  return [...totals.values()].sort((a, b) => a.aisle.localeCompare(b.aisle) || a.nameZh.localeCompare(b.nameZh, 'zh'));
+  return [...totals.values()].map((item) => ({ ...item, grams: Math.round(item.grams) })).sort((a, b) => a.aisle.localeCompare(b.aisle) || a.nameZh.localeCompare(b.nameZh, 'zh'));
 }
 
 export function upsertPlanSlot(plan: WeekPlan, slot: MealPlanSlot): WeekPlan {

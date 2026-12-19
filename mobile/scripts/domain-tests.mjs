@@ -683,6 +683,9 @@ const variety = fun.weeklyVariety([mk('v1', 0), mk('f1', 2), mk('r1', 1), mk('v1
 assert.equal(variety.plants.length, 2, '植物多样性按种类去重');
 assert.ok(variety.colours.includes('green') && variety.colours.includes('purple'));
 assert.ok(!variety.newThisWeek.includes('白米饭'), '以前吃过的不算新尝试');
+const dishVariety = fun.weeklyVariety([mk('tomato-egg', 0)], { 'tomato-egg': foodsById['tomato-egg'] }, today, (id) => foodsById[id]);
+assert.ok(dishVariety.plants.some((name) => name.includes('番茄')), '番茄炒蛋里的番茄要算进植物多样性');
+assert.ok(!dishVariety.plants.some((name) => /油/.test(name)), '少量用油不算一种植物');
 assert.equal(fun.walkMinutes(400), 100);
 assert.equal(fun.daysSinceLastEntry([mk('v1', 3)], today), 3);
 assert.match(fun.comebackMessage(3), /没关系/);
@@ -693,6 +696,7 @@ assert.equal(emptyTitle.title, '神秘食客');
 const overlay = await import('../src/domain/overlay.ts');
 const drinks = await import('../src/domain/drinks.ts');
 const shopping = await import('../src/domain/shopping.ts');
+const prepRecipeBase = { nameZh: '测试', nameEn: 'Test', createdAt: '2026-12-19T00:00:00.000Z', loggedCount: 0, kind: 'household', source: foodsById['tomato-egg'].source };
 const sodium = await import('../src/domain/sodium.ts');
 const compare = await import('../src/domain/compare.ts');
 const mealPrep = await import('../src/domain/meal-prep.ts');
@@ -712,6 +716,10 @@ assert.ok(drinks.drinkDraft(milkTea, '30', []).servingGrams === 500);
 const plan = shopping.upsertPlanSlot(shopping.emptyWeekPlan(), { weekday: 1, meal: 'dinner', recipeId: 'missing', label: '测试' });
 assert.equal(plan.slots.length, 1);
 assert.equal(shopping.buildShoppingList(plan, [], {}).length, 0);
+const dishPlan = shopping.upsertPlanSlot(shopping.emptyWeekPlan(), { weekday: 2, meal: 'dinner', recipeId: 'te', label: '番茄炒蛋' });
+const dishList = shopping.buildShoppingList(dishPlan, [{ ...prepRecipeBase, id: 'te', items: [{ foodId: 'tomato-egg', servings: 1 }] }], foodsById);
+assert.ok(!dishList.some((item) => item.key === 'tomato-egg'), '购物清单不该出现成品菜');
+assert.ok(dishList.some((item) => item.key === 'tomato-raw') && dishList.some((item) => item.key === 'egg-boiled'), '购物清单要拆成番茄和鸡蛋');
 
 const sodiumView = sodium.sodiumBreakdown(
   [{ id: 's1', foodId: 'tomato-egg', servings: 1, meal: 'dinner', recordedAt: '2026-12-19T10:00:00.000Z' }],
@@ -721,8 +729,67 @@ assert.ok(sodiumView.totalMg >= 0);
 assert.ok(compare.compareFoods(tomatoEgg, tomatoEgg, 'kcal').lines.length >= 3);
 
 const prepRecipe = { id: 'household-prep', nameZh: '番茄炒蛋', nameEn: 'Tomato egg', items: [{ foodId: 'tomato-egg', servings: 4 }], createdAt: '2026-12-19T00:00:00.000Z', loggedCount: 0, kind: 'household', source: tomatoEgg.source };
+// A recipe is one plate: 4 portions in 4 boxes = one plate per box; 8 portions in 4 boxes = two plates per box.
+const prepPlateKcal = mealPrep.recipeNutrients(prepRecipe, { 'tomato-egg': tomatoEgg }).energyKcal;
+const boxKcal = (draft) => draft.nutrientsPer100g.energyKcal * draft.servingGrams / 100;
 const prepDraft = mealPrep.mealPrepDraft(prepRecipe, { 'tomato-egg': tomatoEgg }, 4);
-assert.ok(prepDraft && prepDraft.servingLabel === '1 盒');
+assert.ok(prepDraft && prepDraft.servingLabel.startsWith('1 盒'));
+assert.ok(Math.abs(boxKcal(prepDraft) - prepPlateKcal) / prepPlateKcal < 0.01, 'one portion per box should equal one recipe plate');
+const bigPot = mealPrep.mealPrepDraft(prepRecipe, { 'tomato-egg': tomatoEgg }, 4, 8);
+assert.ok(Math.abs(boxKcal(bigPot) - 2 * prepPlateKcal) / prepPlateKcal < 0.01, '8 portions in 4 boxes should be two plates per box');
+const unknownSugar = { ...tomatoEgg, id: 'no-sugar', nutrientsPer100g: { ...tomatoEgg.nutrientsPer100g, sugarG: null } };
+const prepUnknown = mealPrep.mealPrepDraft({ ...prepRecipe, items: [{ foodId: 'no-sugar', servings: 1 }] }, { 'no-sugar': unknownSugar }, 2);
+assert.equal(prepUnknown.nutrientsPer100g.sugarG, null, 'unknown nutrients stay unknown in a meal-prep box');
+
+// Local meal parsing never invents nutrition, and portion guesses stay realistic.
+const localMeal = await import('../src/domain/local-meal.ts');
+const parsedMeal = localMeal.parseMealLocally('午饭一碗米饭，番茄炒蛋，一杯珍珠奶茶，一杯牛奶');
+assert.equal(parsedMeal.meal, 'lunch');
+assert.ok(parsedMeal.items.every((item) => item.placeholder === true), 'local items are placeholders until matched to the catalog');
+assert.equal(parsedMeal.items.find((item) => item.nameZh.includes('米饭')).grams, 200);
+assert.equal(parsedMeal.items.find((item) => item.nameZh.includes('奶茶')).grams, 500);
+assert.equal(parsedMeal.items.find((item) => item.nameZh.includes('牛奶')).grams, 250);
+
+// Official-name translation never invents a main word, and qualifiers read as Chinese.
+const enZh = await import('../src/domain/en-zh.ts');
+assert.equal(enZh.translateOfficialName('Rice crackers'), '米饼', 'rice crackers are not rice');
+assert.equal(enZh.translateOfficialName('Rice qwertyish'), undefined, 'an unknown head word keeps the English name');
+assert.equal(enZh.translateOfficialNameDetailed('Rice qwertyish').searchAlias, '米饭');
+assert.ok(!foods.some((food) => food.nameZh === '米饭' && /cracker/i.test(food.nameEn)), 'rice crackers must not show as 米饭');
+assert.equal(enZh.translateOfficialName('Cheese, brie'), '奶酪（布里）');
+const qualified = enZh.translateOfficialNameDetailed('Cheese, qwertyish, raw');
+assert.ok(!/qwertyish/.test(qualified.name ?? ''), 'an unknown qualifier word is left out of the display name');
+assert.match(qualified.nameWithEnglish ?? '', /qwertyish/, 'and kept for telling colliding foods apart');
+assert.match(enZh.translateOfficialName('Beer, full strength (alcohol 4-4.9% v/v)') ?? '', /4~4\.9%/, 'ranges stay one range');
+assert.match(enZh.translateOfficialName('Beef, rib, separable lean only, trimmed to 1/8" fat, cooked') ?? '', /纯瘦.*1\/8/);
+const mixedNames = foods.filter((food) => !food.brand && /[\u4e00-\u9fff]/.test(food.nameZh) && /[a-z]{3,}/i.test(food.nameZh));
+assert.ok(mixedNames.length < 300, `Chinese names mixed with English words should be rare, now ${mixedNames.length}`);
+assert.notEqual(
+  enZh.translateOfficialName('Beef, ground, 70% lean meat / 30% fat, raw'),
+  enZh.translateOfficialName('Beef, ground, 95% lean meat / 5% fat, raw'),
+  'different fat levels keep different names',
+);
+
+const links = await import('../src/domain/external-links.ts');
+assert.match(links.woolworthsSearchUrl('oat milk'), /woolworths\.com\.au/);
+assert.match(links.colesSearchUrl('牛奶'), /coles\.com\.au\/search\/products/);
+assert.match(links.aldiSearchUrl('milk'), /aldi\.com\.au\/results/);
+assert.match(links.googleMapsSearchUrl('restaurants'), /google\.com\/maps/);
+assert.match(links.appleMapsSearchUrl('restaurants near Chatswood'), /maps\.apple\.com/);
+assert.match(links.googleMapsDirectionsUrl('Woolworths Chatswood'), /google\.com\/maps\/dir/);
+assert.equal(links.openFoodFactsProductUrl('9300 6520 10794'), 'https://world.openfoodfacts.org/product/9300652010794');
+assert.equal(links.nearbyQuery('Chinese restaurant', 'Chatswood'), 'Chinese restaurant near Chatswood');
+assert.match(links.nearbyMapLinks('Chatswood')[0].google, /Chatswood/);
+assert.match(links.usdaFoodUrl('171906'), /food-details\/171906/);
+assert.ok(links.officialSourceLinks({ dataset: 'fsanz-ausnut', barcode: '9300652010794' }).length >= 2);
+assert.match(links.shoppingListShareText([{ nameZh: '牛奶', nameEn: 'milk', grams: 1000 }]), /woolworths\.com\.au/);
+
+const localMealParser = localMeal;
+const parsedLocal = localMealParser.parseMealLocally('午饭一份牛肉面，加了个卤蛋，喝了半瓶可乐');
+assert.equal(parsedLocal.meal, 'lunch');
+assert.ok(parsedLocal.items.length >= 3, '本机拆句应拆出多项');
+assert.ok(parsedLocal.items.some((item) => item.nameZh.includes('牛肉面')));
+assert.ok(parsedLocal.items.some((item) => item.liquid && item.nameZh.includes('可乐')));
 
 const migratedKitchen = persist.parsePersistedState(JSON.stringify({ stateVersion: 5, entries: [], profile: { firstName: '朋友' } }));
 assert.equal(migratedKitchen.snapshot.stateVersion, persist.STATE_VERSION);
@@ -730,3 +797,11 @@ assert.deepEqual(migratedKitchen.snapshot.overlays, []);
 assert.equal(migratedKitchen.snapshot.profile.language, 'zh');
 
 console.log('Domain checks passed: nutrition math, shared meals, recipes vs foods, sources, catalog quality, persistence, backup, trends, food packs (AC1–AC7), remote pack updates (AC8), units, barcodes, AI output validation, online lookup, weekly fun, overlays, drinks, shopping, sodium, compare and meal prep.');
+
+// Community labels that disagree with themselves stay out of the catalog.
+const labelCheck = await import('../src/domain/food-validation.ts');
+assert.equal(labelCheck.labelEnergyConsistent({ energyKcal: 123.6, proteinG: 0, carbsG: 0, fatG: 91.6, fibreG: null }), false, 'olive oil at 124 kcal with 92 g fat is a typo');
+assert.equal(labelCheck.labelEnergyConsistent({ energyKcal: 884, proteinG: 0, carbsG: 0, fatG: 100, fibreG: null }), true);
+assert.equal(labelCheck.labelEnergyConsistent({ energyKcal: 50, proteinG: null, carbsG: 10, fatG: 1, fibreG: null }), true, 'rows that cannot be checked pass');
+assert.ok(!foods.some((food) => food.nameEn === 'Australian Extra Virgin Olive Oil' && food.nutrientsPer100g.energyKcal < 500), 'inconsistent label rows are filtered out');
+console.log('Label consistency checks passed.');

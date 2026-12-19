@@ -52,7 +52,7 @@ export default function TodayScreen() {
   const energyShare = percent(total.energyKcal, target);
   const comeback = comebackMessage(daysSinceLastEntry(entries));
   const week = periodSummary(entries, foodIndex, profile.targets, 7);
-  const variety = weeklyVariety(entries, foodIndex);
+  const variety = weeklyVariety(entries, foodIndex, undefined, (id) => foods.getById(id, customFoods));
   const title = weeklyTitle(week, profile.targets, variety);
 
   // Slot-aware shortcuts: foods you usually eat at this meal first, then favourites and recents.
@@ -127,7 +127,7 @@ export default function TodayScreen() {
         <Text style={[styles.actionHint, action.primary && styles.actionHintPrimary]}>{action.hint}</Text>
       </Pressable>
     ))}</View>
-    {!ai ? <Pressable onPress={() => router.push('/ai-settings')}><Text style={styles.aiHint}>「说一句」「拍一拍」需要一个免费 AI Key，1 分钟设置 →</Text></Pressable> : null}
+    {!ai ? <Pressable onPress={() => router.push('/ai-settings')}><Text style={styles.aiHint}>「说一句」不用设置也能用；想「拍一拍」认菜，1 分钟接个免费 AI →</Text></Pressable> : null}
 
     {toast ? <View style={styles.toast}>
       <Text style={styles.toastText} numberOfLines={2}>{toast.text}</Text>
@@ -160,6 +160,7 @@ export default function TodayScreen() {
         <Pressable onPress={() => router.push('/kitchen')} style={styles.pill}><Icon name="pot" color={colors.brandDark} size={16} /><Text style={styles.pillText}>今晚做什么</Text></Pressable>
         <Pressable onPress={() => router.push('/drink')} style={styles.pill}><Icon name="flame" color={colors.brandDark} size={16} /><Text style={styles.pillText}>奶茶</Text></Pressable>
         <Pressable onPress={() => router.push('/plan')} style={styles.pill}><Icon name="book" color={colors.brandDark} size={16} /><Text style={styles.pillText}>本周菜单</Text></Pressable>
+        <Pressable onPress={() => router.push('/nearby')} style={styles.pill}><Icon name="search" color={colors.brandDark} size={16} /><Text style={styles.pillText}>附近</Text></Pressable>
         <Pressable onPress={() => router.push('/trends')} style={styles.pill}><Icon name="chart" color={colors.brandDark} size={16} /><Text style={styles.pillText}>趋势</Text></Pressable>
       </View>
     </Card>

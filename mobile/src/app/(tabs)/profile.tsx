@@ -101,6 +101,7 @@ export default function ProfileScreen() {
       <SettingsRow icon="sparkle" title="AI 助手与联网查询" description="填入免费 AI Key，开启一句话/拍照记餐、拍营养表建档和今晚做什么；扫码可联网查商品。" onPress={() => router.push('/ai-settings')} />
       <SettingsRow icon="flame" title="奶茶和饮品" description="调糖度和配料，按一杯估算后直接记下。" onPress={() => router.push('/drink')} />
       <SettingsRow icon="book" title="本周菜单和购物清单" description="给每餐排菜谱，自动按超市分区汇总食材。" onPress={() => router.push('/plan')} />
+      <SettingsRow icon="search" title="附近餐馆和超市" description="输入郊区后，交给谷歌地图或 Apple 地图打开餐馆、亚超和超市。" onPress={() => router.push('/nearby')} />
       <SettingsRow icon="pot" title="备餐分盒" description="整锅均分成盒，之后吃一盒点一下就记。" onPress={() => router.push('/prep')} />
       <SettingsRow icon="chart" title="比一比" description="对照两份食物的能量、蛋白质和钠。" onPress={() => router.push('/compare')} />
       <SettingsRow icon="barcode" title="食品资料包" description="Wi‑Fi 下载或更新澳洲超市包装离线库；校验后启用，卸载不影响日记。" onPress={() => router.push('/food-packs')} />

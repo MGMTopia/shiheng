@@ -7,6 +7,7 @@ import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { aiSource, draftFromAiItem, matchCatalog, servingsForGrams } from '@/domain/ai-match';
 import { MEAL_PARSE_SYSTEM, mealParsePrompt, normalizeMealResult, type AiMealItem } from '@/domain/ai-schema';
+import { parseMealLocally } from '@/domain/local-meal';
 import { displayFoodName, formatEnergy, formatNumber, mealLabels, suggestedMealSlot } from '@/domain/nutrition';
 import { AiError, askAiJson } from '@/services/ai-client';
 import { aiConfigured, useAiSettings } from '@/services/ai-settings';
@@ -65,6 +66,25 @@ export default function QuickLogScreen() {
 
   const searchCatalog = useMemo(() => (query: string) => foods.search({ customFoods, query, source: 'all', limit: 4 }), [customFoods, foods]);
 
+  const applyResult = (result: ReturnType<typeof normalizeMealResult>) => {
+    if (!result.items.length) {
+      setError('没有识别出食物，换个说法或拍清楚一点再试。');
+      return;
+    }
+    if (result.meal) setMeal(result.meal);
+    setSummary(result.summary ?? '');
+    setRows(result.items.map((item, index) => {
+      const match = matchCatalog(item, searchCatalog);
+      // Without a model there is no real estimate, so a placeholder row needs a catalog pick:
+      // take a candidate whose name clearly contains what was said, otherwise wait for the user.
+      const close = item.placeholder && !match.best
+        ? match.candidates.find((food) => displayFoodName(food).includes(item.nameZh))
+        : undefined;
+      const pick = match.best ?? close;
+      return { key: `${index}-${item.nameZh}`, item, grams: item.grams, choice: pick?.id ?? 'ai', candidates: match.candidates, included: Boolean(pick) || !item.placeholder };
+    }));
+  };
+
   const analyse = async () => {
     if (!text.trim() && !photo) {
       setError('说一句吃了什么，或者拍一张照片。');
@@ -74,19 +94,18 @@ export default function QuickLogScreen() {
     setError('');
     setRows([]);
     try {
-      const raw = await askAiJson({ system: MEAL_PARSE_SYSTEM, user: mealParsePrompt(text, Boolean(photo)), imageBase64: photo?.base64 });
-      const result = normalizeMealResult(raw);
-      if (!result.items.length) {
-        setError('没有识别出食物，换个说法或拍清楚一点再试。');
+      if (!photo && text.trim() && !ready) {
+        applyResult(parseMealLocally(text));
         return;
       }
-      if (result.meal) setMeal(result.meal);
-      setSummary(result.summary ?? '');
-      setRows(result.items.map((item, index) => {
-        const match = matchCatalog(item, searchCatalog);
-        return { key: `${index}-${item.nameZh}`, item, grams: item.grams, choice: match.best?.id ?? 'ai', candidates: match.candidates, included: true };
-      }));
+      const raw = await askAiJson({ system: MEAL_PARSE_SYSTEM, user: mealParsePrompt(text, Boolean(photo)), imageBase64: photo?.base64 });
+      applyResult(normalizeMealResult(raw));
     } catch (problem) {
+      if (!photo && text.trim()) {
+        applyResult(parseMealLocally(text));
+        setError('模型没接通，已改用本机拆句：只用食物库的数值，对不上的项需要你选。');
+        return;
+      }
       setError(problem instanceof AiError || problem instanceof Error ? problem.message : '识别失败。');
     } finally {
       setBusy(false);
@@ -95,7 +114,9 @@ export default function QuickLogScreen() {
 
   const update = (key: string, patch: Partial<Row>) => setRows((current) => current.map((row) => row.key === key ? { ...row, ...patch } : row));
   const per100For = (row: Row) => row.choice === 'ai' ? row.item.per100g : row.candidates.find((food) => food.id === row.choice)?.nutrientsPer100g ?? row.item.per100g;
-  const included = rows.filter((row) => row.included);
+  const needsPick = (row: Row) => Boolean(row.item.placeholder) && row.choice === 'ai';
+  const included = rows.filter((row) => row.included && !needsPick(row));
+  const waiting = rows.filter((row) => row.included && needsPick(row)).length;
   const totalKcal = included.reduce((sum, row) => sum + per100For(row).energyKcal * row.grams / 100, 0);
   const totalProtein = included.reduce((sum, row) => sum + (per100For(row).proteinG ?? 0) * row.grams / 100, 0);
 
@@ -114,21 +135,10 @@ export default function QuickLogScreen() {
     router.replace(dateKey ? '/(tabs)/log' : '/(tabs)');
   };
 
-  if (!ready) {
-    return <Screen>
-      <Text style={styles.title}>AI 记一餐</Text>
-      <Card style={styles.gap}>
-        <Text style={styles.body}>说一句话或拍一张照片，AI 帮你拆成食物和克数，你确认后记入。需要先填一个免费的 AI Key（推荐 Google Gemini，约 1 分钟）。</Text>
-        <PrimaryButton label="去设置 AI 助手" onPress={() => router.push('/ai-settings')} />
-        <SecondaryButton label="先手动搜索" onPress={() => router.replace('/(tabs)/search')} />
-      </Card>
-    </Screen>;
-  }
-
   return <Screen>
     <View>
-      <Text style={styles.title}>AI 记一餐</Text>
-      <Text style={styles.subtitle}>像发微信一样说吃了什么，或拍一张。结果是估算，记入前可以改。</Text>
+      <Text style={styles.title}>记一餐</Text>
+      <Text style={styles.subtitle}>{ready ? '像发微信一样说吃了什么，或拍一张。结果是估算，记入前可以改。' : '先说一句就能拆开，不需要模型。拍照识别再去设置免费小模型。'}</Text>
     </View>
 
     <Card style={styles.gap}>
@@ -154,7 +164,8 @@ export default function QuickLogScreen() {
           <Text style={styles.goText}>{busy ? '识别中' : '识别'}</Text>
         </Pressable>
       </View>
-      <Text style={styles.hint}>提示：手机键盘上的麦克风可以直接语音输入。</Text>
+      <Text style={styles.hint}>提示：手机键盘上的麦克风可以直接语音输入。{ready ? '' : ' 当前未接模型，识别会走本机拆句。'}</Text>
+      {!ready ? <SecondaryButton label="设置免费小模型" onPress={() => router.push('/ai-settings')} /> : null}
     </Card>
 
     {error ? <Notice tone="error">{error}</Notice> : null}
@@ -166,14 +177,15 @@ export default function QuickLogScreen() {
         const per100 = per100For(row);
         const chosen = row.choice === 'ai' ? null : row.candidates.find((food) => food.id === row.choice) ?? null;
         const unit = row.item.liquid ? 'ml' : 'g';
+        const pickFirst = needsPick(row);
         return <Card key={row.key} style={[styles.rowCard, !row.included && styles.excluded]}>
           <View style={styles.rowHead}>
             <View style={styles.flex}>
               <Text style={styles.rowTitle}>{row.item.nameZh}</Text>
-              <Text style={styles.hint}>{chosen ? `用库里的：${displayFoodName(chosen)}` : 'AI 按常见做法估算'}</Text>
+              <Text style={styles.hint}>{chosen ? `用库里的：${displayFoodName(chosen)}` : pickFirst ? (row.candidates.length ? '库里没有完全对上的，点下面选一个最接近的' : '库里没找到，这一项先不记。可以去「搜一搜」或手动建档') : 'AI 按常见做法估算'}</Text>
             </View>
-            {chosen ? <SourceBadge confidence={chosen.source.confidence} dataset={chosen.source.dataset} /> : <SourceBadge confidence="estimate" dataset="ai-estimate" />}
-            <Pressable onPress={() => update(row.key, { included: !row.included })} hitSlop={8}><Text style={[styles.link, !row.included && styles.muted]}>{row.included ? '不记' : '恢复'}</Text></Pressable>
+            {chosen ? <SourceBadge confidence={chosen.source.confidence} dataset={chosen.source.dataset} /> : pickFirst ? null : <SourceBadge confidence="estimate" dataset="ai-estimate" />}
+            {pickFirst ? null : <Pressable onPress={() => update(row.key, { included: !row.included })} hitSlop={8}><Text style={[styles.link, !row.included && styles.muted]}>{row.included ? '不记' : '恢复'}</Text></Pressable>}
           </View>
           <View style={styles.gramRow}>
             <Pressable onPress={() => update(row.key, { grams: Math.max(5, Math.round(row.grams * 0.8)) })} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
@@ -186,12 +198,12 @@ export default function QuickLogScreen() {
             <Text style={styles.unit}>{unit}</Text>
             <Pressable onPress={() => update(row.key, { grams: Math.round(row.grams * 1.25) })} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
             <View style={styles.flex} />
-            <Text style={styles.energy}>{formatEnergy(per100.energyKcal * row.grams / 100, profile.energyUnit)}</Text>
+            <Text style={styles.energy}>{pickFirst ? '—' : formatEnergy(per100.energyKcal * row.grams / 100, profile.energyUnit)}</Text>
           </View>
-          <Text style={styles.hint}>蛋白质 {formatNumber((per100.proteinG ?? 0) * row.grams / 100, 1)}g · 碳水 {formatNumber((per100.carbsG ?? 0) * row.grams / 100, 1)}g · 脂肪 {formatNumber((per100.fatG ?? 0) * row.grams / 100, 1)}g{row.item.note ? ` · ${row.item.note}` : ''}</Text>
+          {pickFirst ? null : <Text style={styles.hint}>蛋白质 {formatNumber((per100.proteinG ?? 0) * row.grams / 100, 1)}g · 碳水 {formatNumber((per100.carbsG ?? 0) * row.grams / 100, 1)}g · 脂肪 {formatNumber((per100.fatG ?? 0) * row.grams / 100, 1)}g{row.item.note ? ` · ${row.item.note}` : ''}</Text>}
           {row.candidates.length ? <View style={styles.examples}>
-            <Chip label="AI 估算" active={row.choice === 'ai'} onPress={() => update(row.key, { choice: 'ai' })} tone="amber" />
-            {row.candidates.map((food) => <Chip key={food.id} label={displayFoodName(food).slice(0, 14)} active={row.choice === food.id} onPress={() => update(row.key, { choice: food.id })} />)}
+            {row.item.placeholder ? null : <Chip label="AI 估算" active={row.choice === 'ai'} onPress={() => update(row.key, { choice: 'ai' })} tone="amber" />}
+            {row.candidates.map((food) => <Chip key={food.id} label={displayFoodName(food).slice(0, 14)} active={row.choice === food.id} onPress={() => update(row.key, { choice: food.id, included: true })} />)}
           </View> : null}
         </Card>;
       })}
@@ -199,6 +211,7 @@ export default function QuickLogScreen() {
         <Text style={styles.totalLabel}>这一餐合计</Text>
         <Text style={styles.total}>{formatEnergy(totalKcal, profile.energyUnit)} · 蛋白质 {formatNumber(totalProtein, 0)}g</Text>
       </Card>
+      {waiting ? <Notice>还有 {waiting} 项没选对应的食物，不会记入。没接模型时本机不瞎估数。</Notice> : null}
       <PrimaryButton label={`记入${mealLabels[meal]}（${included.length} 项）`} onPress={save} disabled={!included.length} />
     </> : null}
   </Screen>;

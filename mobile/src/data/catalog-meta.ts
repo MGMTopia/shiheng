@@ -1,13 +1,13 @@
 import { importStats } from '@/data/generated/import-stats';
 
 export const catalogMeta = {
-  version: 'official-0.9.0',
-  updatedAt: '2026-09-16',
+  version: 'official-0.9.2',
+  updatedAt: '2026-12-20',
   intendedUse: 'closed-trial-offline',
   officialImport: 'afcd-r3-ausnut-2023',
   counts: {
     featured: 178,
-    total: 13557,
+    total: 13548,
     supermarket: 631,
     ausnut: importStats.ausnut,
     afcdExtra: importStats.afcdExtra,

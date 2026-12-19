@@ -44,6 +44,14 @@ export function quality(product) {
   const name = String(product.product_name ?? product.product_name_en ?? '').trim();
   if (!isAustralia(product) || !name || barcode.length < 8 || energy == null || energy <= 0 || energy > 900) return null;
   if (nutriments.proteins_100g == null && nutriments.carbohydrates_100g == null && nutriments.fat_100g == null) return null;
+  {
+    // Same rule as labelEnergyConsistent in src/domain/food-validation.ts.
+    const p = number(nutriments.proteins_100g); const c = number(nutriments.carbohydrates_100g); const f = number(nutriments.fat_100g);
+    if (p != null && c != null && f != null) {
+      const fromMacros = 4 * p + 4 * c + 9 * f + 2 * (number(nutriments.fiber_100g) ?? 0);
+      if (Math.abs(energy - fromMacros) > 25 + 0.25 * Math.max(energy, fromMacros)) return null;
+    }
+  }
   const serving = number(product.serving_quantity) ?? 100;
   const stores = `${product.stores ?? ''}`.toLowerCase();
   return {

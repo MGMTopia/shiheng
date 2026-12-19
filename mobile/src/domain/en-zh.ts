@@ -1,3 +1,5 @@
+import { EXTRA_IGNORE, EXTRA_PHRASES, EXTRA_WORDS } from '@/domain/en-zh-extra';
+
 const PHRASES: [string, string][] = ([
   ['breakfast cereal', '早餐麦片'],
   ['protein drink', '蛋白饮料'],
@@ -86,6 +88,7 @@ const PHRASES: [string, string][] = ([
   ['blue grenadier (hoki)', '蓝尖尾无须鳕'],
   ['lobster or crayfish', '龙虾'],
   ['tarte tatin', '倒置苹果塔'],
+  ...EXTRA_PHRASES,
 ] as [string, string][]).sort((a, b) => b[0].length - a[0].length);
 
 const WORDS: Record<string, string> = {
@@ -159,6 +162,21 @@ const WORDS: Record<string, string> = {
   mullet: '鲻鱼', perch: '鲈鱼', swordfish: '剑鱼', whiting: '鳕鲂',
   lobster: '龙虾', crayfish: '小龙虾',
   babyccino: '宝宝咖啡', buttermilk: '酪乳',
+  mixed: '混合', energy: '能量', infant: '婴儿', chips: '薯条', very: '极', low: '低', diet: '无糖',
+  base: '底料', crisps: '薯片', mix: '混合', crepe: '可丽饼', choy: '菜', bok: '小白', pak: '小白',
+  substitute: '替代品', patty: '肉饼', curd: '凝乳', meal: '餐', replacement: '代', oral: '口服',
+  optifast: 'Optifast', sports: '运动', donut: '甜甜圈', mexican: '墨西哥',
+  iced: '冰', toddler: '幼儿', chai: '印度奶茶', paper: '纸', granola: '格兰诺拉', cous: '古斯古斯',
+  special: '特制', lemon: '柠檬', frais: '鲜', greens: '青菜', snow: '雪', chicory: '菊苣', ice: '冰',
+  mineral: '矿物质', bran: '麸', coating: '裹粉', breakfast: '早餐', spring: '春', lasagna: '千层面',
+  silver: '银', mussel: '青口', octopus: '章鱼', stick: '条', surimi: '蟹柳', cranberry: '蔓越莓',
+  fig: '无花果', lychee: '荔枝', nectarine: '油桃', passionfruit: '百香果', papaya: '木瓜',
+  meatloaf: '肉糕', gelato: '意式冰淇淋', sorbet: '雪葩', cashew: '腰果', broccolini: '西兰花苗',
+  herbs: '香草', herb: '香草', leek: '韭葱', leafy: '叶', rocket: '芝麻菜', seaweed: '海藻', bake: '焗',
+  pappadam: '印度薄饼', crystals: '晶', licorice: '甘草糖', ball: '球', medical: '医用', purpose: '用途',
+  gel: '凝胶', amino: '氨基', acid: '酸', creatine: '肌酸', gemfish: '宝石鱼', milkfish: '虱目鱼',
+  morwong: '赤鲷', mulloway: '石首鱼', tilapia: '罗非鱼', essence: '精', burghul: '碎小麦', rye: '黑麦',
+  sago: '西米', extract: '精', puff: '酥', dripping: '油脂', alternative: '替代', dairy: '乳', bubble: '珍珠', boba: '珍珠', food: '食物', semolina: '粗粒小麦粉', spelt: '斯佩尔特小麦', tapioca: '木薯', breadcrumbs: '面包糠',
 };
 
 const IGNORE = new Set([
@@ -167,13 +185,24 @@ const IGNORE = new Set([
   'added', 'without', 'style', 'type', 'made', 'per', 'cent', 'contains', 'containing',
   'as', 'into', 'over', 'under', 'than', 'plus', 'also', 'very', 'more', 'less',
 ]);
+for (const [en, zh] of Object.entries(EXTRA_WORDS)) if (!(en in WORDS)) WORDS[en] = zh;
+for (const en of EXTRA_IGNORE) if (!(en in WORDS)) IGNORE.add(en);
 
-function translateSegment(segment: string): string {
-  const normalized = segment.trim().toLowerCase().replace(/\s+/g, ' ');
+type SegmentTranslation = { zh: string; missing: string[]; numbers: string[] };
+
+function translateSegmentDetailed(segment: string): SegmentTranslation {
+  const normalized = segment
+    .trim()
+    .toLowerCase()
+    // "trimmed to 1/8\" fat" → one token, so the fraction is not read as two loose numbers.
+    .replace(/trimmed to (\d+(?:\/\d+)?)\s*(?:"|''|inch|in\b)?\s*fat/g, (_, n: string) => ` trimfat${n.replace('/', '')} `)
+    // "4-4.9%" and "1- <2.9%" stay one range.
+    .replace(/(\d)\s*-\s*<?\s*(?=\d)/g, '$1~')
+    .replace(/\s+/g, ' ');
   for (const [en, zh] of PHRASES) {
-    if (normalized === en) return zh;
+    if (normalized === en) return { zh, missing: [], numbers: [] };
   }
-  let remaining = ` ${normalized.replace(/[^a-z0-9\s]+/g, ' ')} `;
+  let remaining = ` ${normalized.replace(/[^a-z0-9%.~\s]+/g, ' ').replace(/(?<!\d)\.|\.(?!\d)/g, ' ')} `;
   const chunks: string[] = [];
   for (const [en, zh] of PHRASES) {
     const wrapped = ` ${en} `;
@@ -182,19 +211,65 @@ function translateSegment(segment: string): string {
       remaining = remaining.split(wrapped).join(' ');
     }
   }
+  const missing: string[] = [];
+  const numbers: string[] = [];
   for (const word of remaining.trim().split(/\s+/).filter(Boolean)) {
-    if (IGNORE.has(word) || /^\d/.test(word)) continue;
-    const zh = WORDS[word];
-    if (zh && !chunks.includes(zh)) chunks.push(zh);
+    if (/^\d/.test(word)) {
+      numbers.push(word);
+      continue;
+    }
+    if (IGNORE.has(word)) continue;
+    const zh = WORDS[word] ?? (word.length > 3 && word.endsWith('s') ? WORDS[word.slice(0, -1)] : undefined);
+    if (zh) {
+      // Skip a word already said by a longer one ("肉排" then "排", "牛奶" then "牛").
+      if (!chunks.some((chunk) => chunk.includes(zh))) chunks.push(zh);
+    } else if (word.length > 1) {
+      missing.push(word);
+    }
   }
-  return chunks.join('');
+  return { zh: chunks.join(''), missing, numbers };
+}
+
+export type OfficialNameTranslation = {
+  /** Chinese display name, only when every meaningful word of the main segment was understood. */
+  name?: string;
+  /**
+   * Same name with the qualifier words the dictionary did not know kept in English. Only set
+   * when it differs from `name`; used when dropping those words would make two different foods
+   * share one name.
+   */
+  nameWithEnglish?: string;
+  /** Best-effort Chinese words for search when the name could not be fully translated. */
+  searchAlias?: string;
+};
+
+/**
+ * Translates an official food name. An unknown word in the main segment means no Chinese
+ * display name (the English name stays, so "Rice crackers" never becomes "米饭"). Unknown
+ * words in a qualifier are left out of `name` and kept in `nameWithEnglish`.
+ */
+export function translateOfficialNameDetailed(nameEn: string): OfficialNameTranslation {
+  const parts = nameEn.split(',').map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) return {};
+  const head = translateSegmentDetailed(parts[0]);
+  const hasZh = /[\u4e00-\u9fff]/.test(head.zh);
+  if (!hasZh) return {};
+  if (head.missing.length) return { searchAlias: head.zh };
+  const short: string[] = head.numbers.length ? [head.numbers.join(' ')] : [];
+  const long = [...short];
+  for (const part of parts.slice(1)) {
+    const mod = translateSegmentDetailed(part);
+    const zhText = [...mod.numbers, mod.zh].filter(Boolean).join(' ');
+    const fullText = [...mod.numbers, mod.zh, ...mod.missing].filter(Boolean).join(' ');
+    if (zhText && zhText !== head.zh && !short.includes(zhText)) short.push(zhText);
+    if (fullText && fullText !== head.zh && !long.includes(fullText)) long.push(fullText);
+  }
+  const join = (mods: string[]) => (mods.length ? `${head.zh}（${mods.join('，')}）` : head.zh);
+  const name = join(short);
+  const nameWithEnglish = join(long);
+  return nameWithEnglish === name ? { name } : { name, nameWithEnglish };
 }
 
 export function translateOfficialName(nameEn: string): string | undefined {
-  const parts = nameEn.split(',').map((part) => part.trim()).filter(Boolean);
-  if (!parts.length) return undefined;
-  const head = translateSegment(parts[0]);
-  if (!head || !/[\u4e00-\u9fff]/.test(head)) return undefined;
-  const mods = [...new Set(parts.slice(1).map(translateSegment).filter((part) => /[\u4e00-\u9fff]/.test(part) && part !== head))];
-  return mods.length ? `${head}（${mods.join('，')}）` : head;
+  return translateOfficialNameDetailed(nameEn).name;
 }

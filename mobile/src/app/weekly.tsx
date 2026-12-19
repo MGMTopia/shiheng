@@ -24,7 +24,7 @@ export default function WeeklyScreen() {
   if (!hydrated) return <LoadingScreen />;
   const index = foods.getByIds(entries.map((entry) => entry.foodId), customFoods);
   const summary = periodSummary(entries, index, profile.targets, 7);
-  const variety = weeklyVariety(entries, index);
+  const variety = weeklyVariety(entries, index, undefined, (id) => foods.getById(id, customFoods));
   const title = weeklyTitle(summary, profile.targets, variety);
   const weekEntries = entries.filter((entry) => localDateKey(new Date(entry.recordedAt)) >= shiftDateKey(localDateKey(), -6));
   const top = frequentFoodIds(weekEntries, 3).map((id) => index[id]).filter(Boolean);

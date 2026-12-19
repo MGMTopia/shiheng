@@ -17,6 +17,8 @@ export type AiMealItem = {
   searchTerms: string[];
   per100g: Nutrients;
   note?: string;
+  /** per100g is only a stand-in (no model, no catalog match): never log it as data. */
+  placeholder?: boolean;
 };
 
 export type AiMealResult = { items: AiMealItem[]; meal?: MealType; summary?: string };

@@ -1,4 +1,5 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -7,6 +8,7 @@ import { Card, Notice, PrimaryButton, Screen, SecondaryButton } from '@/componen
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { digitsOnly, validGtin } from '@/domain/gtin';
+import { openFoodFactsProductUrl, supermarketSearchLinks } from '@/domain/external-links';
 import { aiConfigured, useAiSettings } from '@/services/ai-settings';
 import { lookupBarcodeOnline } from '@/services/online-lookup';
 import { usePersonalFoods } from '@/store/nutrition-store';
@@ -95,6 +97,10 @@ export default function ScanScreen() {
         ? <PrimaryButton label="拍营养成分表，AI 自动建档" onPress={() => router.replace({ pathname: '/custom-food', params: { barcode: phase.code, photo: '1' } })} />
         : <Notice tone="warn">设置免费 AI Key 后，可以拍营养表自动建档，不用手抄。</Notice>}
       <SecondaryButton label="手动填写营养表" onPress={() => router.replace({ pathname: '/custom-food', params: { barcode: phase.code } })} />
+      {supermarketSearchLinks(phase.code).map((item) => (
+        <SecondaryButton key={item.id} label={`在 ${item.label} 搜这个条码`} onPress={() => { void Linking.openURL(item.url); }} />
+      ))}
+      <SecondaryButton label="在 Open Food Facts 查看" onPress={() => { void Linking.openURL(openFoodFactsProductUrl(phase.code)); }} />
       {!aiReady ? <SecondaryButton label="设置 AI 助手" onPress={() => router.push('/ai-settings')} /> : null}
       <Pressable onPress={rescan} style={styles.rescan}><Text style={styles.link}>扫下一件</Text></Pressable>
     </Card> : null}

@@ -1,5 +1,5 @@
 import type { AlternateSource, CatalogSourceFilter, Food } from '@/types/nutrition';
-import { translateOfficialName } from '@/domain/en-zh';
+import { translateOfficialNameDetailed } from '@/domain/en-zh';
 
 export type PresentedFood = Food & { alternateSources: AlternateSource[] };
 
@@ -174,14 +174,51 @@ export function inferChineseNames(foods: Food[]): Food[] {
     const key = familyKey(seed);
     if (key && !familyToZh.has(key)) familyToZh.set(key, seed.nameZh);
   }
-  return foods.map((food) => {
+  const withEnglish = new Map<string, string>();
+  const named = foods.map((food) => {
     if (food.tags.includes('off-bulk') || food.tags.includes('usda-fndds') || food.source.dataset === 'user-entry') return food;
     if (/[\u4e00-\u9fff]/.test(food.nameZh) && food.nameZh !== food.nameEn) return food;
     const key = familyKey(food);
-    const nameZh = (key ? familyToZh.get(key) ?? chineseFromFamilyParts(key, familyToZh) : undefined)
-      ?? translateOfficialName(food.nameEn);
-    if (!nameZh) return food;
-    return { ...food, nameZh, aliases: uniqueNames([nameZh, ...food.aliases]) };
+    const family = key ? familyToZh.get(key) ?? chineseFromFamilyParts(key, familyToZh) : undefined;
+    const translated = family ? { name: family } : translateOfficialNameDetailed(food.nameEn);
+    if (translated.name) {
+      if ('nameWithEnglish' in translated && translated.nameWithEnglish) withEnglish.set(food.id, translated.nameWithEnglish);
+      return { ...food, nameZh: translated.name, aliases: uniqueNames([translated.name, ...food.aliases]) };
+    }
+    // Not fully understood: keep the English name on screen, but stay findable in Chinese.
+    // The alias carries the English name too, so it never counts as an exact Chinese hit and
+    // ranks below foods whose real Chinese name contains the query.
+    if ('searchAlias' in translated && translated.searchAlias) return { ...food, aliases: uniqueNames([`${translated.searchAlias} ${food.nameEn}`, ...food.aliases]) };
+    return food;
+  });
+  return keepEnglishWhereNamesCollide(named, withEnglish);
+}
+
+/**
+ * Dropping untranslated qualifier words can make two foods share one Chinese name. That is
+ * harmless when they are nutritionally alike; when their energy differs clearly, the foods
+ * that lost words get their English qualifiers back so the names stay distinguishable.
+ */
+function keepEnglishWhereNamesCollide(foods: Food[], withEnglish: Map<string, string>): Food[] {
+  if (!withEnglish.size) return foods;
+  const groups = new Map<string, Food[]>();
+  for (const food of foods) {
+    const list = groups.get(food.nameZh);
+    if (list) list.push(food);
+    else groups.set(food.nameZh, [food]);
+  }
+  const restore = new Set<string>();
+  for (const members of groups.values()) {
+    if (members.length < 2 || !members.some((food) => withEnglish.has(food.id))) continue;
+    const energies = members.map((food) => food.nutrientsPer100g.energyKcal ?? 0);
+    const max = Math.max(...energies);
+    const min = Math.min(...energies);
+    if (max - min > Math.max(20, max * 0.15)) for (const food of members) if (withEnglish.has(food.id)) restore.add(food.id);
+  }
+  if (!restore.size) return foods;
+  return foods.map((food) => {
+    const name = restore.has(food.id) ? withEnglish.get(food.id) : undefined;
+    return name ? { ...food, nameZh: name, aliases: uniqueNames([name, ...food.aliases.filter((alias) => alias !== food.nameZh)]) } : food;
   });
 }
 

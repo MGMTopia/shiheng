@@ -1,8 +1,9 @@
+import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/icons';
-import { Card, PrimaryButton, Screen, SourceBadge } from '@/components/ui';
+import { Card, PrimaryButton, Screen, SecondaryButton, SourceBadge } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { findRecipe, starterRecipes } from '@/data/recipes';
@@ -10,6 +11,7 @@ import {
   defaultPortionShare, displayFoodName, displaySourceLabel, formatEnergyPair, formatNumber, mealItemNames, mealLabels, oilLevelLabels,
   portionChoices, recipeEnergyPerServe, suggestedMealSlot, totalForEntries,
 } from '@/domain/nutrition';
+import { youtubeSearchUrl } from '@/domain/external-links';
 import { usePersonalFoods, useRecipes } from '@/store/nutrition-store';
 import type { FoodLogEntry, MealType } from '@/types/nutrition';
 import { describeServing } from '@/domain/units';
@@ -91,6 +93,7 @@ export default function RecipeDetailScreen() {
       <Text style={styles.meta}>蛋白质 {formatNumber(nutrients.proteinG, 1)}g · 脂肪 {formatNumber(nutrients.fatG, 1)}g · 钠 {formatNumber(nutrients.sodiumMg)}mg</Text>
       <Text style={styles.meta}>整盘参考 {formatEnergyPair(recipeEnergyPerServe(recipe, foodIndex))}，以上已按你的份额折算。</Text>
     </Card>
+    <SecondaryButton label="在 YouTube 搜做法" onPress={() => { void Linking.openURL(youtubeSearchUrl(`${recipe.nameZh} ${recipe.nameEn} recipe`)); }} />
     <PrimaryButton label={`整餐加入${mealLabels[meal]}`} onPress={() => { logRecipe(recipe.id, meal, sharedWith, portionShare); router.replace('/(tabs)'); }} />
   </Screen>;
 }

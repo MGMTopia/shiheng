@@ -1,3 +1,4 @@
+import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -16,8 +17,9 @@ import {
   foodSupportsOilLevel, formatEnergy, formatEnergyPair, formatNumber, massFromServings, mealLabels, nutrientsForServing, oilLevelLabels,
   portionChoices, regionLabels, scaleNutrients, servingMassUnit, servingsFromMass, suggestedMealSlot,
 } from '@/domain/nutrition';
-import { useDiary, usePersonalFoods, useProfile } from '@/store/nutrition-store';
+import { useDiary, useKitchen, usePersonalFoods, useProfile } from '@/store/nutrition-store';
 import { describeServing } from '@/domain/units';
+import { officialSourceLinks, supermarketSearchLinks } from '@/domain/external-links';
 import type { MealType, OilLevel } from '@/types/nutrition';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -31,6 +33,7 @@ export default function FoodDetailScreen() {
   const { id, dateKey, replaceEntryId } = useLocalSearchParams<{ id: string; dateKey?: string; replaceEntryId?: string }>();
   const { addEntry, updateEntry, portionMemory, entries } = useDiary();
   const { customFoods, favouriteFoodIds, verifiedFoodIds, toggleFavourite, toggleVerified } = usePersonalFoods();
+  const { overlays } = useKitchen();
   const foods = useFoodRepository();
   const members = useMemo(() => foods.cluster(id, customFoods), [customFoods, foods, id]);
   const foodIndex = useMemo(() => foods.getByIds([
@@ -210,8 +213,22 @@ export default function FoodDetailScreen() {
     </View>
     {(food.source.confidence === 'estimate' || showOil) && <Text style={styles.estimateNote}>这是个人摄入估算。用油、酱汁和实际夹取量都会改变结果。</Text>}
     {status !== 'unseen' && <TextButton label={status === 'verified' ? '取消本机核对' : '标记为已核对（本机确认，不是官方审核）'} onPress={() => toggleVerified(food.id)} />}
-    <TextButton label="改正这条（只改本机，可切回官方值）" onPress={() => router.push({ pathname: '/overlay', params: { id: food.id } })} />
+    <TextButton label={overlays.some((item) => item.foodId === food.id) ? '已在本机改正过 · 再改或切回官方值' : '改正这条（只改本机，可切回官方值）'} onPress={() => router.push({ pathname: '/overlay', params: { id: food.id } })} />
     <TextButton label="和别的食物比一比" onPress={() => router.push({ pathname: '/compare', params: { left: food.nameZh } })} />
+    <View style={styles.section}>
+      <Text style={styles.sectionLabel}>去超市看看</Text>
+      {supermarketSearchLinks(food.barcode || food.nameEn || food.nameZh).map((item) => (
+        <TextButton key={item.id} label={`在 ${item.label} 搜索`} onPress={() => { void Linking.openURL(item.url); }} />
+      ))}
+      {officialSourceLinks({
+        dataset: food.source.dataset,
+        externalId: food.source.externalId,
+        barcode: food.barcode,
+        overseasExternalId: food.overseasReference?.externalId,
+      }).map((item) => (
+        <TextButton key={item.id} label={item.label} onPress={() => { void Linking.openURL(item.url); }} />
+      ))}
+    </View>
   </Screen>;
 }
 

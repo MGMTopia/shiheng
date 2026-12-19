@@ -119,3 +119,16 @@ export function validateFoodCatalog(foods: Food[]): string[] {
 
   return errors;
 }
+
+/**
+ * True when a label's energy roughly matches its protein, carbs and fat (4/4/9 kcal per gram,
+ * fibre 2). Community label data sometimes has a typo or a per-serve value in a per-100 g field;
+ * those rows disagree with themselves and should not be shown as data.
+ * Rows missing protein, carbs or fat cannot be checked and pass.
+ */
+export function labelEnergyConsistent(nutrients: Nutrients): boolean {
+  const { energyKcal, proteinG, carbsG, fatG, fibreG } = nutrients;
+  if (proteinG == null || carbsG == null || fatG == null) return true;
+  const fromMacros = 4 * proteinG + 4 * carbsG + 9 * fatG + 2 * (fibreG ?? 0);
+  return Math.abs(energyKcal - fromMacros) <= 25 + 0.25 * Math.max(energyKcal, fromMacros);
+}

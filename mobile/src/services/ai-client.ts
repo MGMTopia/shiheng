@@ -16,6 +16,7 @@ export type AiRequest = {
   imageBase64?: string;
   temperature?: number;
   timeoutMs?: number;
+  skipJsonFormat?: boolean;
 };
 
 async function post(settings: AiSettings, body: unknown, timeoutMs: number): Promise<Response> {
@@ -52,6 +53,7 @@ export async function askAiJson<T = unknown>(request: AiRequest): Promise<T> {
   const response = await post(settings, {
     model: settings.model,
     temperature: request.temperature ?? 0.2,
+    ...(request.skipJsonFormat ? {} : { response_format: { type: 'json_object' } }),
     messages: [
       { role: 'system', content: request.system },
       { role: 'user', content: request.imageBase64 ? userContent : request.user },
@@ -61,11 +63,19 @@ export async function askAiJson<T = unknown>(request: AiRequest): Promise<T> {
   if (!response.ok) {
     let detail = '';
     try { detail = (await response.text()).slice(0, 200); } catch { /* ignore */ }
-    if (response.status === 401 || response.status === 403) throw new AiError('AI Key 无效或没有权限。', 'auth');
+    if (response.status === 401 || response.status === 403) {
+      const hint = /free tier|PERMISSION_DENIED|verification|billing/i.test(detail)
+        ? '免费档被拒绝了。Gemini 常会这样，请改用 Groq 免费小模型，或本机 Ollama。'
+        : 'AI Key 无效或没有权限。';
+      throw new AiError(detail ? `${hint} ${detail}` : hint, 'auth');
+    }
     if (response.status === 429) throw new AiError('免费额度暂时用完了，过一会儿再试。', 'quota');
     if (response.status === 404) throw new AiError(`找不到模型「${settings.model}」，请在 AI 设置里换一个。`, 'other');
     if (response.status === 400 && request.imageBase64 && /image|vision|multimodal/i.test(detail)) {
       throw new AiError('当前模型不支持看图，请在 AI 设置里换成能看图的模型。', 'other');
+    }
+    if (response.status === 400 && /response_format|json_object/i.test(detail)) {
+      return askAiJson({ ...request, skipJsonFormat: true });
     }
     throw new AiError(`AI 服务返回错误 ${response.status}。${detail}`, 'other');
   }

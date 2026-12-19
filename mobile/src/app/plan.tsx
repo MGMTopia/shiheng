@@ -1,6 +1,9 @@
+import * as Linking from 'expo-linking';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Card, Chip, Screen, SectionTitle } from '@/components/ui';
+import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { googleMapsSearchUrl, shoppingListShareText, supermarketSearchLinks } from '@/domain/external-links';
+import { Card, Chip, Screen, SecondaryButton, SectionTitle } from '@/components/ui';
 import { colors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { mergedRecipes } from '@/data/recipes';
@@ -28,7 +31,7 @@ export default function PlanScreen() {
     ...allRecipes.flatMap((recipe) => recipe.items.map((item) => item.foodId)),
     ...weekPlan.slots.flatMap((slot) => slot.foodId ? [slot.foodId] : []),
   ], customFoods), [allRecipes, customFoods, foods, weekPlan.slots]);
-  const shopping = buildShoppingList(weekPlan, allRecipes, foodIndex);
+  const shopping = buildShoppingList(weekPlan, allRecipes, foodIndex, (id) => foodIndex[id] ?? foods.getById(id, customFoods));
   const grouped = shopping.reduce<Record<string, typeof shopping>>((map, item) => {
     (map[item.aisle] ??= []).push(item);
     return map;
@@ -54,9 +57,19 @@ export default function PlanScreen() {
     {shopping.length === 0 ? <Card><Text style={styles.subtitle}>{lang === 'en' ? 'Add meals to build a list.' : '先排几餐，清单会自动出现。'}</Text></Card> : Object.entries(grouped).map(([aisle, items]) => (
       <Card key={aisle} style={styles.gap}>
         <Text style={styles.aisle}>{lang === 'en' ? AISLE_LABELS[aisle as keyof typeof AISLE_LABELS].en : AISLE_LABELS[aisle as keyof typeof AISLE_LABELS].zh}</Text>
-        {items.map((item) => <Text key={item.key} style={styles.item}>{lang === 'en' ? item.nameEn : item.nameZh} · {Math.round(item.grams)} g</Text>)}
+        {items.map((item) => <View key={item.key} style={styles.shopRow}>
+          <Text style={styles.item}>{lang === 'en' ? item.nameEn : item.nameZh} · {Math.round(item.grams)} g</Text>
+          {supermarketSearchLinks(item.nameEn || item.nameZh).map((store) => (
+            <Pressable key={store.id} onPress={() => { void Linking.openURL(store.url); }}><Text style={styles.link}>{store.label}</Text></Pressable>
+          ))}
+        </View>)}
       </Card>
     ))}
+    {shopping.length ? <>
+      <SecondaryButton label={lang === 'en' ? 'Share shopping list' : '分享购物清单'} onPress={() => { void Share.share({ message: shoppingListShareText(shopping) }); }} />
+      <SecondaryButton label={lang === 'en' ? 'Find a nearby supermarket' : '用地图找附近超市'} onPress={() => { void Linking.openURL(googleMapsSearchUrl('supermarket')); }} />
+      <SecondaryButton label={lang === 'en' ? 'Open nearby shops' : '打开附近页'} onPress={() => router.push('/nearby')} />
+    </> : null}
   </Screen>;
 }
 
@@ -70,5 +83,6 @@ const styles = StyleSheet.create({
   recipeName: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   gap: { gap: 6 },
   aisle: { color: colors.brandDark, fontSize: 14, fontWeight: '800' },
-  item: { color: colors.ink, fontSize: 14 },
+  item: { color: colors.ink, fontSize: 14, flex: 1 },
+  shopRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
 });

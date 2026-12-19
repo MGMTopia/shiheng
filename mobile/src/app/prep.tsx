@@ -17,17 +17,19 @@ export default function PrepScreen() {
   const allRecipes = mergedRecipes(recipes);
   const [recipeId, setRecipeId] = useState(allRecipes[0]?.id ?? '');
   const [boxes, setBoxes] = useState(4);
+  const [portions, setPortions] = useState<number | null>(null);
+  const potPortions = portions ?? boxes;
   const recipe = allRecipes.find((item) => item.id === recipeId) ?? allRecipes[0];
   const recipeFoodIds = recipe?.items.map((item) => item.foodId) ?? [];
   const foodIndex = foods.getByIds(recipeFoodIds, customFoods);
 
   const createBatch = () => {
     if (!recipe) return;
-    const draft = mealPrepDraft(recipe, foodIndex, boxes);
+    const draft = mealPrepDraft(recipe, foodIndex, boxes, potPortions);
     if (!draft) return;
     const food = createCustomFood(draft, {
       type: 'recipe',
-      label: '按整锅菜谱均分成盒的估算。',
+      label: `按菜谱 ${potPortions} 人份做一锅，均分成 ${boxes} 盒的估算。`,
       region: 'AU/CN',
       confidence: 'estimate',
       updatedAt: new Date().toISOString().slice(0, 10),
@@ -53,6 +55,11 @@ export default function PrepScreen() {
     <Card style={styles.row}>
       <Text style={styles.label}>分成几盒</Text>
       <View style={styles.chips}>{[2, 3, 4, 5, 6, 8].map((value) => <Chip key={value} label={`${value} 盒`} active={boxes === value} onPress={() => setBoxes(value)} />)}</View>
+    </Card>
+    <Card style={styles.row}>
+      <Text style={styles.label}>这一锅做了几人份</Text>
+      <Text style={styles.subtitle}>菜谱按 1 人份保存。默认一盒一人份；做得多分得少，每盒就更大。</Text>
+      <View style={styles.chips}>{[2, 3, 4, 5, 6, 8, 10].map((value) => <Chip key={value} label={`${value} 人份`} active={potPortions === value} onPress={() => setPortions(value)} />)}</View>
     </Card>
     <PrimaryButton label="生成备餐盒" onPress={createBatch} />
     <SectionTitle>冰箱里的盒子</SectionTitle>

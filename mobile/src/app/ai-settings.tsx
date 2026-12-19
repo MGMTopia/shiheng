@@ -53,7 +53,7 @@ export default function AiSettingsScreen() {
   return <Screen>
     <View>
       <Text style={styles.title}>AI 助手</Text>
-      <Text style={styles.subtitle}>用你自己的免费 Key。Key 只保存在这台手机，不会写进备份文件。</Text>
+      <Text style={styles.subtitle}>文字记一餐可以不接模型。拍照和读营养表再用免费小模型或本机 Ollama。Key 只保存在这台手机。</Text>
     </View>
 
     <Card style={styles.gap}>
@@ -86,7 +86,7 @@ export default function AiSettingsScreen() {
       </View>
       <Text style={styles.label}>模型</Text>
       <TextInput value={form.model} onChangeText={(value) => setForm((current) => ({ ...current, model: value }))} autoCapitalize="none" autoCorrect={false} style={styles.input} placeholder="模型名" placeholderTextColor={colors.inkMuted} />
-      {form.provider === 'custom' ? <>
+      {form.provider === 'custom' || form.provider === 'ollama' ? <>
         <Text style={styles.label}>接口地址（以 /v1 结尾）</Text>
         <TextInput value={form.baseUrl} onChangeText={(value) => setForm((current) => ({ ...current, baseUrl: value }))} autoCapitalize="none" autoCorrect={false} style={styles.input} placeholder="https://…/v1" placeholderTextColor={colors.inkMuted} />
       </> : null}

@@ -1,3 +1,4 @@
+import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -11,6 +12,7 @@ import { FEATURED_PHOTO_IDS } from '@/data/food-images';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { mergedRecipes } from '@/data/recipes';
 import { displayFoodName, formatEnergyPair, mealItemNames, recipeEnergyPerServe } from '@/domain/nutrition';
+import { openFoodFactsSearchUrl, supermarketSearchLinks } from '@/domain/external-links';
 import { useDiary, usePersonalFoods, useRecipes } from '@/store/nutrition-store';
 import { incrementLocalMetric } from '@/services/local-metrics';
 import type { CatalogSourceFilter, Food, FoodCategory } from '@/types/nutrition';
@@ -103,7 +105,15 @@ export default function SearchScreen() {
         <Pressable onPress={() => router.push({ pathname: '/quick-log', params: { mode: 'photo' } })} style={[styles.quickChip, styles.quickCustom]}><Icon name="camera" color={colors.brandDark} size={16} /><Text style={styles.quickCustomText}>拍一拍</Text></Pressable>
         <Pressable onPress={() => router.push('/drink')} style={[styles.quickChip, styles.quickCustom]}><Icon name="flame" color={colors.brandDark} size={16} /><Text style={styles.quickCustomText}>奶茶</Text></Pressable>
       </ScrollView>
-      {query.trim() && results.length === 0 ? <Pressable onPress={() => router.push({ pathname: '/quick-log', params: { text: query.trim() } })} style={styles.aiMiss}><Text style={styles.aiMissText}>库里没有「{query.trim()}」？用一句话让 AI 估算 →</Text></Pressable> : null}
+      {query.trim() && results.length === 0 ? <>
+        <Pressable onPress={() => router.push({ pathname: '/quick-log', params: { text: query.trim() } })} style={styles.aiMiss}><Text style={styles.aiMissText}>库里没有「{query.trim()}」？用一句话让 AI 估算 →</Text></Pressable>
+        <View style={styles.missLinks}>
+          {supermarketSearchLinks(query.trim()).map((item) => (
+            <Pressable key={item.id} onPress={() => { void Linking.openURL(item.url); }} style={[styles.quickChip, styles.quickCustom]}><Text style={styles.quickCustomText}>在 {item.label} 搜</Text></Pressable>
+          ))}
+          <Pressable onPress={() => { void Linking.openURL(openFoodFactsSearchUrl(query.trim())); }} style={[styles.quickChip, styles.quickCustom]}><Text style={styles.quickCustomText}>Open Food Facts</Text></Pressable>
+        </View>
+      </> : null}
 
       {!showBrowse && <>
         <SectionTitle>常吃菜</SectionTitle>
@@ -217,6 +227,7 @@ const styles = StyleSheet.create({
   sectionLabel: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   filterLabel: { color: colors.inkMuted, fontSize: 12, fontWeight: '700' },
   quickRow: { gap: spacing.sm, paddingRight: spacing.lg },
+  missLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   quickChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   quickText: { color: colors.ink, fontSize: 14, fontWeight: '700' },
   quickCustom: { backgroundColor: colors.brandSoft, borderColor: '#C1DBC8' },

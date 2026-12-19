@@ -36,7 +36,15 @@ export type WeeklyVariety = {
   newThisWeek: string[];
 };
 
-export function weeklyVariety(entries: FoodLogEntry[], foodIndex: Record<string, Food>, end = localDateKey()): WeeklyVariety {
+/** Ingredients lighter than this (oil, sauces, garnish) do not count as a plant eaten. */
+const MIN_PLANT_INGREDIENT_G = 20;
+
+export function weeklyVariety(
+  entries: FoodLogEntry[],
+  foodIndex: Record<string, Food>,
+  end = localDateKey(),
+  lookupIngredient?: (id: string) => Food | undefined,
+): WeeklyVariety {
   const start = shiftDateKey(end, -6);
   const inWeek = (entry: FoodLogEntry) => {
     const key = localDateKey(new Date(entry.recordedAt));
@@ -51,10 +59,19 @@ export function weeklyVariety(entries: FoodLogEntry[], foodIndex: Record<string,
     foods.set(varietyKey(food), food);
     if (!before.has(entry.foodId)) fresh.add(displayFoodName(food));
   }
-  const plants = [...foods.entries()].filter(([, food]) => isPlantFood(food)).map(([, food]) => displayFoodName(food));
+  // A mixed dish counts the plants inside it: 番茄炒蛋 adds 番茄.
+  const plantFoods = new Map<string, Food>();
+  for (const [key, food] of foods) {
+    if (isPlantFood(food)) plantFoods.set(key, food);
+    for (const ingredient of food.composition?.ingredients ?? []) {
+      if (ingredient.grams < MIN_PLANT_INGREDIENT_G || !lookupIngredient) continue;
+      const part = lookupIngredient(ingredient.foodId);
+      if (part && isPlantFood(part)) plantFoods.set(varietyKey(part), part);
+    }
+  }
+  const plants = [...plantFoods.values()].map((food) => displayFoodName(food));
   const colours = new Set<VarietyColour>();
-  for (const food of foods.values()) {
-    if (!isPlantFood(food)) continue;
+  for (const food of plantFoods.values()) {
     const text = `${food.nameZh} ${food.nameEn}`;
     for (const [colour, pattern] of COLOUR_WORDS) if (pattern.test(text)) colours.add(colour);
   }

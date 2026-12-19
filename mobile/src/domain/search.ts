@@ -106,8 +106,16 @@ function fieldHaystacks(food: Food): string[] {
   return [food.nameZh, food.nameEn, ...food.aliases].map(normalizeFoodQuery).filter((value) => value.length > 0);
 }
 
+/** Words that contain an ingredient character without being that ingredient (蛋黄酱 is not egg). */
+const TOKEN_LOOKALIKES: Record<string, RegExp> = {
+  蛋: /蛋黄酱|蛋糕|蛋挞|蛋白粉|蛋白饮料|蛋白霜|蛋白棒/g,
+};
+
 function tokensMatchField(haystack: string, tokens: string[]): boolean {
-  return tokens.every((token) => haystack.includes(token));
+  return tokens.every((token) => {
+    const lookalikes = TOKEN_LOOKALIKES[token];
+    return (lookalikes ? haystack.replace(lookalikes, '') : haystack).includes(token);
+  });
 }
 
 function legacyMatch(food: Food, needle: string): boolean {
