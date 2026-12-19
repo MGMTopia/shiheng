@@ -172,7 +172,7 @@ assert.ok(milkHits[0].alternateSources?.some((item) => item.foodId === 'off-cole
 const fuji = foods.find((food) => /apple, fuji/i.test(food.nameEn));
 assert.ok(fuji, '应保留富士苹果官方条目');
 assert.equal(groups.familyKey(foodsById.apple), groups.familyKey(fuji), '富士苹果应与苹果同类');
-assert.equal(fuji.nameZh, '苹果', '富士苹果应显示中文名苹果');
+assert.match(fuji.nameZh, /苹果/, '富士苹果应显示中文名');
 assert.ok(catalog.foodCluster('apple').some((food) => /fuji/i.test(food.nameEn)), '苹果详情应能切换到富士苹果来源');
 assert.ok(!catalog.foodCluster('apple').some((food) => /juice/i.test(food.nameEn)), '苹果汁不得并进苹果');
 const appleHits = catalog.searchCatalog({ query: '苹果' });
@@ -762,8 +762,14 @@ assert.ok(!/qwertyish/.test(qualified.name ?? ''), 'an unknown qualifier word is
 assert.match(qualified.nameWithEnglish ?? '', /qwertyish/, 'and kept for telling colliding foods apart');
 assert.match(enZh.translateOfficialName('Beer, full strength (alcohol 4-4.9% v/v)') ?? '', /4~4\.9%/, 'ranges stay one range');
 assert.match(enZh.translateOfficialName('Beef, rib, separable lean only, trimmed to 1/8" fat, cooked') ?? '', /纯瘦.*1\/8/);
-const mixedNames = foods.filter((food) => !food.brand && /[\u4e00-\u9fff]/.test(food.nameZh) && /[a-z]{3,}/i.test(food.nameZh));
-assert.ok(mixedNames.length < 300, `Chinese names mixed with English words should be rare, now ${mixedNames.length}`);
+// A brand or variety in English is fine ("土豆（Desiree）"); leftover lowercase English phrases
+// from word-by-word translation ("奶酪（use sandwiches）") are not.
+const leftoverEnglish = foods.filter((food) => /[\u4e00-\u9fff]/.test(food.nameZh) && /\b[a-z]{3,} [a-z]{3,}\b/.test(food.nameZh));
+assert.ok(leftoverEnglish.length < 40, `leftover English phrases in Chinese names, now ${leftoverEnglish.length}: ${leftoverEnglish.slice(0, 5).map((food) => food.nameZh).join(' / ')}`);
+const reviewedFoods = foods.filter((food) => food.source.dataset === 'usda-fdc' || food.source.dataset?.startsWith('fsanz'));
+const reviewedWithChinese = reviewedFoods.filter((food) => /[\u4e00-\u9fff]{2}/.test(food.nameZh)).length;
+assert.ok(reviewedWithChinese / reviewedFoods.length > 0.97, `official foods should almost all have a Chinese name, now ${reviewedWithChinese}/${reviewedFoods.length}`);
+assert.equal(foodsById['ausnut-11202006']?.aliases.includes('米饭') ?? false, false, 'guessed Chinese aliases from the old import are dropped');
 assert.notEqual(
   enZh.translateOfficialName('Beef, ground, 70% lean meat / 30% fat, raw'),
   enZh.translateOfficialName('Beef, ground, 95% lean meat / 5% fat, raw'),
@@ -805,3 +811,11 @@ assert.equal(labelCheck.labelEnergyConsistent({ energyKcal: 884, proteinG: 0, ca
 assert.equal(labelCheck.labelEnergyConsistent({ energyKcal: 50, proteinG: null, carbsG: 10, fatG: 1, fibreG: null }), true, 'rows that cannot be checked pass');
 assert.ok(!foods.some((food) => food.nameEn === 'Australian Extra Virgin Olive Oil' && food.nutrientsPer100g.energyKcal < 500), 'inconsistent label rows are filtered out');
 console.log('Label consistency checks passed.');
+
+// State labels sit beside the Chinese name instead of inside it.
+const foodState = await import('../src/domain/food-state.ts');
+assert.deepEqual(foodState.foodStateTags('Beef, rib, separable lean only, cooked, broiled'), ['烤']);
+assert.deepEqual(foodState.foodStateTags('Salmon, baked, roasted, fried, grilled or BBQ\'d, no added fat'), ['熟', '无油'], 'any-method foods just say cooked');
+assert.deepEqual(foodState.foodStateTags('Sardine, canned in water, drained'), ['罐头', '沥干']);
+assert.deepEqual(foodState.foodStateTags('Rice, white, uncooked'), ['生']);
+assert.deepEqual(foodState.visibleStateTags({ nameZh: '生菜', nameEn: 'Lettuce, raw' }), [], 'a label the name already says is not repeated');

@@ -167,7 +167,13 @@ function chineseFromFamilyParts(key: string, familyToZh: Map<string, string>): s
   return extra === 'juice' || extra === 'puree' || extra === 'sauce' ? `${baseZh}${PROCESS_ZH[extra]}` : `${PROCESS_ZH[extra]}${baseZh}`;
 }
 
-export function inferChineseNames(foods: Food[]): Food[] {
+const REVIEWED_NAME_SOURCES = new Set<string>(['fsanz-ausnut', 'fsanz-afcd', 'usda-fdc']);
+
+/**
+ * Gives official foods a Chinese name. Hand-reviewed idiomatic names (keyed by the English name)
+ * win; the word-by-word dictionary only fills the gaps.
+ */
+export function inferChineseNames(foods: Food[], reviewedNames: Record<string, string> = {}): Food[] {
   const seeds = foods.filter((food) => isAnchor(food) && /[\u4e00-\u9fff]/.test(food.nameZh) && food.nameZh !== food.nameEn);
   const familyToZh = new Map<string, string>();
   for (const seed of seeds) {
@@ -176,6 +182,13 @@ export function inferChineseNames(foods: Food[]): Food[] {
   }
   const withEnglish = new Map<string, string>();
   const named = foods.map((food) => {
+    const reviewed = REVIEWED_NAME_SOURCES.has(food.source.dataset ?? '') || food.tags.includes('off-bulk') ? reviewedNames[food.nameEn] : undefined;
+    if (reviewed && /[\u4e00-\u9fff]/.test(reviewed)) {
+      // Old Chinese aliases came from the same guesswork as the old names (a latte carried
+      // "米饭"), so only the reviewed name and the non-Chinese aliases (codes, English) stay.
+      const kept = food.aliases.filter((alias) => !/[\u4e00-\u9fff]/.test(alias) || reviewed.includes(alias));
+      return { ...food, nameZh: reviewed, aliases: uniqueNames([reviewed, ...kept]) };
+    }
     if (food.tags.includes('off-bulk') || food.tags.includes('usda-fndds') || food.source.dataset === 'user-entry') return food;
     if (/[\u4e00-\u9fff]/.test(food.nameZh) && food.nameZh !== food.nameEn) return food;
     const key = familyKey(food);

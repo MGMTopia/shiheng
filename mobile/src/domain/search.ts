@@ -180,7 +180,13 @@ export function catalogSearchScore(food: Food, query: string, ctx: {
     + Number(ctx.logged.has(food.id)) * 25
     + Number(ctx.featuredIds.has(food.id)) * 10
     + Number(ctx.customIds.has(food.id)) * 8
-    - Number(food.tags.includes('overseas') || food.source.dataset === 'usda-fdc') * 40;
+    - Number(food.tags.includes('overseas') || food.source.dataset === 'usda-fdc') * 40
+    - Number(isBabyFood(food) && !/婴儿|宝宝|辅食|baby|infant|toddler/i.test(query)) * 300;
+}
+
+/** Baby food and formula only rank high when the search asks for them. */
+function isBabyFood(food: Food): boolean {
+  return /^(babyfood|infant formula|infant food|toddler)/i.test(food.nameEn) || /^婴儿|^幼儿/.test(food.nameZh);
 }
 
 export function bestCatalogSearchScore(

@@ -3,6 +3,7 @@ import { importedFoods } from '@/data/generated/imported-foods';
 import { generatedOffFoods } from '@/data/generated/off-packaged-foods';
 import { labelEnergyConsistent } from '@/domain/food-validation';
 import { userLabelFoods } from '@/data/generated/user-label-foods';
+import { reviewedZhNames } from '@/data/generated/zh-names';
 import { packagedFoods } from '@/data/packaged-foods';
 import { foods as seedFoods } from '@/data/seed-foods';
 import { inferChineseNames, sanitizeInheritedNames } from '@/domain/catalog-groups';
@@ -29,7 +30,7 @@ function uniqueByBarcode(list: Food[]): Food[] {
 
 export const foods: Food[] = inferChineseNames(sanitizeInheritedNames(
   uniqueByBarcode([...seedFoods, ...packagedFoods, ...generatedOffFoods.filter((food) => labelEnergyConsistent(food.nutrientsPer100g)), ...userLabelFoods, ...(importedFoods as Food[])]).map(withComposition),
-));
+), reviewedZhNames);
 export const foodsById = Object.fromEntries(foods.map((food) => [food.id, food])) as Record<string, Food>;
 export const featuredFoods: Food[] = [...seedFoods, ...packagedFoods].map(withComposition);
 export const compositeDishes: Food[] = featuredFoods.filter((food) => food.composition);

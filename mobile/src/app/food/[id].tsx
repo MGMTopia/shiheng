@@ -1,3 +1,4 @@
+import { visibleStateTags } from '@/domain/food-state';
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -106,7 +107,7 @@ export default function FoodDetailScreen() {
         <Text style={styles.title}>{displayFoodName(titleFood ?? food)}</Text>
         <Pressable onPress={() => toggleFavourite(food.id)} style={styles.favoriteButton} hitSlop={6}><Icon name="star" color={colors.amber} size={16} filled={favouriteFoodIds.includes(food.id)} /><Text style={styles.favoriteText}>{favouriteFoodIds.includes(food.id) ? '常吃' : '设为常吃'}</Text></Pressable>
       </View>
-      <View style={styles.subRow}><SourceBadge confidence={food.source.confidence} dataset={food.source.dataset} /><Text style={styles.subtitle} numberOfLines={1}>{[food.nameEn !== displayFoodName(food) ? food.nameEn : null, food.brand, food.source.region === 'US' ? '美国对照' : null].filter(Boolean).join(' · ')}</Text></View>
+      <View style={styles.subRow}><SourceBadge confidence={food.source.confidence} dataset={food.source.dataset} />{visibleStateTags(food).map((tag) => <Text key={tag} style={styles.stateTag}>{tag}</Text>)}<Text style={styles.subtitle} numberOfLines={2}>{[food.nameEn !== displayFoodName(food) ? food.nameEn : null, food.brand, food.source.region === 'US' ? '美国对照' : null].filter(Boolean).join(' · ')}</Text></View>
     </View>
     <FoodHero food={food} />
 
@@ -241,7 +242,7 @@ const styles = StyleSheet.create({
   macroRow: { flexDirection: 'row', gap: spacing.sm }, macroCell: { flex: 1, backgroundColor: colors.surfaceMuted, borderRadius: radii.sm, padding: spacing.sm, gap: 2 },
   macroValue: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   linkText: { color: colors.brand, fontSize: 13, fontWeight: '800' }, sourceToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  heading: { gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }, title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 14 }, favoriteButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: colors.amberSoft }, favoriteText: { color: colors.amber, fontSize: 12, fontWeight: '700' },
+  heading: { gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }, title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 14, flex: 1 }, stateTag: { color: colors.inkMuted, fontSize: 12, fontWeight: '600', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: radii.pill, paddingHorizontal: 7, paddingVertical: 1 }, favoriteButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: colors.amberSoft }, favoriteText: { color: colors.amber, fontSize: 12, fontWeight: '700' },
   sourceChoice: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.lg, gap: 4, borderWidth: 1, borderColor: colors.border },
   sourceChoiceActive: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
   estimateCard: { backgroundColor: colors.surface, gap: 6 }, estimateEnergy: { color: colors.brandDark, fontSize: 13, fontWeight: '700', marginTop: 2 }, sourceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.sm }, sourceLabel: { color: colors.brandDark, fontSize: 12, fontWeight: '800', flex: 1 },

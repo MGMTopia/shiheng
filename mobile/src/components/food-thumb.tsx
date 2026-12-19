@@ -1,11 +1,37 @@
 import { createElement, useState } from 'react';
-import { Image, Platform, StyleSheet, View, type ImageStyle, type ImageSourcePropType, type StyleProp } from 'react-native';
-import { radii } from '@/constants/theme';
+import { Image, Platform, StyleSheet, Text, View, type ImageStyle, type ImageSourcePropType, type StyleProp } from 'react-native';
+import { colors, radii } from '@/constants/theme';
 import { FOOD_PHOTOS, foodPhoto } from '@/data/food-images';
 import { packagedPhotoUrl } from '@/data/packaged-photo';
 import type { Food } from '@/types/nutrition';
 
-type PhotoFood = Pick<Food, 'id' | 'category'> & Partial<Pick<Food, 'barcode' | 'imageUrl'>>;
+type PhotoFood = Pick<Food, 'id' | 'category'> & Partial<Pick<Food, 'barcode' | 'imageUrl' | 'nameZh'>>;
+
+/** Tile colours by category, used when a food has no real photo of its own. */
+const TILE: Record<Food['category'], { bg: string; fg: string }> = {
+  staple: { bg: colors.amberSoft, fg: colors.amber },
+  protein: { bg: colors.redSoft, fg: colors.red },
+  vegetable: { bg: colors.brandSoft, fg: colors.brand },
+  fruit: { bg: colors.amberSoft, fg: colors.amber },
+  dairy: { bg: colors.blueSoft, fg: colors.blue },
+  mixed: { bg: colors.brandSoft, fg: colors.brandDark },
+  snack: { bg: colors.amberSoft, fg: colors.amber },
+  drink: { bg: colors.blueSoft, fg: colors.blue },
+  condiment: { bg: colors.surfaceMuted, fg: colors.inkMuted },
+};
+
+function tileGlyph(food: PhotoFood): string {
+  const han = food.nameZh?.match(/[\u4e00-\u9fff]/)?.[0];
+  return han ?? (food.nameZh?.trim()[0]?.toUpperCase() ?? '食');
+}
+
+/**
+ * A stock category photo on a food it does not show (boiled eggs on a steak) misleads, so foods
+ * without their own photo get a plain coloured tile instead.
+ */
+function hasOwnPhoto(food: PhotoFood): boolean {
+  return Boolean(FOOD_PHOTOS[food.id] || packagedPhotoUrl(food));
+}
 
 export function FoodThumb({
   food,
@@ -20,6 +46,14 @@ export function FoodThumb({
 }) {
   const { source, onError } = usePhotoSource(food);
   const corner = radius ?? Math.max(radii.sm, size * 0.22);
+  if (!hasOwnPhoto(food)) {
+    const tile = TILE[food.category] ?? TILE.mixed;
+    return (
+      <View style={[styles.tile, { width: size, height: size, borderRadius: corner, backgroundColor: tile.bg }, style as object]}>
+        <Text style={[styles.tileText, { color: tile.fg, fontSize: Math.round(size * 0.42) }]}>{tileGlyph(food)}</Text>
+      </View>
+    );
+  }
   if (Platform.OS === 'web') {
     return createElement('img', {
       src: photoUri(source),
@@ -38,6 +72,7 @@ export function FoodThumb({
 
 export function FoodHero({ food }: { food: PhotoFood }) {
   const { source, onError } = usePhotoSource(food);
+  if (!hasOwnPhoto(food)) return null;
   if (Platform.OS === 'web') {
     return (
       <View style={styles.heroWrap}>
@@ -114,6 +149,8 @@ function usePhotoSource(food: PhotoFood) {
 
 const styles = StyleSheet.create({
   image: {},
+  tile: { alignItems: 'center', justifyContent: 'center' },
+  tileText: { fontWeight: '800' },
   heroWrap: { overflow: 'hidden', borderRadius: radii.md, backgroundColor: '#E8E2D2' },
   hero: { width: '100%', height: 220, backgroundColor: '#E8E2D2' },
 });
