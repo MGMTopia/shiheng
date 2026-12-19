@@ -1,5 +1,6 @@
 import type { FoodRepository, FoodSearchQuery } from '@/data/food-repository-types';
 import type { Food } from '@/types/nutrition';
+import { sameGtin } from '@/domain/gtin';
 
 /**
  * Merge main catalog + enabled pack repositories.
@@ -58,7 +59,7 @@ export function createMergedFoodRepository(
     getByBarcode(barcode, customFoods = []) {
       const code = barcode.replace(/\D/g, '');
       if (code.length < 8) return undefined;
-      const custom = customFoods.find((food) => (food.barcode ?? '').replace(/\D/g, '') === code);
+      const custom = customFoods.find((food) => sameGtin(food.barcode, code));
       if (custom) return custom;
       return firstCatalogHit((repo) => repo.getByBarcode(code, []));
     },

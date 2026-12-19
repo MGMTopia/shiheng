@@ -12,6 +12,7 @@ import {
 } from '@/domain/nutrition';
 import { usePersonalFoods, useRecipes } from '@/store/nutrition-store';
 import type { FoodLogEntry, MealType } from '@/types/nutrition';
+import { describeServing } from '@/domain/units';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -61,12 +62,17 @@ export default function RecipeDetailScreen() {
         const food = foodIndex[item.foodId];
         if (!food) return null;
         return <View key={`${item.foodId}-${item.servings}`} style={styles.itemRow}>
-          <View style={styles.itemMain}><Text style={styles.itemName}>{displayFoodName(food)}</Text><Text style={styles.itemMeta}>{food.servingLabel} × {item.servings}{item.oilLevel ? ` · ${oilLevelLabels[item.oilLevel]}` : ''}</Text></View>
+          <View style={styles.itemMain}><Text style={styles.itemName}>{displayFoodName(food)}</Text><Text style={styles.itemMeta}>{describeServing(food, item.servings).full}{item.oilLevel ? ` · ${oilLevelLabels[item.oilLevel]}` : ''}</Text></View>
         </View>;
       })}
     </Card>
 
-    <View style={styles.section}><Text style={styles.sectionLabel}>合菜分食</Text><Card style={styles.shareCard}>
+    {recipe.ingredientLines?.length || recipe.steps?.length ? <Card style={styles.shareCard}>
+      {recipe.ingredientLines?.length ? <><Text style={styles.sectionLabel}>食材{recipe.serves ? `（${recipe.serves} 人份）` : ''}</Text><Text style={styles.sourceText}>{recipe.ingredientLines.join('　')}</Text></> : null}
+      {recipe.steps?.length ? <><Text style={styles.sectionLabel}>做法</Text>{recipe.steps.map((step, n) => <Text key={n} style={styles.sourceText}>{n + 1}. {step}</Text>)}</> : null}
+    </Card> : null}
+
+    {recipe.serves ? <Text style={styles.shareHint}>按 1 人份记录；吃得多可以记完后在日志里改份量。</Text> : <View style={styles.section}><Text style={styles.sectionLabel}>合菜分食</Text><Card style={styles.shareCard}>
       <View style={styles.servingCard}>
         <View style={styles.servingCopy}><Text style={styles.servingName}>几个人吃</Text></View>
         <View style={styles.stepper}><Pressable onPress={() => changePeople(sharedWith - 1)} style={styles.stepButton}><Icon name="minus" color={colors.brand} size={16} /></Pressable><Text style={styles.servingValue}>{sharedWith}</Text><Pressable onPress={() => changePeople(sharedWith + 1)} style={styles.stepButton}><Icon name="plus" color={colors.brand} size={16} /></Pressable></View>
@@ -74,7 +80,7 @@ export default function RecipeDetailScreen() {
       <Text style={styles.shareHint}>默认按人数均分，也可改成你实际吃到的份额。</Text>
       <Text style={styles.shareHint}>我吃了大约</Text>
       <View style={styles.portionGrid}>{portionChoices.map((choice) => <Pressable key={choice.label} onPress={() => setPortionShare(choice.value)} style={[styles.portionChip, Math.abs(portionShare - choice.value) < 0.02 && styles.chipActive]}><Text style={[styles.chipText, Math.abs(portionShare - choice.value) < 0.02 && styles.chipTextActive]}>{choice.label}</Text></Pressable>)}</View>
-    </Card></View>
+    </Card></View>}
 
     <View style={styles.section}><Text style={styles.sectionLabel}>记录到</Text><View style={styles.meals}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.meal, meal === item && styles.mealActive]}><Text style={[styles.mealText, meal === item && styles.mealTextActive]}>{mealLabels[item]}</Text></Pressable>)}</View></View>
 

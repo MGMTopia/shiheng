@@ -99,7 +99,11 @@ export default function SearchScreen() {
         {quickAdds.map((item) => <Pressable key={item.id} onPress={() => openFood(item.id)} style={styles.quickChip}><Text style={styles.quickText}>{item.label}</Text></Pressable>)}
         <Pressable onPress={() => router.push('/custom-food')} style={[styles.quickChip, styles.quickCustom]}><Icon name="plus" color={colors.brandDark} size={16} /><Text style={styles.quickCustomText}>自定义</Text></Pressable>
         <Pressable onPress={() => router.push({ pathname: '/scan', params: dateKey ? { dateKey: Array.isArray(dateKey) ? dateKey[0] : dateKey } : {} })} style={[styles.quickChip, styles.quickCustom]}><Icon name="barcode" color={colors.brandDark} size={16} /><Text style={styles.quickCustomText}>扫条码</Text></Pressable>
+        <Pressable onPress={() => router.push('/quick-log')} style={[styles.quickChip, styles.quickCustom]}><Icon name="sparkle" color={colors.brandDark} size={16} /><Text style={styles.quickCustomText}>说一句</Text></Pressable>
+        <Pressable onPress={() => router.push({ pathname: '/quick-log', params: { mode: 'photo' } })} style={[styles.quickChip, styles.quickCustom]}><Icon name="camera" color={colors.brandDark} size={16} /><Text style={styles.quickCustomText}>拍一拍</Text></Pressable>
+        <Pressable onPress={() => router.push('/drink')} style={[styles.quickChip, styles.quickCustom]}><Icon name="flame" color={colors.brandDark} size={16} /><Text style={styles.quickCustomText}>奶茶</Text></Pressable>
       </ScrollView>
+      {query.trim() && results.length === 0 ? <Pressable onPress={() => router.push({ pathname: '/quick-log', params: { text: query.trim() } })} style={styles.aiMiss}><Text style={styles.aiMissText}>库里没有「{query.trim()}」？用一句话让 AI 估算 →</Text></Pressable> : null}
 
       {!showBrowse && <>
         <SectionTitle>常吃菜</SectionTitle>
@@ -234,4 +238,6 @@ const styles = StyleSheet.create({
   footer: { gap: spacing.lg, paddingTop: spacing.md, paddingBottom: 48 },
   moreButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   moreText: { color: colors.brand, fontSize: 14, fontWeight: '700' },
+  aiMiss: { backgroundColor: colors.amberSoft, borderRadius: radii.md, padding: spacing.md },
+  aiMissText: { color: colors.ink, fontSize: 13, fontWeight: '700' },
 });

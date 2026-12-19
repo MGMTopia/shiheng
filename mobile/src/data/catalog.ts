@@ -12,6 +12,7 @@ import { attachCustomSources, buildClusterIndex, clusterMembers, collapseSearchH
 import { compareFoodBrowseOrder } from '@/domain/food-category';
 import { bestCatalogSearchScore, catalogStatus, matchesFoodQuery } from '@/domain/nutrition';
 import type { CatalogSourceFilter, CatalogStatus, Food, FoodCategory, FoodLogEntry } from '@/types/nutrition';
+import { sameGtin } from '@/domain/gtin';
 
 export {
   SEARCH_MAX_RESULTS,
@@ -55,9 +56,8 @@ export function foodCluster(foodId: string, customFoods: Food[] = []): Food[] {
 }
 
 export function findByBarcode(barcode: string, customFoods: Food[] = []): Food | undefined {
-  const code = barcode.replace(/\D/g, '');
-  if (code.length < 8) return undefined;
-  return mergedFoodCatalog(customFoods).find((food) => (food.barcode ?? '').replace(/\D/g, '') === code);
+  if (barcode.replace(/\D/g, '').length < 8) return undefined;
+  return mergedFoodCatalog(customFoods).find((food) => sameGtin(food.barcode, barcode));
 }
 
 export function presentedFood(foodId: string, customFoods: Food[] = [], source?: CatalogSourceFilter): Food | undefined {

@@ -5,6 +5,7 @@ import { compareFoodBrowseOrder, FOOD_CATEGORY_ORDER } from '@/domain/food-categ
 import { bestCatalogSearchScore, matchesFoodQuery } from '@/domain/nutrition';
 import { extractIngredientTokens, normalizeFoodQuery } from '@/domain/search';
 import type { Food } from '@/types/nutrition';
+import { canonicalGtin, sameGtin } from '@/domain/gtin';
 
 export type SqlParam = string | number | boolean | null | Uint8Array;
 
@@ -131,13 +132,13 @@ export function createSqliteFoodRepository(sql: SqlQuery): FoodRepository {
     getByBarcode(barcode, customFoods = []) {
       const code = barcode.replace(/\D/g, '');
       if (code.length < 8) return undefined;
-      const custom = customFoods.find((food) => (food.barcode ?? '').replace(/\D/g, '') === code);
+      const custom = customFoods.find((food) => sameGtin(food.barcode, code));
       if (custom) return custom;
       const rows = sql.all<FoodRow>(
         'SELECT id, cluster_id, json FROM foods WHERE search_extra LIKE ? LIMIT 20',
-        [`%${code}%`],
+        [`%${canonicalGtin(code)}%`],
       );
-      return rows.map(parse).find((food) => (food.barcode ?? '').replace(/\D/g, '') === code);
+      return rows.map(parse).find((food) => sameGtin(food.barcode, code));
     },
 
     cluster(foodId, customFoods = []) {

@@ -1,12 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CustomFood, CustomFoodDraft, FoodLogEntry, MealType, OilLevel, PortionMemory, Recipe, UserProfile } from '@/types/nutrition';
+import type { CustomFood, CustomFoodDraft, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealPlanSlot, MealType, OilLevel, PortionMemory, Recipe, UserProfile, WeekPlan } from '@/types/nutrition';
+import { emptyWeekPlan, upsertPlanSlot } from '@/domain/shopping';
 import { findRecipe } from '@/data/recipes';
 import { dateKeyToRecordedAt, localDateKey } from '@/domain/nutrition';
 import {
   CORRUPT_STORAGE_KEY,
   DIARY_STORAGE_KEY,
   LAST_BACKUP_KEY,
+  KITCHEN_STORAGE_KEY,
   PERSONAL_FOODS_STORAGE_KEY,
   PROFILE_STORAGE_KEY,
   RECIPES_STORAGE_KEY,
@@ -59,7 +61,7 @@ export type DiaryStore = {
   entries: FoodLogEntry[];
   portionMemory: Record<string, PortionMemory>;
   undoLabel: string | null;
-  addEntry: (input: AddEntryInput) => void;
+  addEntry: (input: AddEntryInput) => string;
   updateEntry: (id: string, patch: EntryPatch) => void;
   deleteEntry: (id: string) => void;
   undoDelete: () => void;
@@ -77,7 +79,7 @@ export type PersonalFoodsStore = {
   customFoods: CustomFood[];
   favouriteFoodIds: string[];
   verifiedFoodIds: string[];
-  createCustomFood: (draft: CustomFoodDraft) => void;
+  createCustomFood: (draft: CustomFoodDraft, source?: FoodSource) => CustomFood;
   toggleFavourite: (foodId: string) => void;
   toggleVerified: (foodId: string) => void;
 };
@@ -86,6 +88,21 @@ export type RecipesStore = {
   recipes: Recipe[];
   logRecipe: (recipeId: string, meal: MealType, sharedWith?: number, portionShare?: number, dateKey?: string) => void;
   saveRecipeFromMeal: (meal: MealType, dateKey?: string, nameZh?: string) => Recipe | null;
+  addRecipe: (recipe: Omit<Recipe, 'id' | 'createdAt' | 'loggedCount' | 'kind'>) => Recipe;
+  deleteRecipe: (recipeId: string) => void;
+};
+
+export type KitchenStore = {
+  overlays: FoodOverlay[];
+  weekPlan: WeekPlan;
+  mealPreps: MealPrepBatch[];
+  saveOverlay: (overlay: FoodOverlay) => void;
+  clearOverlay: (foodId: string) => void;
+  setPlanSlot: (slot: MealPlanSlot) => void;
+  clearPlanSlot: (weekday: MealPlanSlot['weekday'], meal: MealType) => void;
+  addMealPrep: (batch: MealPrepBatch) => void;
+  eatMealPrepBox: (id: string) => MealPrepBatch | null;
+  deleteMealPrep: (id: string) => void;
 };
 
 const SessionContext = createContext<SessionStore | null>(null);
@@ -93,6 +110,7 @@ const DiaryContext = createContext<DiaryStore | null>(null);
 const ProfileContext = createContext<ProfileStore | null>(null);
 const PersonalFoodsContext = createContext<PersonalFoodsStore | null>(null);
 const RecipesContext = createContext<RecipesStore | null>(null);
+const KitchenContext = createContext<KitchenStore | null>(null);
 
 function newId(prefix = ''): string {
   return `${prefix}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -117,6 +135,9 @@ export function NutritionProvider({ children }: PropsWithChildren) {
   const [verifiedFoodIds, setVerifiedFoodIds] = useState<string[]>([]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [portionMemory, setPortionMemory] = useState<Record<string, PortionMemory>>({});
+  const [overlays, setOverlays] = useState<FoodOverlay[]>([]);
+  const [weekPlan, setWeekPlan] = useState<WeekPlan>(emptyWeekPlan());
+  const [mealPreps, setMealPreps] = useState<MealPrepBatch[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [loadError, setLoadError] = useState<RestoreError | 'read-failed' | null>(null);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
@@ -136,6 +157,9 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     setVerifiedFoodIds(snapshot.verifiedFoodIds);
     setRecipes(snapshot.recipes);
     setPortionMemory(snapshot.portionMemory ?? {});
+    setOverlays(snapshot.overlays ?? []);
+    setWeekPlan(snapshot.weekPlan ?? emptyWeekPlan());
+    setMealPreps(snapshot.mealPreps ?? []);
   };
 
   useEffect(() => {
@@ -148,8 +172,11 @@ export function NutritionProvider({ children }: PropsWithChildren) {
       verifiedFoodIds,
       recipes,
       portionMemory,
+      overlays,
+      weekPlan,
+      mealPreps,
     };
-  }, [entries, profile, customFoods, favouriteFoodIds, verifiedFoodIds, recipes, portionMemory]);
+  }, [entries, profile, customFoods, favouriteFoodIds, verifiedFoodIds, recipes, portionMemory, overlays, weekPlan, mealPreps]);
 
   useEffect(() => {
     let active = true;
@@ -159,11 +186,12 @@ export function NutritionProvider({ children }: PropsWithChildren) {
       AsyncStorage.getItem(PROFILE_STORAGE_KEY),
       AsyncStorage.getItem(PERSONAL_FOODS_STORAGE_KEY),
       AsyncStorage.getItem(RECIPES_STORAGE_KEY),
+      AsyncStorage.getItem(KITCHEN_STORAGE_KEY),
       AsyncStorage.getItem(LAST_BACKUP_KEY),
-    ]).then(([legacy, diary, profileRaw, personalFoods, recipesRaw, backupAt]) => {
+    ]).then(([legacy, diary, profileRaw, personalFoods, recipesRaw, kitchenRaw, backupAt]) => {
       if (!active) return;
       const restored = parseSplitPersistedState({
-        legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw,
+        legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw, kitchen: kitchenRaw,
       });
       if (!restored.writable) {
         writable.current = false;
@@ -217,6 +245,10 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     persistSlice(RECIPES_STORAGE_KEY, serializePersistedSlices(snapshotRef.current).recipes);
   }, [persistSlice, recipes]);
 
+  useEffect(() => {
+    persistSlice(KITCHEN_STORAGE_KEY, serializePersistedSlices(snapshotRef.current).kitchen);
+  }, [mealPreps, overlays, persistSlice, weekPlan]);
+
   const rememberPortion = (foodId: string, memory: PortionMemory) => {
     setPortionMemory((current) => ({ ...current, [foodId]: memory }));
   };
@@ -248,15 +280,16 @@ export function NutritionProvider({ children }: PropsWithChildren) {
       AsyncStorage.setItem(LAST_BACKUP_KEY, exportedAt).catch(() => undefined);
     },
     startFreshAfterFailure: async () => {
-      const [legacy, diary, profileRaw, personalFoods, recipesRaw] = await Promise.all([
+      const [legacy, diary, profileRaw, personalFoods, recipesRaw, kitchenRaw] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEY).catch(() => null),
         AsyncStorage.getItem(DIARY_STORAGE_KEY).catch(() => null),
         AsyncStorage.getItem(PROFILE_STORAGE_KEY).catch(() => null),
         AsyncStorage.getItem(PERSONAL_FOODS_STORAGE_KEY).catch(() => null),
         AsyncStorage.getItem(RECIPES_STORAGE_KEY).catch(() => null),
+        AsyncStorage.getItem(KITCHEN_STORAGE_KEY).catch(() => null),
       ]);
       const restored = parseSplitPersistedState({
-        legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw,
+        legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw, kitchen: kitchenRaw,
       });
       const raw = legacy
         ?? JSON.stringify(restored.snapshot);
@@ -274,10 +307,11 @@ export function NutritionProvider({ children }: PropsWithChildren) {
         AsyncStorage.getItem(PROFILE_STORAGE_KEY),
         AsyncStorage.getItem(PERSONAL_FOODS_STORAGE_KEY),
         AsyncStorage.getItem(RECIPES_STORAGE_KEY),
+        AsyncStorage.getItem(KITCHEN_STORAGE_KEY),
         AsyncStorage.getItem(LAST_BACKUP_KEY),
-      ]).then(([legacy, diary, profileRaw, personalFoods, recipesRaw, backupAt]) => {
+      ]).then(([legacy, diary, profileRaw, personalFoods, recipesRaw, kitchenRaw, backupAt]) => {
         const restored = parseSplitPersistedState({
-          legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw,
+          legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw, kitchen: kitchenRaw,
         });
         if (!restored.writable) {
           writable.current = false;
@@ -305,8 +339,9 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     undoLabel,
     addEntry: (input) => {
       const recordedAt = recordedAtFor(input);
+      const id = newId();
       setEntries((current) => [...current, {
-        id: newId(),
+        id,
         foodId: input.foodId,
         servings: input.servings,
         meal: input.meal,
@@ -325,6 +360,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
         portionShare: input.portionShare,
       });
       incrementLocalMetric('entry_added').catch(() => undefined);
+      return id;
     },
     updateEntry: (id, patch) => {
       setEntries((current) => current.map((entry) => entry.id === id ? { ...entry, ...patch } : entry));
@@ -383,18 +419,24 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     customFoods,
     favouriteFoodIds,
     verifiedFoodIds,
-    createCustomFood: (draft) => {
-      setCustomFoods((current) => [...current, {
+    createCustomFood: (draft, source) => {
+      const existing = customFoods.find((food) => (draft.barcode && food.barcode === draft.barcode)
+        || (source?.dataset === 'ai-estimate' && food.source.dataset === 'ai-estimate' && food.nameZh === draft.nameZh && food.servingGrams === draft.servingGrams));
+      const created: CustomFood = {
         ...draft,
-        id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        id: existing?.id ?? `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         custom: true,
-        createdAt: new Date().toISOString(),
-        source: {
+        createdAt: existing?.createdAt ?? new Date().toISOString(),
+        source: source ?? {
           type: 'label', label: '用户根据包装或配方录入，尚未独立核验', region: 'AU/CN',
           confidence: 'estimate', updatedAt: new Date().toISOString().slice(0, 10), dataset: 'user-entry',
         },
-      }]);
+      };
+      setCustomFoods((current) => existing
+        ? current.map((food) => food.id === existing.id ? created : food)
+        : [...current, created]);
       incrementLocalMetric('custom_food_created').catch(() => undefined);
+      return created;
     },
     toggleFavourite: (foodId) => {
       setFavouriteFoodIds((current) => current.includes(foodId) ? current.filter((id) => id !== foodId) : [...current, foodId]);
@@ -471,14 +513,44 @@ export function NutritionProvider({ children }: PropsWithChildren) {
       incrementLocalMetric('recipe_saved').catch(() => undefined);
       return recipe;
     },
+    addRecipe: (input) => {
+      const recipe: Recipe = { ...input, id: newId('household-'), createdAt: new Date().toISOString(), loggedCount: 0, kind: 'household' };
+      setRecipes((current) => [...current, recipe]);
+      incrementLocalMetric('recipe_saved').catch(() => undefined);
+      return recipe;
+    },
+    deleteRecipe: (recipeId) => {
+      setRecipes((current) => current.filter((recipe) => recipe.id !== recipeId));
+    },
   }), [recipes]);
+
+  const kitchenValue = useMemo<KitchenStore>(() => ({
+    overlays,
+    weekPlan,
+    mealPreps,
+    saveOverlay: (overlay) => setOverlays((current) => [...current.filter((item) => item.foodId !== overlay.foodId), overlay]),
+    clearOverlay: (foodId) => setOverlays((current) => current.filter((item) => item.foodId !== foodId)),
+    setPlanSlot: (slot) => setWeekPlan((current) => upsertPlanSlot(current, slot)),
+    clearPlanSlot: (weekday, meal) => setWeekPlan((current) => ({ slots: current.slots.filter((item) => !(item.weekday === weekday && item.meal === meal)) })),
+    addMealPrep: (batch) => setMealPreps((current) => [...current.filter((item) => item.id !== batch.id), batch]),
+    eatMealPrepBox: (id) => {
+      const current = mealPreps.find((item) => item.id === id);
+      if (!current || current.boxesLeft <= 0) return null;
+      const next = { ...current, boxesLeft: current.boxesLeft - 1 };
+      setMealPreps((items) => items.map((item) => item.id === id ? next : item));
+      return next;
+    },
+    deleteMealPrep: (id) => setMealPreps((current) => current.filter((item) => item.id !== id)),
+  }), [mealPreps, overlays, weekPlan]);
 
   return (
     <SessionContext.Provider value={sessionValue}>
       <ProfileContext.Provider value={profileValue}>
         <PersonalFoodsContext.Provider value={personalFoodsValue}>
           <RecipesContext.Provider value={recipesValue}>
-            <DiaryContext.Provider value={diaryValue}>{children}</DiaryContext.Provider>
+            <KitchenContext.Provider value={kitchenValue}>
+              <DiaryContext.Provider value={diaryValue}>{children}</DiaryContext.Provider>
+            </KitchenContext.Provider>
           </RecipesContext.Provider>
         </PersonalFoodsContext.Provider>
       </ProfileContext.Provider>
@@ -504,4 +576,8 @@ export function usePersonalFoods() {
 
 export function useRecipes() {
   return requireStore(useContext(RecipesContext), 'useRecipes');
+}
+
+export function useKitchen() {
+  return requireStore(useContext(KitchenContext), 'useKitchen');
 }

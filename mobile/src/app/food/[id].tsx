@@ -13,10 +13,11 @@ import { statusForFood } from '@/data/catalog-constants';
 import { pickRepresentative, shortSourceTitle, sourcePriority } from '@/domain/catalog-groups';
 import {
   applyOilLevel, catalogStatusLabels, compositionEstimate, confidenceLabels, dateKeyToRecordedAt, defaultPortionShare, displayFoodName, displaySourceLabel,
-  foodSupportsOilLevel, formatEnergyPair, formatNumber, massFromServings, mealLabels, nutrientsForServing, oilLevelLabels,
+  foodSupportsOilLevel, formatEnergy, formatEnergyPair, formatNumber, massFromServings, mealLabels, nutrientsForServing, oilLevelLabels,
   portionChoices, regionLabels, scaleNutrients, servingMassUnit, servingsFromMass, suggestedMealSlot,
 } from '@/domain/nutrition';
-import { useDiary, usePersonalFoods } from '@/store/nutrition-store';
+import { useDiary, usePersonalFoods, useProfile } from '@/store/nutrition-store';
+import { describeServing } from '@/domain/units';
 import type { MealType, OilLevel } from '@/types/nutrition';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -51,6 +52,9 @@ export default function FoodDetailScreen() {
   const [sharedWith, setSharedWith] = useState(remembered?.sharedWith ?? 1);
   const [portionShare, setPortionShare] = useState(remembered?.portionShare ?? 1);
   const [per100, setPer100] = useState(false);
+  const [showShare, setShowShare] = useState(false);
+  const [showSources, setShowSources] = useState(false);
+  const { profile } = useProfile();
   const [massText, setMassText] = useState<string | null>(null);
   const showOil = food ? foodSupportsOilLevel(food) : false;
   const massUnit = food ? servingMassUnit(food) : 'g';
@@ -88,28 +92,94 @@ export default function FoodDetailScreen() {
     setPortionShare(defaultPortionShare(people));
   };
 
-  return <Screen>
-    <View style={styles.heading}><View style={styles.titleRow}><Text style={styles.title}>{displayFoodName(titleFood ?? food)}</Text><SourceBadge confidence={food.source.confidence} dataset={food.source.dataset} /><Pressable onPress={() => toggleFavourite(food.id)} style={styles.favoriteButton}><Icon name="star" color={colors.amber} size={16} filled={favouriteFoodIds.includes(food.id)} /><Text style={styles.favoriteText}>{favouriteFoodIds.includes(food.id) ? '已收藏' : '收藏'}</Text></Pressable></View><Text style={styles.subtitle}>{[food.nameEn, food.category === 'mixed' ? '家常菜' : food.source.region === 'US' ? '美国对照' : '澳洲食物'].join(' · ')}</Text></View>
-    <FoodHero food={food} />
-    {food.barcode && (food.tags.includes('supermarket') || food.source.dataset === 'open-food-facts') && !FOOD_PHOTOS[food.id] ? (
-      <Text style={styles.sourceDate}>包装图来自 Open Food Facts 社区，不是超市官方商品图。</Text>
-    ) : null}
-    <View style={styles.section}>
-      <Text style={styles.sectionLabel}>资料来源</Text>
-      {sources.map((item) => {
-        const active = item.id === food.id;
-        const per100 = item.nutrientsPer100g;
-        return <Pressable key={item.id} onPress={() => setActiveId(item.id)} style={[styles.sourceChoice, active && styles.sourceChoiceActive]}>
-          <View style={styles.sourceHeader}><Text style={styles.sourceLabel}>{shortSourceTitle(item)}</Text><SourceBadge confidence={item.source.confidence} dataset={item.source.dataset} /></View>
-          <Text style={styles.sourceText}>{displayFoodName(item) !== item.nameEn ? `${displayFoodName(item)} · ${item.nameEn}` : item.nameEn}</Text>
-          <Text style={styles.sourceDate}>每100g：{formatEnergyPair(per100.energyKcal)} · 蛋白质 {formatNumber(per100.proteinG, 1)}g · 钠 {formatNumber(per100.sodiumMg)}mg</Text>
-          {item.brand ? <Text style={styles.sourceDate}>品牌：{item.brand}{item.stores?.length ? ` · 有售：${item.stores.map((store) => store === 'woolworths' ? 'Woolworths' : 'Coles').join(' / ')}` : ''}</Text> : null}
-          {item.barcode ? <Text style={styles.sourceDate}>条码：{item.barcode}</Text> : null}
-          {active ? <Text style={styles.sourceDate}>{displaySourceLabel(item.source)} · {regionLabels[item.source.region]} · {confidenceLabels[item.source.confidence]}{status !== 'unseen' && item.id === food.id ? ` · ${catalogStatusLabels[status]}` : ''}</Text> : null}
-        </Pressable>;
-      })}
-      {sources.length > 1 ? <Text style={styles.shareHint}>预览和记餐使用选中来源。默认选最高可信度；美国对照不替代澳洲官方值。</Text> : null}
+  const servingText = describeServing(food, servings);
+  const sharedDish = food.category === 'mixed' || Boolean(food.composition) || showShare;
+  const energyLabel = profile.energyUnit === 'kj' ? 'kJ' : 'kcal';
+  const energyValue = displayNutrients.energyKcal == null ? null : profile.energyUnit === 'kj' ? displayNutrients.energyKcal * 4.184 : displayNutrients.energyKcal;
+
+  return <Screen footer={<PrimaryButton label={replaceEntryId ? `替换为${mealLabels[meal]}` : `记入${mealLabels[meal]} · ${formatEnergy(nutrients.energyKcal, profile.energyUnit)}`} onPress={save} />}>
+    <View style={styles.heading}>
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>{displayFoodName(titleFood ?? food)}</Text>
+        <Pressable onPress={() => toggleFavourite(food.id)} style={styles.favoriteButton} hitSlop={6}><Icon name="star" color={colors.amber} size={16} filled={favouriteFoodIds.includes(food.id)} /><Text style={styles.favoriteText}>{favouriteFoodIds.includes(food.id) ? '常吃' : '设为常吃'}</Text></Pressable>
+      </View>
+      <View style={styles.subRow}><SourceBadge confidence={food.source.confidence} dataset={food.source.dataset} /><Text style={styles.subtitle} numberOfLines={1}>{[food.nameEn !== displayFoodName(food) ? food.nameEn : null, food.brand, food.source.region === 'US' ? '美国对照' : null].filter(Boolean).join(' · ')}</Text></View>
     </View>
+    <FoodHero food={food} />
+
+    <Card style={styles.summary}>
+      <View style={styles.summaryTop}>
+        <View>
+          <Text style={styles.summaryLabel}>{per100 ? (massUnit === 'ml' ? '每 100 ml' : '每 100 g') : `这一份 · ${servingText.full}`}</Text>
+          <Text style={styles.summaryEnergy}>{energyValue == null ? '—' : formatNumber(energyValue, 0)}<Text style={styles.summaryUnit}> {energyLabel}</Text></Text>
+        </View>
+        <Pressable onPress={() => setPer100((value) => !value)} style={styles.toggle}><Text style={styles.toggleText}>{per100 ? '看这一份' : (massUnit === 'ml' ? '看每100ml' : '看每100g')}</Text></Pressable>
+      </View>
+      <View style={styles.macroRow}>
+        {([['蛋白质', displayNutrients.proteinG, 'g'], ['碳水', displayNutrients.carbsG, 'g'], ['脂肪', displayNutrients.fatG, 'g'], ['钠', displayNutrients.sodiumMg, 'mg']] as const).map(([label, value, unit]) => (
+          <View key={label} style={styles.macroCell}><Text style={styles.nutrientLabel}>{label}</Text><Text style={styles.macroValue}>{value == null ? '—' : formatNumber(value, unit === 'mg' ? 0 : 1)}<Text style={styles.nutrientUnit}> {unit}</Text></Text></View>
+        ))}
+      </View>
+    </Card>
+
+    <View style={styles.section}>
+      <Text style={styles.sectionLabel}>吃了多少</Text>
+      <Card style={styles.servingCard}>
+        <View style={styles.servingCopy}><Text style={styles.servingName}>{servingText.label}</Text><Text style={styles.servingGrams}>{servingText.metric}{remembered ? ' · 上次份量' : ''}</Text></View>
+        <View style={styles.stepper}><Pressable onPress={() => { setMassText(null); setServings((value) => Math.max(0.25, Math.round((value - 0.5) * 4) / 4 || 0.25)); }} style={styles.stepButton}><Icon name="minus" color={colors.brand} size={16} /></Pressable><Text style={styles.servingValue}>{servings}</Text><Pressable onPress={() => { setMassText(null); setServings((value) => Math.min(10, value + 0.5)); }} style={styles.stepButton}><Icon name="plus" color={colors.brand} size={16} /></Pressable></View>
+      </Card>
+      <View style={styles.chips}>{[0.5, 1, 1.5, 2].map((value) => <Pressable key={value} onPress={() => { setMassText(null); setServings(value); }} style={[styles.chip, servings === value && styles.chipActive]}><Text style={[styles.chipText, servings === value && styles.chipTextActive]}>{value === 0.5 ? '半份' : `${value} 份`}</Text></Pressable>)}</View>
+      <View style={styles.massRow}>
+        <Text style={styles.shareHint}>或直接输入</Text>
+        <TextInput
+          value={massText ?? String(massFromServings(food, servings))}
+          onFocus={() => setMassText(String(massFromServings(food, servings)))}
+          onBlur={() => setMassText(null)}
+          onChangeText={(value) => {
+            setMassText(value);
+            const parsed = Number(value.replace(',', '.'));
+            if (Number.isFinite(parsed) && parsed > 0) setServings(servingsFromMass(food, parsed));
+          }}
+          keyboardType="decimal-pad"
+          style={styles.massInput}
+          accessibilityLabel={massUnit === 'ml' ? '毫升' : '克数'}
+        />
+        <Text style={styles.massUnit}>{massUnit}</Text>
+      </View>
+    </View>
+
+    {showOil ? <View style={styles.section}><Text style={styles.sectionLabel}>用油</Text><View style={styles.chips}>{oilLevels.map((level) => <Pressable key={level} onPress={() => setOilLevel(level)} style={[styles.chip, oilLevel === level && styles.chipActive]}><Text style={[styles.chipText, oilLevel === level && styles.chipTextActive]}>{oilLevelLabels[level]}</Text></Pressable>)}</View></View> : null}
+
+    {sharedDish ? <View style={styles.section}><Text style={styles.sectionLabel}>合菜分食</Text><Card style={styles.shareCard}>
+      <View style={styles.servingCard}>
+        <View style={styles.servingCopy}><Text style={styles.servingName}>几个人一起吃</Text></View>
+        <View style={styles.stepper}><Pressable onPress={() => changePeople(sharedWith - 1)} style={styles.stepButton}><Icon name="minus" color={colors.brand} size={16} /></Pressable><Text style={styles.servingValue}>{sharedWith}</Text><Pressable onPress={() => changePeople(sharedWith + 1)} style={styles.stepButton}><Icon name="plus" color={colors.brand} size={16} /></Pressable></View>
+      </View>
+      {sharedWith > 1 ? <>
+        <Text style={styles.shareHint}>我吃了大约</Text>
+        <View style={styles.portionGrid}>{portionChoices.map((choice) => <Pressable key={choice.label} onPress={() => setPortionShare(choice.value)} style={[styles.portionChip, Math.abs(portionShare - choice.value) < 0.02 && styles.chipActive]}><Text style={[styles.chipText, Math.abs(portionShare - choice.value) < 0.02 && styles.chipTextActive]}>{choice.label}</Text></Pressable>)}</View>
+      </> : <Text style={styles.shareHint}>一桌人分一盘菜时，调人数就会按你吃到的份额折算。</Text>}
+    </Card></View> : <Pressable onPress={() => setShowShare(true)}><Text style={styles.linkText}>和别人分着吃？</Text></Pressable>}
+
+    <View style={styles.section}><Text style={styles.sectionLabel}>记到</Text><View style={styles.meals}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.meal, meal === item && styles.mealActive]}><Text style={[styles.mealText, meal === item && styles.mealTextActive]}>{mealLabels[item]}</Text></Pressable>)}</View></View>
+
+    <Card><View style={styles.sourceHeader}><Text style={styles.sectionLabel}>营养成分表</Text><Text style={styles.sourceLabel}>{per100 ? (massUnit === 'ml' ? '每100ml' : '每100g') : '这一份'}</Text></View>
+      <View style={styles.nutrientGrid}>
+        {([
+          ['能量', displayNutrients.energyKcal == null ? null : displayNutrients.energyKcal * 4.184, 'kJ'],
+          ['能量', displayNutrients.energyKcal, 'kcal'],
+          ['蛋白质', displayNutrients.proteinG, 'g'],
+          ['脂肪', displayNutrients.fatG, 'g'],
+          ['饱和脂肪', displayNutrients.saturatedFatG, 'g'],
+          ['碳水', displayNutrients.carbsG, 'g'],
+          ['糖', displayNutrients.sugarG, 'g'],
+          ['膳食纤维', displayNutrients.fibreG, 'g'],
+          ['钠', displayNutrients.sodiumMg, 'mg'],
+        ] as const).map(([label, value, unit]) => <View key={`${label}-${unit}`} style={styles.nutrient}><Text style={styles.nutrientLabel}>{label}</Text><Text style={styles.nutrientValue}>{value == null ? '暂无' : <>{formatNumber(value, unit === 'g' ? 1 : 0)}<Text style={styles.nutrientUnit}>{` ${unit}`}</Text></>}</Text></View>)}
+      </View>
+      <Text style={styles.sourceDate}>{displaySourceLabel(food.source)} · {regionLabels[food.source.region]} · 更新 {food.source.updatedAt}</Text>
+    </Card>
+
     {estimate ? <Card style={styles.estimateCard}>
       <Text style={styles.sectionLabel}>按食材估算</Text>
       <Text style={styles.sourceText}>{estimate.ingredients.map((item) => `${item.nameZh} ${item.grams}g`).join(' · ')}</Text>
@@ -119,68 +189,41 @@ export default function FoodDetailScreen() {
       {estimate.note ? <Text style={styles.sourceDate}>{estimate.note}</Text> : null}
     </Card> : null}
 
-    <View style={styles.section}><Text style={styles.sectionLabel}>份量</Text><Card style={styles.servingCard}>
-      <View style={styles.servingCopy}><Text style={styles.servingName} numberOfLines={2}>{food.servingLabel}</Text><Text style={styles.servingGrams}>{food.servingGrams}{massUnit} × {servings}{remembered ? ' · 上次份量' : ''}</Text></View>
-      <View style={styles.stepper}><Pressable onPress={() => { setMassText(null); setServings((value) => Math.max(0.5, value - 0.5)); }} style={styles.stepButton}><Icon name="minus" color={colors.brand} size={16} /></Pressable><Text style={styles.servingValue}>{servings}</Text><Pressable onPress={() => { setMassText(null); setServings((value) => Math.min(5, value + 0.5)); }} style={styles.stepButton}><Icon name="plus" color={colors.brand} size={16} /></Pressable></View>
-    </Card>
-    <View style={styles.massRow}>
-      <TextInput
-        value={massText ?? String(massFromServings(food, servings))}
-        onFocus={() => setMassText(String(massFromServings(food, servings)))}
-        onBlur={() => setMassText(null)}
-        onChangeText={(value) => {
-          setMassText(value);
-          const parsed = Number(value.replace(',', '.'));
-          if (Number.isFinite(parsed) && parsed > 0) setServings(servingsFromMass(food, parsed));
-        }}
-        keyboardType="decimal-pad"
-        style={styles.massInput}
-        accessibilityLabel={massUnit === 'ml' ? '毫升' : '克数'}
-      />
-      <Text style={styles.massUnit}>{massUnit === 'ml' ? '毫升' : '克'}</Text>
-      <Text style={styles.shareHint}>约 {servings} 份</Text>
+    <View style={styles.section}>
+      <Pressable onPress={() => setShowSources((value) => !value)} style={styles.sourceToggle}>
+        <Text style={styles.sectionLabel}>资料来源{sources.length > 1 ? `（${sources.length} 个）` : ''}</Text>
+        <Text style={styles.linkText}>{showSources ? '收起' : sources.length > 1 ? '展开切换' : '查看'}</Text>
+      </Pressable>
+      {showSources ? sources.map((item) => {
+        const active = item.id === food.id;
+        const values = item.nutrientsPer100g;
+        return <Pressable key={item.id} onPress={() => setActiveId(item.id)} style={[styles.sourceChoice, active && styles.sourceChoiceActive]}>
+          <View style={styles.sourceHeader}><Text style={styles.sourceLabel}>{shortSourceTitle(item)}</Text><SourceBadge confidence={item.source.confidence} dataset={item.source.dataset} /></View>
+          <Text style={styles.sourceText}>{displayFoodName(item) !== item.nameEn ? `${displayFoodName(item)} · ${item.nameEn}` : item.nameEn}</Text>
+          <Text style={styles.sourceDate}>每100{servingMassUnit(item)}：{formatEnergyPair(values.energyKcal)} · 蛋白质 {formatNumber(values.proteinG, 1)}g · 钠 {formatNumber(values.sodiumMg)}mg</Text>
+          {item.brand ? <Text style={styles.sourceDate}>品牌：{item.brand}{item.stores?.length ? ` · 有售：${item.stores.map((store) => store === 'woolworths' ? 'Woolworths' : 'Coles').join(' / ')}` : ''}</Text> : null}
+          {item.barcode ? <Text style={styles.sourceDate}>条码：{item.barcode}</Text> : null}
+          {active ? <Text style={styles.sourceDate}>{displaySourceLabel(item.source)} · {confidenceLabels[item.source.confidence]}{status !== 'unseen' ? ` · ${catalogStatusLabels[status]}` : ''}</Text> : null}
+        </Pressable>;
+      }) : null}
+      {showSources && food.barcode && (food.tags.includes('supermarket') || food.source.dataset === 'open-food-facts') && !FOOD_PHOTOS[food.id] ? <Text style={styles.sourceDate}>包装图来自 Open Food Facts 社区，不是超市官方商品图。</Text> : null}
     </View>
-    <View style={styles.chips}>{[0.5, 1, 1.5, 2].map((value) => <Pressable key={value} onPress={() => { setMassText(null); setServings(value); }} style={[styles.chip, servings === value && styles.chipActive]}><Text style={[styles.chipText, servings === value && styles.chipTextActive]}>{value} 份</Text></Pressable>)}</View>
-    </View>
-
-    {showOil ? <View style={styles.section}><Text style={styles.sectionLabel}>用油</Text><View style={styles.chips}>{oilLevels.map((level) => <Pressable key={level} onPress={() => setOilLevel(level)} style={[styles.chip, oilLevel === level && styles.chipActive]}><Text style={[styles.chipText, oilLevel === level && styles.chipTextActive]}>{oilLevelLabels[level]}</Text></Pressable>)}</View></View> : null}
-
-    <View style={styles.section}><Text style={styles.sectionLabel}>合菜分食</Text><Card style={styles.shareCard}>
-      <View style={styles.servingCard}>
-        <View style={styles.servingCopy}><Text style={styles.servingName}>几个人吃</Text></View>
-        <View style={styles.stepper}><Pressable onPress={() => changePeople(sharedWith - 1)} style={styles.stepButton}><Icon name="minus" color={colors.brand} size={16} /></Pressable><Text style={styles.servingValue}>{sharedWith}</Text><Pressable onPress={() => changePeople(sharedWith + 1)} style={styles.stepButton}><Icon name="plus" color={colors.brand} size={16} /></Pressable></View>
-      </View>
-      <Text style={styles.shareHint}>默认按人数均分，也可改成你实际吃到的份额。</Text>
-      <Text style={styles.shareHint}>我吃了大约</Text>
-      <View style={styles.portionGrid}>{portionChoices.map((choice) => <Pressable key={choice.label} onPress={() => setPortionShare(choice.value)} style={[styles.portionChip, Math.abs(portionShare - choice.value) < 0.02 && styles.chipActive]}><Text style={[styles.chipText, Math.abs(portionShare - choice.value) < 0.02 && styles.chipTextActive]}>{choice.label}</Text></Pressable>)}</View>
-    </Card></View>
-
-    <View style={styles.section}><Text style={styles.sectionLabel}>记录到</Text><View style={styles.meals}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.meal, meal === item && styles.mealActive]}><Text style={[styles.mealText, meal === item && styles.mealTextActive]}>{mealLabels[item]}</Text></Pressable>)}</View></View>
-
-    <Card><View style={styles.sourceHeader}><Text style={styles.sectionLabel}>营养成分</Text><Pressable onPress={() => setPer100((value) => !value)}><Text style={styles.sourceLabel}>{per100 ? (massUnit === 'ml' ? '每100ml' : '每100g') : '当前份量'}</Text></Pressable></View>
-      <Text style={styles.shareHint}>{formatEnergyPair(displayNutrients.energyKcal)}</Text>
-      <View style={styles.nutrientGrid}>
-        {([
-          ['能量 kJ', displayNutrients.energyKcal == null ? null : displayNutrients.energyKcal * 4.184, ''],
-          ['能量 kcal', displayNutrients.energyKcal, ''],
-          ['蛋白质', displayNutrients.proteinG, 'g'],
-          ['脂肪', displayNutrients.fatG, 'g'],
-          ['饱和脂肪', displayNutrients.saturatedFatG, 'g'],
-          ['碳水', displayNutrients.carbsG, 'g'],
-          ['糖', displayNutrients.sugarG, 'g'],
-          ['膳食纤维', displayNutrients.fibreG, 'g'],
-          ['钠', displayNutrients.sodiumMg, 'mg'],
-        ] as const).map(([label, value, unit]) => <View key={label} style={styles.nutrient}><Text style={styles.nutrientLabel}>{label}</Text><Text style={styles.nutrientValue}>{value == null ? '暂无数据' : <>{formatNumber(value, label.includes('能量') ? 0 : 1)}{unit ? <Text style={styles.nutrientUnit}>{` ${unit}`}</Text> : null}</>}</Text></View>)}
-      </View>
-      <Text style={styles.sourceDate}>{displaySourceLabel(food.source)} · {regionLabels[food.source.region]} · 更新 {food.source.updatedAt}</Text>
-    </Card>
-    {(food.source.confidence === 'estimate' || showOil) && <Text style={styles.estimateNote}>这是个人摄入估算，不是整盘菜热量。用油、酱汁和实际夹取量都会改变结果。</Text>}
+    {(food.source.confidence === 'estimate' || showOil) && <Text style={styles.estimateNote}>这是个人摄入估算。用油、酱汁和实际夹取量都会改变结果。</Text>}
     {status !== 'unseen' && <TextButton label={status === 'verified' ? '取消本机核对' : '标记为已核对（本机确认，不是官方审核）'} onPress={() => toggleVerified(food.id)} />}
-    <PrimaryButton label={replaceEntryId ? `替换为${mealLabels[meal]}` : `添加到${mealLabels[meal]}`} onPress={save} />
+    <TextButton label="改正这条（只改本机，可切回官方值）" onPress={() => router.push({ pathname: '/overlay', params: { id: food.id } })} />
+    <TextButton label="和别的食物比一比" onPress={() => router.push({ pathname: '/compare', params: { left: food.nameZh } })} />
   </Screen>;
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 }, subRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  summary: { gap: spacing.md }, summaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  summaryLabel: { color: colors.inkMuted, fontSize: 12, fontWeight: '700' }, summaryEnergy: { color: colors.ink, fontSize: 36, fontWeight: '900', letterSpacing: -1 },
+  summaryUnit: { color: colors.inkMuted, fontSize: 14, fontWeight: '700', letterSpacing: 0 },
+  toggle: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: colors.surfaceMuted }, toggleText: { color: colors.brandDark, fontSize: 12, fontWeight: '700' },
+  macroRow: { flexDirection: 'row', gap: spacing.sm }, macroCell: { flex: 1, backgroundColor: colors.surfaceMuted, borderRadius: radii.sm, padding: spacing.sm, gap: 2 },
+  macroValue: { color: colors.ink, fontSize: 16, fontWeight: '800' },
+  linkText: { color: colors.brand, fontSize: 13, fontWeight: '800' }, sourceToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   heading: { gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }, title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 14 }, favoriteButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: colors.amberSoft }, favoriteText: { color: colors.amber, fontSize: 12, fontWeight: '700' },
   sourceChoice: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.lg, gap: 4, borderWidth: 1, borderColor: colors.border },
   sourceChoiceActive: { borderColor: colors.brand, backgroundColor: colors.brandSoft },

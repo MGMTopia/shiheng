@@ -11,6 +11,7 @@ import {
 } from '@/domain/nutrition';
 import { useDiary, usePersonalFoods, useProfile, useRecipes, useSession } from '@/store/nutrition-store';
 import type { MealType } from '@/types/nutrition';
+import { describeServing } from '@/domain/units';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -73,7 +74,7 @@ export default function LogScreen() {
                   <View style={styles.entryMain}>
                     <Text style={styles.entryName}>{displayFoodName(food)}</Text>
                     <Text style={styles.entryMeta}>
-                      {food.servingLabel} × {entry.servings}
+                      {describeServing(food, entry.servings).full}
                       {people > 1 ? ` · ${people}人合菜 · 我吃了 ${closestPortionLabel(share)}` : ''}
                       {oil ? ` · ${oil}` : ''}
                     </Text>

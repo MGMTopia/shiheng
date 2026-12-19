@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Card, LoadingScreen, Screen, SectionTitle } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
-import { FRUIT_SERVE_TARGET, entriesForDate, foodGroupServes, formatEnergy, formatNumber, localDateKey, totalForEntries } from '@/domain/nutrition';
+import { FRUIT_SERVE_TARGET, entriesForDate, foodGroupServes, formatEnergy, formatNumber, localDateKey, shiftDateKey, totalForEntries } from '@/domain/nutrition';
+import { sodiumBreakdown } from '@/domain/sodium';
 import { actionableAdvice, completenessHint, periodSummary, type PeriodLength } from '@/domain/trends';
 import { useDiary, usePersonalFoods, useProfile, useSession } from '@/store/nutrition-store';
 
@@ -24,6 +25,9 @@ export default function TrendsScreen() {
   const todayGroups = foodGroupServes(todayEntries, foodIndex);
   const week = periodSummary(entries, foodIndex, profile.targets, days, todayKey, completeOnly);
   const advice = actionableAdvice(todayTotal, todayGroups, week, profile.targets, todayEntries.length > 0);
+  const periodStart = shiftDateKey(todayKey, -(days - 1));
+  const periodEntries = entries.filter((entry) => localDateKey(new Date(entry.recordedAt)) >= periodStart);
+  const sodium = sodiumBreakdown(periodEntries, foodIndex);
 
   return <Screen>
     <View><Text style={styles.title}>饮食趋势</Text><Text style={styles.subtitle}>平均值只反映已记下的日子，不是健康评分。</Text></View>
@@ -52,6 +56,11 @@ export default function TrendsScreen() {
     <Card>
       <Text style={styles.kicker}>重复模式</Text>
       <Text style={styles.body}>高钠 {week.highSodiumDays} 天 · 低纤维 {week.lowFibreDays} 天 · 蔬菜少 {week.lowVegDays} 天 · 水果少 {week.lowFruitDays} 天</Text>
+    </Card>
+    <Card>
+      <Text style={styles.kicker}>钠从哪来</Text>
+      {sodium.sources.length ? sodium.sources.slice(0, 5).map((item) => <Text key={item.foodId} style={styles.body}>{item.nameZh} · {Math.round(item.sodiumMg)} mg · {Math.round(item.share * 100)}%</Text>) : <Text style={styles.body}>这段时间还没有可拆的钠记录。</Text>}
+      {sodium.tips.map((tip) => <Text key={tip} style={styles.body}>{tip}</Text>)}
     </Card>
     <SectionTitle>可以怎么调整</SectionTitle>
     {advice.map((item) => (

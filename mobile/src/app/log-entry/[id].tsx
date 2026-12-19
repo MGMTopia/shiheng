@@ -11,6 +11,7 @@ import {
 } from '@/domain/nutrition';
 import { useDiary, usePersonalFoods } from '@/store/nutrition-store';
 import type { MealType, OilLevel } from '@/types/nutrition';
+import { describeServing } from '@/domain/units';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const oilLevels: OilLevel[] = ['light', 'normal', 'restaurant'];
@@ -61,7 +62,7 @@ export default function LogEntryScreen() {
     <View style={styles.section}><Text style={styles.label}>份量</Text>
       <View style={styles.row}>
         <Pressable onPress={() => setServings((value) => Math.max(0.5, value - 0.5))} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
-        <Text style={styles.date}>{servings} × {food.servingLabel}</Text>
+        <Text style={styles.date}>{describeServing(food, servings).full}</Text>
         <Pressable onPress={() => setServings((value) => Math.min(5, value + 0.5))} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
       </View>
     </View>

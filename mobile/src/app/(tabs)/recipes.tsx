@@ -7,6 +7,7 @@ import { useFoodRepository } from '@/data/food-repository-context';
 import { mergedRecipes } from '@/data/recipes';
 import { compositionEstimate, formatEnergyPair, mealItemNames, nutrientsForServing, recipeEnergyPerServe } from '@/domain/nutrition';
 import { usePersonalFoods, useRecipes, useSession } from '@/store/nutrition-store';
+import { describeServing } from '@/domain/units';
 
 export default function RecipesScreen() {
   const { recipes } = useRecipes();
@@ -23,6 +24,10 @@ export default function RecipesScreen() {
 
   return <Screen>
     <View><Text style={styles.title}>家庭菜谱</Text><Text style={styles.subtitle}>套餐是一整餐；单道复合菜可查看食材、用油和出锅重量。</Text></View>
+    <View style={{ flexDirection: 'row', gap: 8 }}>
+      <Pressable onPress={() => router.push('/plan')} style={styles.card}><Text style={styles.name}>本周菜单</Text><Text style={styles.meta}>排餐并生成购物清单</Text></Pressable>
+      <Pressable onPress={() => router.push('/prep')} style={styles.card}><Text style={styles.name}>备餐分盒</Text><Text style={styles.meta}>整锅均分，吃一盒记一盒</Text></Pressable>
+    </View>
 
     <SectionTitle>推荐套餐</SectionTitle>
     {meals.map((recipe) => {
@@ -48,7 +53,7 @@ export default function RecipesScreen() {
         <Text style={styles.meta}>{estimate ? estimate.ingredients.map((item) => item.nameZh).join('、') : food.nameEn}</Text>
         <View style={styles.footer}>
           <Text style={styles.energy}>{formatEnergyPair(estimate ? estimate.wholeDish.energyKcal : nutrientsForServing(food).energyKcal)}/份</Text>
-          <Text style={styles.count}>{food.servingLabel}{estimate?.oilGrams ? ` · 油 ${estimate.oilGrams}g` : ''}</Text>
+          <Text style={styles.count}>{describeServing(food).label}{estimate?.oilGrams ? ` · 油 ${estimate.oilGrams}g` : ''}</Text>
         </View>
       </Pressable>;
     })}

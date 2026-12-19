@@ -1,0 +1,94 @@
+import type { AiDish, AiLabelResult, AiMealItem } from '@/domain/ai-schema';
+import { displayFoodName } from '@/domain/nutrition';
+import type { CustomFoodDraft, Food, FoodSource } from '@/types/nutrition';
+
+/** Links AI-described items to catalog foods, and turns AI output into custom-food drafts. */
+
+function norm(text: string): string {
+  return text.toLowerCase().replace(/[\s,，。.、()（）\-_/]+/g, '');
+}
+
+export type CatalogMatch = { best?: Food; candidates: Food[] };
+
+/**
+ * `search` is the repository search. A catalog hit is only auto-selected when its name is
+ * essentially the same dish; otherwise the AI estimate stays selected and the hits are
+ * offered as alternatives, so "咖喱鸡饭" never silently becomes "咖喱粉".
+ */
+export function matchCatalog(item: AiMealItem, search: (query: string) => Food[]): CatalogMatch {
+  const seen = new Set<string>();
+  const candidates: Food[] = [];
+  for (const term of [item.nameZh, ...item.searchTerms, item.nameEn]) {
+    if (!term) continue;
+    for (const food of search(term).slice(0, 4)) {
+      if (seen.has(food.id)) continue;
+      seen.add(food.id);
+      candidates.push(food);
+    }
+    if (candidates.length >= 6) break;
+  }
+  const targets = new Set([item.nameZh, item.nameEn, ...item.searchTerms].filter(Boolean).map(norm));
+  const best = candidates.find((food) => {
+    const names = [displayFoodName(food), food.nameZh, food.nameEn, ...food.aliases].map(norm);
+    return names.some((name) => name.length > 0 && targets.has(name));
+  });
+  return { best, candidates: candidates.slice(0, 5) };
+}
+
+export function aiSource(label = 'AI 按描述或照片估算'): FoodSource {
+  return {
+    type: 'recipe',
+    label,
+    region: 'AU/CN',
+    confidence: 'estimate',
+    updatedAt: new Date().toISOString().slice(0, 10),
+    dataset: 'ai-estimate',
+  };
+}
+
+export function draftFromAiItem(item: AiMealItem, grams = item.grams): CustomFoodDraft {
+  return {
+    nameZh: item.nameZh,
+    nameEn: item.nameEn,
+    aliases: item.searchTerms,
+    category: item.category,
+    servingLabel: '1 份',
+    servingGrams: Math.max(1, Math.round(grams)),
+    nutrientsPer100g: item.per100g,
+    tags: ['custom', 'ai', ...(item.liquid ? ['drink'] : [])],
+  };
+}
+
+export function draftFromLabel(label: AiLabelResult, barcode?: string): CustomFoodDraft {
+  const code = barcode || label.barcode;
+  return {
+    nameZh: label.nameZh,
+    nameEn: label.nameEn,
+    aliases: [label.nameEn, ...(label.brand ? [label.brand] : []), ...(code ? [code] : [])].filter(Boolean),
+    category: label.category,
+    servingLabel: label.servingLabel,
+    servingGrams: label.servingGrams,
+    nutrientsPer100g: label.per100g,
+    tags: ['custom', 'label-photo', ...(label.liquid ? ['drink'] : [])],
+    brand: label.brand,
+    barcode: code,
+  };
+}
+
+export function draftFromDish(dish: AiDish): CustomFoodDraft {
+  return {
+    nameZh: dish.nameZh,
+    nameEn: dish.nameEn,
+    aliases: [dish.nameEn],
+    category: 'mixed',
+    servingLabel: '1 人份',
+    servingGrams: Math.round(dish.perServingGrams),
+    nutrientsPer100g: dish.per100g,
+    tags: ['custom', 'ai', 'ai-recipe', ...dish.tags],
+  };
+}
+
+export function servingsForGrams(food: Food, grams: number): number {
+  if (food.servingGrams <= 0) return 1;
+  return Math.min(20, Math.max(0.05, Math.round((grams / food.servingGrams) * 100) / 100));
+}

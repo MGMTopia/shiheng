@@ -49,7 +49,8 @@ export const catalogStatusLabels: Record<CatalogStatus, string> = { unseen: '未
 export const regionLabels: Record<FoodSource['region'], string> = { AU: '澳洲', CN: '中国', 'AU/CN': '中澳常见', US: '美国对照' };
 export const confidenceLabels: Record<FoodSource['confidence'], string> = { high: '较准', medium: '参考', estimate: '估算' };
 
-export function displayFoodName(food: Pick<Food, 'nameZh' | 'nameEn'>): string {
+export function displayFoodName(food: Pick<Food, 'nameZh' | 'nameEn'>, language: 'zh' | 'en' = 'zh'): string {
+  if (language === 'en') return food.nameEn || food.nameZh;
   return /[\u4e00-\u9fff]/.test(food.nameZh) ? food.nameZh : food.nameEn;
 }
 
@@ -66,6 +67,8 @@ export function displaySourceLabel(source: FoodSource): string {
       return '你自己录入的，仅供参考。';
     case 'recipe-estimate':
       return '家常做法估算，油和酱会明显影响结果。';
+    case 'ai-estimate':
+      return 'AI 按常见做法估算，可能有较大误差，仅供参考。';
     case 'seed-pending-afcd':
       return '常见食物参考值。';
     default:

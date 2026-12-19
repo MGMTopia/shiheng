@@ -597,4 +597,136 @@ assert.match(privacySource, /不会静默自动更新资料包/);
 assert.match(privacySource, /手动检查 GitHub/);
 assert.match(privacySource, /Wi‑Fi 下于启动时向 Expo 查询/);
 
-console.log('Domain checks passed: nutrition math, shared meals, recipes vs foods, sources, catalog quality, persistence, backup, trends, food packs (AC1–AC7), and remote pack updates (AC8).');
+
+// ---------- 2.0: units, barcodes, AI output, online lookup, fun ----------
+const units = await import('../src/domain/units.ts');
+const gtin = await import('../src/domain/gtin.ts');
+const aiSchema = await import('../src/domain/ai-schema.ts');
+const offProduct = await import('../src/domain/off-product.ts');
+const aiMatch = await import('../src/domain/ai-match.ts');
+const fun = await import('../src/domain/fun.ts');
+
+const base = { tags: [], category: 'staple' };
+assert.equal(units.describeServing({ ...base, servingLabel: 'oz', servingGrams: 28.35 }).full, '1 份（28 g）', 'oz 显示为 1 份 + 克');
+assert.equal(units.describeServing({ ...base, servingLabel: '8 fl oz', servingGrams: 240, tags: ['drink'] }).full, '1 份（240 ml）', 'fl oz 不应显示成 8 杯');
+assert.equal(units.describeServing({ ...base, servingLabel: 'cup (8 fl oz)', servingGrams: 244, category: 'dairy' }).label, '1 杯');
+assert.equal(units.describeServing({ ...base, servingLabel: '2 tablespoon', servingGrams: 30 }).label, '2 汤匙');
+assert.equal(units.describeServing({ ...base, servingLabel: 'RACC', servingGrams: 55 }).label, '1 份');
+assert.equal(units.describeServing({ ...base, servingLabel: 'Quantity not specified', servingGrams: 100 }).label, '1 份');
+assert.equal(units.describeServing({ ...base, servingLabel: '1 碗', servingGrams: 180 }, 1.5).full, '1.5 碗（180 g）'.replace('180', '270'));
+assert.equal(units.describeServing({ ...base, servingLabel: '1 slice', servingGrams: 36 }, 2).label, '2 片');
+assert.equal(units.describeServing({ ...base, servingLabel: '1 杯', servingGrams: 250, category: 'drink' }, 0.5).label, '半 杯');
+assert.equal(units.describeServing({ ...base, servingLabel: '100 g', servingGrams: 100 }).label, '1 份');
+
+assert.ok(gtin.sameGtin('012345678905', '0012345678905'), 'UPC-A 与带前导 0 的 EAN-13 是同一商品');
+assert.ok(!gtin.sameGtin('9300652010794', '9300652010795'));
+assert.ok(gtin.validGtin('9300652010794') || !gtin.validGtin('9300652010795'), '校验位函数可用');
+assert.ok(gtin.validGtin('4006381333931'), 'EAN-13 校验位');
+assert.ok(!gtin.validGtin('4006381333932'));
+
+assert.deepEqual(aiSchema.extractJsonObject('好的：```json\n{"a":1}\n```'), { a: 1 }, '能从 markdown 代码块取出 JSON');
+assert.equal(aiSchema.extractJsonObject('没有 JSON'), null);
+const meal = aiSchema.normalizeMealResult({
+  meal: 'lunch', summary: '咖喱饭加奶茶',
+  items: [
+    { nameZh: '咖喱鸡饭', nameEn: 'Chicken curry rice', grams: '450', category: 'mixed', searchTerms: ['咖喱鸡', 'curry rice'], per100g: { energyKcal: 160, proteinG: 7, sodiumMg: 380, fibreG: null } },
+    { nameZh: '珍珠奶茶', grams: 99999, liquid: true, category: 'nope', per100g: { energyKj: 300, proteinG: -3 } },
+    { nameEn: '' },
+  ],
+});
+assert.equal(meal.items.length, 2, '无名条目应被丢弃');
+assert.equal(meal.meal, 'lunch');
+assert.equal(meal.items[0].grams, 450, '字符串克数应解析');
+assert.equal(meal.items[0].per100g.fibreG, null, '未知营养素保持 null，不当成 0');
+assert.equal(meal.items[1].grams, 3000, '克数应封顶');
+assert.equal(meal.items[1].category, 'mixed', '未知分类回退 mixed');
+assert.ok(Math.abs(meal.items[1].per100g.energyKcal - 71.7) < 0.1, 'kJ 自动换算 kcal');
+assert.equal(meal.items[1].per100g.proteinG, null, '负数视为缺失');
+assert.equal(aiSchema.normalizeLabelResult({ nameZh: '', per100g: {} }), null, '读不出营养表返回 null');
+const label = aiSchema.normalizeLabelResult({ nameZh: '原味薯片', nameEn: 'Original Chips', servingGrams: 27, barcode: '9 300 000 000 001', per100g: { energyKcal: 530, sodiumMg: 520 } });
+assert.equal(label.barcode, '9300000000001');
+const dishes = aiSchema.normalizeDishes({ dishes: [{ nameZh: '番茄炒蛋', servings: 2, minutes: 15, ingredients: [{ name: '鸡蛋', grams: 120 }, { name: '' }], steps: ['打蛋', '炒'], perServingGrams: 220, per100g: { energyKcal: 120 }, tags: ['快手'] }] });
+assert.equal(dishes.dishes[0].ingredients.length, 1);
+assert.equal(dishes.dishes[0].perServingGrams, 220);
+
+const offDraft = offProduct.offProductToDraft('9300652010794', {
+  product_name: 'Weet-Bix', brands: 'Sanitarium, Other', serving_size: '2 biscuits (30 g)', serving_quantity: 30,
+  categories_tags: ['en:breakfast-cereals'], nutriments: { 'energy-kj_100g': 1500, proteins_100g: 12.5, salt_100g: 0.7, fiber_100g: 11 },
+});
+assert.ok(offDraft, 'OFF 商品应转换为草稿');
+assert.equal(offDraft.brand, 'Sanitarium');
+assert.equal(offDraft.servingGrams, 30);
+assert.equal(offDraft.nutrientsPer100g.sodiumMg, 280, '盐换算钠 mg');
+assert.ok(Math.abs(offDraft.nutrientsPer100g.energyKcal - 358.5) < 0.2);
+assert.equal(offProduct.offProductToDraft('1', { product_name: 'x', nutriments: {} }), null, '无营养数据不建档');
+
+const curryItem = meal.items[0];
+const fakeCatalog = [
+  { ...foodsById['tomato-egg'], id: 'curry-powder', nameZh: '咖喱粉', nameEn: 'Curry powder', aliases: [] },
+  { ...foodsById['tomato-egg'], id: 'curry-rice', nameZh: '咖喱鸡饭', nameEn: 'Chicken curry rice', aliases: [] },
+];
+const strong = aiMatch.matchCatalog(curryItem, (q) => fakeCatalog.filter((f) => f.nameZh.includes(q.slice(0, 2)) || f.nameEn.toLowerCase().includes(q.toLowerCase())));
+assert.equal(strong.best?.id, 'curry-rice', '同名菜应自动匹配库');
+const weak = aiMatch.matchCatalog(curryItem, () => [fakeCatalog[0]]);
+assert.equal(weak.best, undefined, '只有咖喱粉时不能自动替换成咖喱粉');
+assert.equal(weak.candidates.length, 1);
+assert.equal(aiMatch.draftFromAiItem(curryItem, 300).servingGrams, 300);
+assert.equal(aiMatch.aiSource().dataset, 'ai-estimate');
+
+const today = nutrition.localDateKey();
+const mk = (foodId, daysAgo) => ({ id: `${foodId}-${daysAgo}`, foodId, servings: 1, meal: 'lunch', recordedAt: nutrition.dateKeyToRecordedAt(nutrition.shiftDateKey(today, -daysAgo)) });
+const vegFood = { ...foodsById['tomato-egg'], id: 'v1', nameZh: '西兰花', nameEn: 'Broccoli', category: 'vegetable' };
+const fruitFood = { ...foodsById['tomato-egg'], id: 'f1', nameZh: '蓝莓', nameEn: 'Blueberries', category: 'fruit' };
+const riceFood = { ...foodsById['tomato-egg'], id: 'r1', nameZh: '白米饭', nameEn: 'White rice', category: 'staple' };
+const funIndex = { v1: vegFood, f1: fruitFood, r1: riceFood };
+const variety = fun.weeklyVariety([mk('v1', 0), mk('f1', 2), mk('r1', 1), mk('v1', 3), mk('r1', 20)], funIndex, today);
+assert.equal(variety.plants.length, 2, '植物多样性按种类去重');
+assert.ok(variety.colours.includes('green') && variety.colours.includes('purple'));
+assert.ok(!variety.newThisWeek.includes('白米饭'), '以前吃过的不算新尝试');
+assert.equal(fun.walkMinutes(400), 100);
+assert.equal(fun.daysSinceLastEntry([mk('v1', 3)], today), 3);
+assert.match(fun.comebackMessage(3), /没关系/);
+assert.equal(fun.comebackMessage(1), null);
+const emptyTitle = fun.weeklyTitle({ loggedDays: 0, completeDays: 0, days: 7, averageEnergyKcal: null, averageProteinG: null, averageFibreG: null, averageSodiumMg: null, groupsAverage: { vegetableServes: 0, grainServes: 0, proteinServes: 0, fruitServes: 0 }, highSodiumDays: 0, lowFibreDays: 0, lowVegDays: 0, lowFruitDays: 0 }, targets, variety);
+assert.equal(emptyTitle.title, '神秘食客');
+
+const overlay = await import('../src/domain/overlay.ts');
+const drinks = await import('../src/domain/drinks.ts');
+const shopping = await import('../src/domain/shopping.ts');
+const sodium = await import('../src/domain/sodium.ts');
+const compare = await import('../src/domain/compare.ts');
+const mealPrep = await import('../src/domain/meal-prep.ts');
+const drinkTemplates = await import('../src/data/drink-templates.ts');
+
+const painted = overlay.applyOverlay(tomatoEgg, { foodId: 'tomato-egg', nameZh: '家里的番茄炒蛋', nutrientsPer100g: { energyKcal: 90 }, updatedAt: '2026-12-19T00:00:00.000Z' });
+assert.equal(painted.nameZh, '家里的番茄炒蛋');
+assert.equal(painted.nutrientsPer100g.energyKcal, 90);
+assert.equal(overlay.applyOverlay(tomatoEgg, null).nameZh, tomatoEgg.nameZh);
+
+const milkTea = drinkTemplates.DRINK_TEMPLATES[0];
+const noSugar = drinks.adjustDrink(milkTea, '0', []);
+const fullSugar = drinks.adjustDrink(milkTea, '100', ['pearls']);
+assert.ok(fullSugar.nutrients.energyKcal > noSugar.nutrients.energyKcal, '全糖加珍珠应高于无糖');
+assert.ok(drinks.drinkDraft(milkTea, '30', []).servingGrams === 500);
+
+const plan = shopping.upsertPlanSlot(shopping.emptyWeekPlan(), { weekday: 1, meal: 'dinner', recipeId: 'missing', label: '测试' });
+assert.equal(plan.slots.length, 1);
+assert.equal(shopping.buildShoppingList(plan, [], {}).length, 0);
+
+const sodiumView = sodium.sodiumBreakdown(
+  [{ id: 's1', foodId: 'tomato-egg', servings: 1, meal: 'dinner', recordedAt: '2026-12-19T10:00:00.000Z' }],
+  { 'tomato-egg': tomatoEgg },
+);
+assert.ok(sodiumView.totalMg >= 0);
+assert.ok(compare.compareFoods(tomatoEgg, tomatoEgg, 'kcal').lines.length >= 3);
+
+const prepRecipe = { id: 'household-prep', nameZh: '番茄炒蛋', nameEn: 'Tomato egg', items: [{ foodId: 'tomato-egg', servings: 4 }], createdAt: '2026-12-19T00:00:00.000Z', loggedCount: 0, kind: 'household', source: tomatoEgg.source };
+const prepDraft = mealPrep.mealPrepDraft(prepRecipe, { 'tomato-egg': tomatoEgg }, 4);
+assert.ok(prepDraft && prepDraft.servingLabel === '1 盒');
+
+const migratedKitchen = persist.parsePersistedState(JSON.stringify({ stateVersion: 5, entries: [], profile: { firstName: '朋友' } }));
+assert.equal(migratedKitchen.snapshot.stateVersion, persist.STATE_VERSION);
+assert.deepEqual(migratedKitchen.snapshot.overlays, []);
+assert.equal(migratedKitchen.snapshot.profile.language, 'zh');
+
+console.log('Domain checks passed: nutrition math, shared meals, recipes vs foods, sources, catalog quality, persistence, backup, trends, food packs (AC1–AC7), remote pack updates (AC8), units, barcodes, AI output validation, online lookup, weekly fun, overlays, drinks, shopping, sodium, compare and meal prep.');

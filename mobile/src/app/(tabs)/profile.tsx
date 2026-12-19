@@ -67,6 +67,16 @@ export default function ProfileScreen() {
       <Text style={styles.presetDescription}>已记录 {dexCount} 种。随包常用 {catalogMeta.counts.featured} 条，另有澳洲官方 {catalogMeta.counts.ausnut + catalogMeta.counts.afcdExtra} 条和 USDA 对照 {catalogMeta.counts.usda} 条可搜索。其中 {verifiedFoodIds.length} 种已本机核对，核对不是官方审核。</Text>
     </Card>
 
+    <SectionTitle>界面语言</SectionTitle>
+    <View style={styles.unitRow}>
+      {(['zh', 'en'] as const).map((language) => {
+        const active = profile.language === language;
+        return <Pressable key={language} onPress={() => updateProfile({ ...profile, language })} style={[styles.unitChip, active && styles.unitChipActive]}>
+          <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>{language === 'zh' ? '中文' : 'English'}</Text>
+        </Pressable>;
+      })}
+    </View>
+
     <SectionTitle>显示单位</SectionTitle>
     <View style={styles.unitRow}>
       {(['kj', 'kcal'] as EnergyUnit[]).map((unit) => {
@@ -88,6 +98,11 @@ export default function ProfileScreen() {
 
     <SectionTitle>设置</SectionTitle>
     <View style={styles.actionList}>
+      <SettingsRow icon="sparkle" title="AI 助手与联网查询" description="填入免费 AI Key，开启一句话/拍照记餐、拍营养表建档和今晚做什么；扫码可联网查商品。" onPress={() => router.push('/ai-settings')} />
+      <SettingsRow icon="flame" title="奶茶和饮品" description="调糖度和配料，按一杯估算后直接记下。" onPress={() => router.push('/drink')} />
+      <SettingsRow icon="book" title="本周菜单和购物清单" description="给每餐排菜谱，自动按超市分区汇总食材。" onPress={() => router.push('/plan')} />
+      <SettingsRow icon="pot" title="备餐分盒" description="整锅均分成盒，之后吃一盒点一下就记。" onPress={() => router.push('/prep')} />
+      <SettingsRow icon="chart" title="比一比" description="对照两份食物的能量、蛋白质和钠。" onPress={() => router.push('/compare')} />
       <SettingsRow icon="barcode" title="食品资料包" description="Wi‑Fi 下载或更新澳洲超市包装离线库；校验后启用，卸载不影响日记。" onPress={() => router.push('/food-packs')} />
       <SettingsRow icon="chart" title="饮食趋势" description="查看 7/30 天平均、记录完整度和可执行建议。" onPress={() => router.push('/trends')} />
       <SettingsRow icon="backup" title="备份、恢复和导出" description={lastBackupAt ? `最近备份 ${new Date(lastBackupAt).toLocaleString('zh-CN')}` : '导出 JSON 备份或 CSV 日志，也可从备份恢复。'} onPress={() => router.push('/data')} />

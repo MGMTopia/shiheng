@@ -12,9 +12,10 @@ import type { EnergyUnit } from '@/types/nutrition';
 const ONBOARDING_KEY = '@shiheng/onboarding-complete/v1';
 
 const principles = [
-  ['记录优先', '一顿家常饭按整餐来记：合菜能拆、油和酱能确认、昨天那顿可以复用。'],
+  ['说一句就能记', '「午饭咖喱鸡饭加一杯三分糖奶茶」——AI 拆成食物和克数，你确认就记下。常吃的点一下就记。'],
+  ['扫码不再落空', '本机找不到就联网查商品库；还没有就拍营养成分表自动建档，下次秒中。'],
   ['来源透明', '每项食物都标注数据来源与可信等级；复杂菜肴会标记为估算。'],
-  ['本机优先', '当前记录只保存在本机，不上传、不用于广告画像。卸载后会删除，也不会通过系统备份还原。'],
+  ['本机优先', '记录只保存在本机。AI 和联网查询都是你自己开启的：只发送你这一次的描述、照片或条码。'],
 ] as const;
 
 export default function OnboardingScreen() {
@@ -42,9 +43,9 @@ export default function OnboardingScreen() {
   return <Screen>
     <View style={styles.hero}>
       <BrandMarkTile size={72} />
-      <Text style={styles.kicker}>封闭测试安装包</Text>
-      <Text style={styles.title}>一顿真实的家常饭，20–30 秒记清楚。</Text>
-      <Text style={styles.subtitle}>这是可直接安装的封闭测试版，用来验证合菜、用油和复用。不替代医生、营养师或其他专业建议，也不用于商店公开发布。</Text>
+      <Text style={styles.kicker}>食衡 2.0</Text>
+      <Text style={styles.title}>吃了什么，说一句就记好。</Text>
+      <Text style={styles.subtitle}>面向澳洲华人家庭的饮食记录：家常菜、外卖、奶茶、超市包装都能记。一般健康用途，不替代医生或营养师建议。</Text>
     </View>
 
     <Card style={styles.principles}>

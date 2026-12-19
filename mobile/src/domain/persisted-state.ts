@@ -1,20 +1,23 @@
 import type {
-  CustomFood, FoodCategory, FoodLogEntry, FoodSource, MealType, Nutrients, OilLevel, PortionMemory, Recipe, UserProfile,
+  CustomFood, FoodCategory, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealType, Nutrients, OilLevel, PortionMemory, Recipe, UserProfile, WeekPlan,
 } from '@/types/nutrition';
+import { emptyWeekPlan } from '@/domain/shopping';
 
 export const STORAGE_KEY = '@shiheng/state/v1';
 export const DIARY_STORAGE_KEY = '@shiheng/diary/v1';
 export const PROFILE_STORAGE_KEY = '@shiheng/profile/v1';
 export const PERSONAL_FOODS_STORAGE_KEY = '@shiheng/personal-foods/v1';
 export const RECIPES_STORAGE_KEY = '@shiheng/recipes/v1';
+export const KITCHEN_STORAGE_KEY = '@shiheng/kitchen/v1';
 export const CORRUPT_STORAGE_KEY = '@shiheng/state/corrupt-v1';
 export const LAST_BACKUP_KEY = '@shiheng/last-backup-at';
 export const CATALOG_DB_NAME_KEY = '@shiheng/catalog-db-name';
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 export const defaultProfile: UserProfile = {
   firstName: '朋友',
   energyUnit: 'kj',
+  language: 'zh',
   targets: { energyKcal: 2000, proteinG: 90, fibreG: 30, sodiumMg: 2000, vegetableServes: 5, grainServes: 6, proteinServes: 3 },
 };
 
@@ -27,6 +30,9 @@ export type PersistedSnapshot = {
   verifiedFoodIds: string[];
   recipes: Recipe[];
   portionMemory: Record<string, PortionMemory>;
+  overlays: FoodOverlay[];
+  weekPlan: WeekPlan;
+  mealPreps: MealPrepBatch[];
 };
 
 export type RestoreError = 'invalid-json' | 'not-object';
@@ -60,6 +66,9 @@ export function emptySnapshot(): PersistedSnapshot {
     verifiedFoodIds: [],
     recipes: [],
     portionMemory: {},
+    overlays: [],
+    weekPlan: emptyWeekPlan(),
+    mealPreps: [],
   };
 }
 
@@ -75,6 +84,7 @@ export type PersistedSlices = {
   profile: string;
   personalFoods: string;
   recipes: string;
+  kitchen: string;
 };
 
 export function serializePersistedSlices(snapshot: PersistedSnapshot): PersistedSlices {
@@ -98,6 +108,12 @@ export function serializePersistedSlices(snapshot: PersistedSnapshot): Persisted
       stateVersion: STATE_VERSION,
       recipes: snapshot.recipes,
     }),
+    kitchen: JSON.stringify({
+      stateVersion: STATE_VERSION,
+      overlays: snapshot.overlays,
+      weekPlan: snapshot.weekPlan,
+      mealPreps: snapshot.mealPreps,
+    }),
   };
 }
 
@@ -107,15 +123,17 @@ export function parseSplitPersistedState(parts: {
   profile?: string | null;
   personalFoods?: string | null;
   recipes?: string | null;
+  kitchen?: string | null;
 }): RestoreResult {
-  const hasSlices = Boolean(parts.diary || parts.profile || parts.personalFoods || parts.recipes);
+  const hasSlices = Boolean(parts.diary || parts.profile || parts.personalFoods || parts.recipes || parts.kitchen);
   if (!hasSlices) return parsePersistedState(parts.legacy);
 
   const diary = parts.diary ? parsePersistedState(parts.diary) : null;
   const profile = parts.profile ? parsePersistedState(parts.profile) : null;
   const personal = parts.personalFoods ? parsePersistedState(parts.personalFoods) : null;
   const recipes = parts.recipes ? parsePersistedState(parts.recipes) : null;
-  const failed = [diary, profile, personal, recipes].find((slice) => slice && !slice.writable);
+  const kitchen = parts.kitchen ? parsePersistedState(parts.kitchen) : null;
+  const failed = [diary, profile, personal, recipes, kitchen].find((slice) => slice && !slice.writable);
   if (failed) return failed;
 
   const snapshot = emptySnapshot();
@@ -145,6 +163,12 @@ export function parseSplitPersistedState(parts: {
   if (recipes) {
     snapshot.recipes = recipes.snapshot.recipes;
     addDropped(recipes);
+  }
+  if (kitchen) {
+    snapshot.overlays = kitchen.snapshot.overlays;
+    snapshot.weekPlan = kitchen.snapshot.weekPlan;
+    snapshot.mealPreps = kitchen.snapshot.mealPreps;
+    addDropped(kitchen);
   }
 
   return {
@@ -206,6 +230,15 @@ function migratePayload(payload: UnknownRecord, version: number): UnknownRecord 
       : {};
     next.customFoods = Array.isArray(next.customFoods) ? next.customFoods.map(normalizeCustomFood) : [];
   }
+  if (version < 6) {
+    next.overlays = Array.isArray(next.overlays) ? next.overlays : [];
+    next.weekPlan = next.weekPlan && typeof next.weekPlan === 'object' ? next.weekPlan : emptyWeekPlan();
+    next.mealPreps = Array.isArray(next.mealPreps) ? next.mealPreps : [];
+    if (next.profile && typeof next.profile === 'object' && !Array.isArray(next.profile)) {
+      const profile = next.profile as UnknownRecord;
+      if (profile.language !== 'en') profile.language = 'zh';
+    }
+  }
 
   return next;
 }
@@ -229,6 +262,9 @@ function normalizePayload(payload: UnknownRecord, migratedFrom: number): Restore
       verifiedFoodIds,
       recipes,
       portionMemory: migratePortionMemory(payload.portionMemory, () => { dropped.ids += 1; }),
+      overlays: migrateOverlays(payload.overlays, () => { dropped.ids += 1; }),
+      weekPlan: migrateWeekPlan(payload.weekPlan),
+      mealPreps: migrateMealPreps(payload.mealPreps, () => { dropped.ids += 1; }),
     },
     migratedFrom: migratedFrom === STATE_VERSION ? STATE_VERSION : migratedFrom,
     dropped,
@@ -238,12 +274,13 @@ function normalizePayload(payload: UnknownRecord, migratedFrom: number): Restore
 
 export function migrateProfile(profile: unknown): UserProfile {
   const input = profile && typeof profile === 'object' && !Array.isArray(profile)
-    ? profile as { firstName?: unknown; energyUnit?: unknown; targets?: Record<string, unknown> }
+    ? profile as { firstName?: unknown; energyUnit?: unknown; language?: unknown; targets?: Record<string, unknown> }
     : {};
   const targets = input.targets && typeof input.targets === 'object' ? input.targets : {};
   return {
     firstName: typeof input.firstName === 'string' && input.firstName.trim() ? input.firstName.trim() : defaultProfile.firstName,
     energyUnit: input.energyUnit === 'kcal' ? 'kcal' : 'kj',
+    language: input.language === 'en' ? 'en' : 'zh',
     targets: {
       energyKcal: finitePositive(targets.energyKcal, defaultProfile.targets.energyKcal),
       proteinG: finitePositive(targets.proteinG, defaultProfile.targets.proteinG),
@@ -461,4 +498,67 @@ function normalizeCustomFood(item: unknown): unknown {
       dataset: 'user-entry',
     },
   };
+}
+
+function migrateOverlays(value: unknown, onDrop: () => void): FoodOverlay[] {
+  if (!Array.isArray(value)) return [];
+  const result: FoodOverlay[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') { onDrop(); continue; }
+    const row = item as UnknownRecord;
+    if (typeof row.foodId !== 'string' || !row.foodId.trim()) { onDrop(); continue; }
+    result.push({
+      foodId: row.foodId,
+      nameZh: typeof row.nameZh === 'string' ? row.nameZh : undefined,
+      nameEn: typeof row.nameEn === 'string' ? row.nameEn : undefined,
+      servingLabel: typeof row.servingLabel === 'string' ? row.servingLabel : undefined,
+      servingGrams: finitePositive(row.servingGrams, 0) || undefined,
+      nutrientsPer100g: row.nutrientsPer100g && typeof row.nutrientsPer100g === 'object' ? row.nutrientsPer100g as FoodOverlay['nutrientsPer100g'] : undefined,
+      note: typeof row.note === 'string' ? row.note : undefined,
+      updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : new Date().toISOString(),
+    });
+  }
+  return result;
+}
+
+function migrateWeekPlan(value: unknown): WeekPlan {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return emptyWeekPlan();
+  const slots = Array.isArray((value as UnknownRecord).slots) ? (value as { slots: unknown[] }).slots : [];
+  return {
+    slots: slots.flatMap((item) => {
+      if (!item || typeof item !== 'object') return [];
+      const row = item as UnknownRecord;
+      const weekday = typeof row.weekday === 'number' && row.weekday >= 0 && row.weekday <= 6 ? row.weekday as WeekPlan['slots'][number]['weekday'] : null;
+      if (weekday == null || !isMeal(row.meal) || typeof row.label !== 'string' || !row.label.trim()) return [];
+      return [{
+        weekday,
+        meal: row.meal,
+        recipeId: typeof row.recipeId === 'string' ? row.recipeId : undefined,
+        foodId: typeof row.foodId === 'string' ? row.foodId : undefined,
+        label: row.label.trim(),
+      }];
+    }),
+  };
+}
+
+function migrateMealPreps(value: unknown, onDrop: () => void): MealPrepBatch[] {
+  if (!Array.isArray(value)) return [];
+  const result: MealPrepBatch[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') { onDrop(); continue; }
+    const row = item as UnknownRecord;
+    if (typeof row.id !== 'string' || typeof row.foodId !== 'string' || typeof row.nameZh !== 'string') { onDrop(); continue; }
+    const boxesTotal = finitePositive(row.boxesTotal, 0);
+    const boxesLeft = typeof row.boxesLeft === 'number' && Number.isFinite(row.boxesLeft) ? Math.max(0, row.boxesLeft) : boxesTotal;
+    if (!boxesTotal) { onDrop(); continue; }
+    result.push({
+      id: row.id,
+      nameZh: row.nameZh,
+      foodId: row.foodId,
+      boxesTotal,
+      boxesLeft,
+      createdAt: typeof row.createdAt === 'string' ? row.createdAt : new Date().toISOString(),
+    });
+  }
+  return result;
 }

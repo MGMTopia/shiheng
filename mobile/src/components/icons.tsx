@@ -24,7 +24,13 @@ export type IconName =
   | 'backup'
   | 'chat'
   | 'info'
-  | 'sun';
+  | 'sun'
+  | 'camera'
+  | 'sparkle'
+  | 'pot'
+  | 'flame'
+  | 'leaf'
+  | 'flash';
 
 type IconProps = {
   name: IconName;
@@ -117,5 +123,29 @@ function renderIcon(name: IconName, color: string, filled: boolean) {
         <SvgCircle cx="12" cy="12" r="3.4" stroke={color} fill={filled ? color : 'none'} {...stroke} />
         <SvgPath d="M12 3.5v1.8M12 18.7v1.8M4.8 4.8l1.3 1.3M17.9 17.9l1.3 1.3M3.5 12h1.8M18.7 12h1.8M4.8 19.2l1.3-1.3M17.9 6.1l1.3-1.3" stroke={color} fill="none" {...stroke} />
       </>;
+    case 'camera':
+      return <>
+        <SvgPath d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.4-2h4.8l1.4 2h1.7A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgCircle cx="12" cy="12.8" r="3.4" stroke={filled ? colors.white : color} fill="none" {...stroke} />
+      </>;
+    case 'sparkle':
+      return <>
+        <SvgPath d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.5l-1.9-5.7-5.6-1.9L10.1 9Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M18.5 15.5v4M16.5 17.5h4" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'pot':
+      return <>
+        <SvgPath d="M4.5 10h15v6.5a3.5 3.5 0 0 1-3.5 3.5H8a3.5 3.5 0 0 1-3.5-3.5Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M3 10h18M9 6.5c0-1 .8-1.5.8-2.5M12.5 6.5c0-1 .8-1.5.8-2.5" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'flame':
+      return <SvgPath d="M12 21c-3.6 0-6-2.5-6-5.8 0-3.6 3-5.4 3.6-9.2 2.3 1.3 3.4 3.4 3.4 5.4 1-.6 1.6-1.6 1.8-2.8 1.9 1.6 3.2 3.9 3.2 6.6 0 3.3-2.4 5.8-6 5.8Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />;
+    case 'leaf':
+      return <>
+        <SvgPath d="M5 19c0-8 5-13.5 14-14 .4 8.8-5 14-12 14Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M5 19c3-4 6-6.5 9.5-8.5" stroke={filled ? colors.white : color} fill="none" {...stroke} />
+      </>;
+    case 'flash':
+      return <SvgPath d="M13 3 5.5 13.2h5.6L10.5 21 18.5 10.6h-5.7Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />;
   }
 }

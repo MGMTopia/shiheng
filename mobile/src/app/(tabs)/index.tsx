@@ -1,217 +1,281 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BrandMarkTile } from '@/components/brand-mark';
-import { Icon } from '@/components/icons';
-import { LocalPhoto } from '@/components/food-thumb';
-import { EMPTY_STATE_PHOTO } from '@/data/food-images';
-import { RingStat } from '@/components/ring-stat';
+import { FoodThumb } from '@/components/food-thumb';
+import { Icon, type IconName } from '@/components/icons';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
-import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton } from '@/components/ui';
-import { colors, spacing } from '@/constants/theme';
+import { Card, LoadingScreen, Screen } from '@/components/ui';
+import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
-import { FRUIT_SERVE_TARGET, closestPortionLabel, displayFoodName, entriesForDate, foodGroupServes, formatEnergy, formatNumber,
-  frequentFoodIds, kcalToKj, latestMealBefore, mealCardsForDate, mealItemNames, mealLabels, nextMealSuggestion, nutrientNumber,
-  oilLevelLabels, percent, recentFoodIds, suggestedMealSlot, totalForEntries,
+import { VARIETY_GOAL, comebackMessage, daysSinceLastEntry, weeklyTitle, weeklyVariety } from '@/domain/fun';
+import {
+  FRUIT_SERVE_TARGET, displayFoodName, entriesForDate, foodGroupServes, formatEnergy, formatNumber, frequentFoodIds,
+  latestMealBefore, mealCardsForDate, mealItemNames, mealLabels, nextMealSuggestion, nutrientNumber, percent, recentFoodIds,
+  suggestedMealSlot, totalForEntries,
 } from '@/domain/nutrition';
-import { completenessHint, periodSummary } from '@/domain/trends';
+import { periodSummary } from '@/domain/trends';
+import { describeServing } from '@/domain/units';
+import { aiConfigured, useAiSettings } from '@/services/ai-settings';
 import { useDiary, usePersonalFoods, useProfile, useSession } from '@/store/nutrition-store';
-import type { MealType } from '@/types/nutrition';
+import type { Food, MealType } from '@/types/nutrition';
+
+const MEALS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+
+type QuickAction = { icon: IconName; label: string; hint: string; onPress: () => void; primary?: boolean };
 
 export default function TodayScreen() {
-  const { entries, copyMeal, portionMemory } = useDiary();
+  const { entries, copyMeal, portionMemory, addEntry, deleteEntry } = useDiary();
   const { profile } = useProfile();
   const { customFoods, favouriteFoodIds } = usePersonalFoods();
   const { hydrated } = useSession();
   const foods = useFoodRepository();
+  const ai = aiConfigured(useAiSettings());
+  const [toast, setToast] = useState<{ text: string; entryId?: string } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
   if (!hydrated) return <LoadingScreen />;
+
+  const slot = suggestedMealSlot();
   const todayEntries = entriesForDate(entries);
   const foodIndex = foods.getByIds([...entries.map((entry) => entry.foodId), ...favouriteFoodIds], customFoods);
   const total = totalForEntries(todayEntries, foodIndex);
   const groups = foodGroupServes(todayEntries, foodIndex);
   const cards = mealCardsForDate(todayEntries);
-  const slot = suggestedMealSlot();
   const lastMeal = latestMealBefore(entries, slot);
   const now = new Date();
   const hour = now.getHours();
-  const hello = hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
-  const date = new Intl.DateTimeFormat('en-AU', { weekday: 'short', month: 'short', day: 'numeric' }).format(now);
-  const energyShare = percent(total.energyKcal, profile.targets.energyKcal);
-  const carbTarget = Math.round(profile.targets.energyKcal * 0.5 / 4);
-  const fatTarget = Math.round(profile.targets.energyKcal * 0.3 / 9);
+  const hello = hour < 5 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
+  const date = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(now);
+  const target = profile.targets.energyKcal;
+  const left = target - total.energyKcal;
+  const energyShare = percent(total.energyKcal, target);
+  const comeback = comebackMessage(daysSinceLastEntry(entries));
   const week = periodSummary(entries, foodIndex, profile.targets, 7);
+  const variety = weeklyVariety(entries, foodIndex);
+  const title = weeklyTitle(week, profile.targets, variety);
+
+  // Slot-aware shortcuts: foods you usually eat at this meal first, then favourites and recents.
+  const slotIds = frequentFoodIds(entries.filter((entry) => entry.meal === slot), 8);
+  const shortcutIds = [...new Set([...slotIds, ...favouriteFoodIds, ...recentFoodIds(entries, 8)])].slice(0, 10);
+  const shortcuts = shortcutIds.map((id) => foodIndex[id]).filter(Boolean) as Food[];
+
+  const flash = (text: string, entryId?: string) => {
+    setToast({ text, entryId });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 5000);
+  };
+
+  const quickLog = (food: Food) => {
+    const memory = portionMemory[food.id];
+    const id = addEntry({ foodId: food.id, servings: memory?.servings ?? 1, meal: slot, oilLevel: memory?.oilLevel, sharedWith: memory?.sharedWith, portionShare: memory?.portionShare });
+    flash(`已记入${mealLabels[slot]}：${displayFoodName(food)} · ${describeServing(food, memory?.servings ?? 1).label}`, id);
+  };
+
+  const actions: QuickAction[] = [
+    { icon: 'sparkle', label: '说一句', hint: '描述就能记', onPress: () => router.push('/quick-log'), primary: true },
+    { icon: 'camera', label: '拍一拍', hint: '拍饭菜估算', onPress: () => router.push({ pathname: '/quick-log', params: { mode: 'photo' } }) },
+    { icon: 'barcode', label: '扫一扫', hint: '包装食品', onPress: () => router.push('/scan') },
+    { icon: 'search', label: '搜一搜', hint: '查食物库', onPress: () => router.push('/(tabs)/search') },
+  ];
+
+  const insight = todayEntries.length === 0
+    ? (hour >= 15 ? '今天还没记录。晚饭吃什么还没想好？让 AI 按冰箱里的东西出主意。' : `${mealLabels[slot]}吃了什么？说一句就能记。`)
+    : nextMealSuggestion(total, profile.targets, groups);
+  const flags = todayEntries.length ? [
+    nutrientNumber(total.proteinG) < profile.targets.proteinG * 0.5 ? '蛋白质偏少' : null,
+    nutrientNumber(total.fibreG) < profile.targets.fibreG * 0.45 ? '纤维偏少' : null,
+    nutrientNumber(total.sodiumMg) > profile.targets.sodiumMg * 0.8 ? '钠偏高' : null,
+    groups.vegetableServes < profile.targets.vegetableServes * 0.45 ? '蔬菜偏少' : null,
+    groups.fruitServes < FRUIT_SERVE_TARGET * 0.45 ? '水果偏少' : null,
+  ].filter(Boolean) as string[] : [];
 
   return <Screen>
     <StorageRecoveryBanner />
     <View style={styles.header}>
-      <View>
-        <View style={styles.greetingRow}><Icon name="sun" color={colors.amber} size={18} filled /><Text style={styles.greeting}>{hello}，{profile.firstName.trim() || '朋友'}</Text></View>
+      <View style={styles.flex}>
+        <Text style={styles.greeting}>{hello}{profile.firstName.trim() ? `，${profile.firstName.trim()}` : ''}</Text>
         <Text style={styles.eyebrow}>{date}</Text>
       </View>
-      <Pressable onPress={() => router.push('/recipes')} accessibilityLabel="家庭菜谱"><BrandMarkTile size={40} /></Pressable>
+      <Pressable onPress={() => router.push('/weekly')} accessibilityLabel="本周小结"><BrandMarkTile size={42} /></Pressable>
     </View>
 
-    <Card style={styles.heroCard}>
-      <Text style={styles.heroLabel}>能量</Text>
-      <View style={styles.energyRow}>
-        <View>
-          <Text style={styles.energy}>{formatNumber(kcalToKj(total.energyKcal))}</Text>
-          <Text style={styles.energyUnit}>kJ</Text>
+    {comeback ? <Card style={styles.comeback}><Text style={styles.comebackText}>{comeback}</Text></Card> : null}
+
+    <View style={styles.hero}>
+      <View style={styles.heroTop}>
+        <View style={styles.flex}>
+          <Text style={styles.heroLabel}>{left >= 0 ? '今天还可以吃' : '今天已超出目标'}</Text>
+          <Text style={styles.heroValue}>{formatEnergy(Math.abs(left), profile.energyUnit).replace(/ (kJ|kcal)$/, '')}<Text style={styles.heroUnit}> {profile.energyUnit === 'kj' ? 'kJ' : 'kcal'}</Text></Text>
+          <Text style={styles.heroMeta}>已吃 {formatEnergy(total.energyKcal, profile.energyUnit)} · 目标 {formatEnergy(target, profile.energyUnit)}</Text>
         </View>
-        <View style={styles.heroShare}><Text style={styles.heroShareValue}>{formatNumber(energyShare, 0)}%</Text><Text style={styles.heroShareLabel}>今日目标</Text></View>
+        <View style={styles.dial}><Text style={styles.dialValue}>{formatNumber(energyShare, 0)}%</Text></View>
       </View>
-      <Text style={styles.heroMeta}>{formatNumber(total.energyKcal)} kcal · 目标 {formatEnergy(profile.targets.energyKcal, profile.energyUnit)}</Text>
-      <View style={styles.rings}>
-        <RingStat label="蛋白质" value={nutrientNumber(total.proteinG)} target={profile.targets.proteinG} unit="%" />
-        <RingStat label="碳水" value={nutrientNumber(total.carbsG)} target={carbTarget} unit="%" tone="blue" />
-        <RingStat label="脂肪" value={nutrientNumber(total.fatG)} target={fatTarget} unit="%" tone="amber" />
+      <View style={styles.heroTrack}><View style={[styles.heroFill, { width: `${Math.min(100, energyShare)}%` }]} /></View>
+      <View style={styles.macros}>
+        <Macro label="蛋白质" value={nutrientNumber(total.proteinG)} target={profile.targets.proteinG} color="#9BE0B0" />
+        <Macro label="碳水" value={nutrientNumber(total.carbsG)} target={Math.round(target * 0.5 / 4)} color="#9CCBEB" />
+        <Macro label="脂肪" value={nutrientNumber(total.fatG)} target={Math.round(target * 0.3 / 9)} color="#F2C27D" />
+        <Macro label="纤维" value={nutrientNumber(total.fibreG)} target={profile.targets.fibreG} color="#D8E6A0" />
+      </View>
+    </View>
+
+    <View style={styles.actions}>{actions.map((action) => (
+      <Pressable key={action.label} onPress={action.onPress} style={({ pressed }) => [styles.action, action.primary && styles.actionPrimary, pressed && styles.pressed]}>
+        <View style={[styles.actionIcon, action.primary && styles.actionIconPrimary]}><Icon name={action.icon} color={action.primary ? colors.brandDark : colors.brand} size={22} filled={action.primary} /></View>
+        <Text style={[styles.actionLabel, action.primary && styles.actionLabelPrimary]}>{action.label}</Text>
+        <Text style={[styles.actionHint, action.primary && styles.actionHintPrimary]}>{action.hint}</Text>
+      </Pressable>
+    ))}</View>
+    {!ai ? <Pressable onPress={() => router.push('/ai-settings')}><Text style={styles.aiHint}>「说一句」「拍一拍」需要一个免费 AI Key，1 分钟设置 →</Text></Pressable> : null}
+
+    {toast ? <View style={styles.toast}>
+      <Text style={styles.toastText} numberOfLines={2}>{toast.text}</Text>
+      {toast.entryId ? <Pressable onPress={() => { deleteEntry(toast.entryId as string); setToast(null); }} hitSlop={8}><Text style={styles.toastUndo}>撤销</Text></Pressable> : null}
+    </View> : null}
+
+    {shortcuts.length || lastMeal ? <View style={styles.gapSm}>
+      <View style={styles.between}><Text style={styles.section}>{mealLabels[slot]}常吃 · 点一下就记</Text><Text style={styles.sectionHint}>长按看详情</Text></View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shortcutRow}>
+        {lastMeal ? <Pressable onPress={() => { copyMeal(slot, lastMeal.dateKey); flash(`已复制上次${mealLabels[slot]}：${mealItemNames(lastMeal.entries, foodIndex)}`); }} style={[styles.shortcut, styles.shortcutRepeat]}>
+          <Icon name="backup" color={colors.amber} size={22} />
+          <Text style={styles.shortcutName} numberOfLines={1}>再来上次</Text>
+          <Text style={styles.shortcutMeta} numberOfLines={1}>{mealItemNames(lastMeal.entries, foodIndex)}</Text>
+        </Pressable> : null}
+        {shortcuts.map((food) => {
+          const memory = portionMemory[food.id];
+          return <Pressable key={food.id} onPress={() => quickLog(food)} onLongPress={() => router.push({ pathname: '/food/[id]', params: { id: food.id } })} style={({ pressed }) => [styles.shortcut, pressed && styles.pressed]}>
+            <FoodThumb food={food} size={40} />
+            <Text style={styles.shortcutName} numberOfLines={1}>{displayFoodName(food)}</Text>
+            <Text style={styles.shortcutMeta} numberOfLines={1}>{describeServing(food, memory?.servings ?? 1).label}</Text>
+          </Pressable>;
+        })}
+      </ScrollView>
+    </View> : null}
+
+    <Card style={styles.insight}>
+      <View style={styles.between}><Text style={styles.insightKicker}>下一餐小建议</Text>{flags.length ? <Text style={styles.flags}>{flags.join(' · ')}</Text> : null}</View>
+      <Text style={styles.insightText}>{insight}</Text>
+      <View style={styles.insightActions}>
+        <Pressable onPress={() => router.push('/kitchen')} style={styles.pill}><Icon name="pot" color={colors.brandDark} size={16} /><Text style={styles.pillText}>今晚做什么</Text></Pressable>
+        <Pressable onPress={() => router.push('/drink')} style={styles.pill}><Icon name="flame" color={colors.brandDark} size={16} /><Text style={styles.pillText}>奶茶</Text></Pressable>
+        <Pressable onPress={() => router.push('/plan')} style={styles.pill}><Icon name="book" color={colors.brandDark} size={16} /><Text style={styles.pillText}>本周菜单</Text></Pressable>
+        <Pressable onPress={() => router.push('/trends')} style={styles.pill}><Icon name="chart" color={colors.brandDark} size={16} /><Text style={styles.pillText}>趋势</Text></Pressable>
       </View>
     </Card>
 
-    <Card style={styles.suggestionCard}>
-      <Text style={styles.suggestionKicker}>今日结构</Text>
-      <Text style={styles.suggestion}>{todayEntries.length === 0
-        ? '还没有记录。记下一餐后，这里会提示蛋白质、纤维、钠和蔬菜是否明显偏离。'
-        : [
-          nutrientNumber(total.proteinG) < profile.targets.proteinG * 0.5 ? '蛋白质明显不足' : null,
-          nutrientNumber(total.fibreG) < profile.targets.fibreG * 0.45 ? '膳食纤维不足' : null,
-          nutrientNumber(total.sodiumMg) > profile.targets.sodiumMg * 0.8 ? '钠偏高' : null,
-          groups.vegetableServes < profile.targets.vegetableServes * 0.45 ? '蔬菜偏少' : null,
-          groups.fruitServes < FRUIT_SERVE_TARGET * 0.45 ? '水果偏少' : null,
-        ].filter(Boolean).join(' · ') || '目前没有突出的结构偏差。'}</Text>
-      {todayEntries.length > 0 ? <Text style={styles.suggestion}>{nextMealSuggestion(total, profile.targets, groups)}</Text> : null}
-      {todayEntries.length > 0 ? <Text style={styles.groupLine}>蔬菜 {formatNumber(groups.vegetableServes, 1)}/{profile.targets.vegetableServes} · 水果 {formatNumber(groups.fruitServes, 1)}/{FRUIT_SERVE_TARGET} · 主食 {formatNumber(groups.grainServes, 1)}/{profile.targets.grainServes} · 蛋白质 {formatNumber(groups.proteinServes, 1)}/{profile.targets.proteinServes}</Text> : null}
-      <Text style={styles.disclaimer}>家常菜和合菜是估算。不完整记录时，统计只反映已记下的食物。</Text>
-    </Card>
-
-    <Pressable onPress={() => router.push('/trends')}>
-      <Card style={styles.repeatCard}>
-        <Text style={styles.repeatTitle}>近 7 天趋势</Text>
-        <Text style={styles.repeatMeta}>{completenessHint(week)}{week.averageEnergyKcal != null ? ` 日均 ${formatEnergy(week.averageEnergyKcal, profile.energyUnit)}。` : ''}</Text>
-        <Text style={styles.repeatMeta}>查看 7/30 天平均、完整度和可执行建议。</Text>
+    <Pressable onPress={() => router.push('/weekly')}>
+      <Card style={styles.weekly}>
+        <View style={styles.flex}>
+          <Text style={styles.weeklyKicker}>本周称号</Text>
+          <Text style={styles.weeklyTitle}>{title.title}</Text>
+          <Text style={styles.weeklyLine} numberOfLines={2}>{title.line}</Text>
+        </View>
+        <View style={styles.variety}>
+          <Icon name="leaf" color={colors.brand} size={20} filled />
+          <Text style={styles.varietyValue}>{variety.plants.length}<Text style={styles.varietyOf}>/{VARIETY_GOAL}</Text></Text>
+          <Text style={styles.varietyLabel}>种植物</Text>
+        </View>
       </Card>
     </Pressable>
 
-    {(() => {
-      const shortcuts = favouriteFoodIds.slice(0, 12).map((foodId) => foodIndex[foodId]).filter(Boolean);
-      if (!shortcuts.length) return null;
-      return <Card style={styles.repeatCard}>
-        <Text style={styles.repeatTitle}>个人快捷</Text>
-        <Text style={styles.repeatMeta}>收藏的食物会出现在这里，最多 12 个，直接用上次份量和餐次。</Text>
-        {shortcuts.map((food) => {
-          const remembered = portionMemory[food.id];
-          return <TextButton key={food.id} label={`${displayFoodName(food)}${remembered ? ` · ${remembered.servings} 份` : ' · 再用上次份量'}`} onPress={() => router.push({ pathname: '/food/[id]', params: { id: food.id } })} />;
-        })}
-      </Card>;
-    })()}
-
-    {(() => {
-      const recent = recentFoodIds(entries, 6).map((foodId) => foodIndex[foodId]).filter(Boolean);
-      if (!recent.length) return null;
-      return <Card style={styles.repeatCard}>
-        <Text style={styles.repeatTitle}>最近吃过</Text>
-        {recent.map((food) => (
-          <TextButton key={food.id} label={`${displayFoodName(food)} · 再用上次份量`} onPress={() => router.push({ pathname: '/food/[id]', params: { id: food.id } })} />
-        ))}
-      </Card>;
-    })()}
-
-    {(() => {
-      const recentSet = new Set(recentFoodIds(entries, 6));
-      const shortcutSet = new Set(favouriteFoodIds.slice(0, 12));
-      const frequent = frequentFoodIds(entries, 8)
-        .filter((id) => !recentSet.has(id) && !shortcutSet.has(id))
-        .map((foodId) => foodIndex[foodId])
-        .filter(Boolean)
-        .slice(0, 6);
-      if (!frequent.length) return null;
-      return <Card style={styles.repeatCard}>
-        <Text style={styles.repeatTitle}>最常吃</Text>
-        {frequent.map((food) => (
-          <TextButton key={food.id} label={`${displayFoodName(food)} · ${entries.filter((entry) => entry.foodId === food.id).length} 次`} onPress={() => router.push({ pathname: '/food/[id]', params: { id: food.id } })} />
-        ))}
-      </Card>;
-    })()}
-
-    {lastMeal ? <Card style={styles.repeatCard}>
-      <Text style={styles.repeatTitle}>再记上次{mealLabels[slot]}</Text>
-      <Text style={styles.repeatMeta}>{mealItemNames(lastMeal.entries, foodIndex) || '上次这顿'} · {lastMeal.dateKey}</Text>
-      <TextButton label="10 秒复用到今天" onPress={() => copyMeal(slot, lastMeal.dateKey)} />
-    </Card> : null}
-
-    <PrimaryButton label="＋ 记录这一餐" onPress={() => router.push('/(tabs)/search')} />
-
-    {todayEntries.length === 0 ? (
-      <View style={styles.emptyToday}>
-        <LocalPhoto source={EMPTY_STATE_PHOTO} style={styles.emptyPhoto} />
-        <Text style={styles.emptyText}>还没有记录。先记一顿家常饭。</Text>
-      </View>
-    ) : null}
-
-    <SectionTitle action={<TextButton label="查看全部" onPress={() => router.push('/(tabs)/log')} />}>今日餐次</SectionTitle>
-    {(['breakfast', 'lunch', 'dinner', 'snack'] as MealType[]).map((meal) => {
-      const mealCards = cards.filter((card) => card.meal === meal);
+    <View style={styles.between}><Text style={styles.section}>今天吃了</Text><Pressable onPress={() => router.push('/(tabs)/log')}><Text style={styles.link}>日志 →</Text></Pressable></View>
+    {MEALS.map((meal) => {
       const mealEntries = todayEntries.filter((entry) => entry.meal === meal);
+      const mealCards = cards.filter((card) => card.meal === meal);
       const mealTotal = totalForEntries(mealEntries, foodIndex);
-      return <Card key={meal} style={styles.mealCard}>
-        <View style={styles.mealHeader}>
+      const first = mealEntries.map((entry) => foodIndex[entry.foodId]).find(Boolean);
+      const isNow = meal === slot && !mealEntries.length;
+      return <Pressable key={meal} onPress={() => mealEntries.length ? router.push('/(tabs)/log') : router.push('/quick-log')} style={[styles.mealRow, isNow && styles.mealRowNow]}>
+        {first ? <FoodThumb food={first} size={44} /> : <View style={styles.mealDot}><Icon name="plus" color={isNow ? colors.brand : colors.inkMuted} size={18} /></View>}
+        <View style={styles.flex}>
           <Text style={styles.mealTitle}>{mealLabels[meal]}</Text>
-          <Text style={styles.mealEnergy}>{mealEntries.length ? formatEnergy(mealTotal.energyKcal, profile.energyUnit) : '未记录'}</Text>
+          <Text style={styles.mealFoods} numberOfLines={2}>{mealCards.length ? mealCards.map((card) => mealItemNames(card.entries, foodIndex)).join('；') : isNow ? '现在记一下？' : '还没记'}</Text>
         </View>
-        {mealCards.length === 0 ? <Text style={styles.emptyText}>还没有记录</Text> : mealCards.map((card) => (
-          <Text key={card.id} style={styles.mealFoods}>{mealItemNames(card.entries, foodIndex)}</Text>
-        ))}
-        {mealEntries.some((entry) => (entry.sharedWith ?? 1) > 1) ? (
-          <Text style={styles.shareNote}>
-            {mealEntries.filter((entry) => (entry.sharedWith ?? 1) > 1).map((entry) => {
-              const food = foodIndex[entry.foodId];
-              const people = entry.sharedWith ?? 1;
-              return food ? `${displayFoodName(food)} ${people}人 · ${closestPortionLabel(entry.portionShare ?? 1 / people)}` : null;
-            }).filter(Boolean).join('；')}
-          </Text>
-        ) : null}
-        {mealEntries.some((entry) => entry.oilLevel && entry.oilLevel !== 'normal') ? (
-          <Text style={styles.shareNote}>
-            {mealEntries.filter((entry) => entry.oilLevel && entry.oilLevel !== 'normal').map((entry) => {
-              const food = foodIndex[entry.foodId];
-              return food && entry.oilLevel ? `${displayFoodName(food)} · ${oilLevelLabels[entry.oilLevel]}` : null;
-            }).filter(Boolean).join('；')}
-          </Text>
-        ) : null}
-      </Card>;
+        <Text style={styles.mealEnergy}>{mealEntries.length ? formatEnergy(mealTotal.energyKcal, profile.energyUnit) : ''}</Text>
+      </Pressable>;
     })}
+    <Text style={styles.disclaimer}>家常菜、外卖和 AI 结果都是估算，只用于了解饮食结构，不是医疗建议。</Text>
   </Screen>;
 }
 
+function Macro({ label, value, target, color }: { label: string; value: number; target: number; color: string }) {
+  const share = percent(value, target);
+  return <View style={styles.macro}>
+    <Text style={styles.macroLabel}>{label}</Text>
+    <Text style={styles.macroValue}>{formatNumber(value, 0)}<Text style={styles.macroTarget}>/{target}g</Text></Text>
+    <View style={styles.macroTrack}><View style={[styles.macroFill, { width: `${Math.min(100, share)}%`, backgroundColor: color }]} /></View>
+  </View>;
+}
+
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  greetingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  greeting: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
-  eyebrow: { color: colors.inkMuted, fontSize: 13, marginTop: 4 },
-  heroCard: { gap: spacing.md },
-  heroLabel: { color: colors.inkMuted, fontSize: 13, fontWeight: '600' },
-  energyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  energy: { color: colors.ink, fontSize: 40, fontWeight: '800', letterSpacing: -1.4 },
-  energyUnit: { color: colors.inkMuted, fontSize: 16, fontWeight: '700', marginTop: 2 },
-  heroShare: { alignItems: 'flex-end', gap: 2 },
-  heroShareValue: { color: colors.brand, fontSize: 22, fontWeight: '800' },
-  heroShareLabel: { color: colors.inkMuted, fontSize: 11 },
-  heroMeta: { color: colors.inkMuted, fontSize: 12 },
-  rings: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  suggestionCard: { backgroundColor: colors.brandSoft, borderColor: '#C1DBC8' },
-  suggestionKicker: { color: colors.brand, fontSize: 12, fontWeight: '800', marginBottom: spacing.sm },
-  suggestion: { color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: '600' },
-  disclaimer: { color: colors.inkMuted, fontSize: 11, lineHeight: 17, marginTop: spacing.md },
-  groupLine: { color: colors.inkMuted, fontSize: 12, lineHeight: 18, marginTop: spacing.sm },
-  repeatCard: { backgroundColor: colors.amberSoft, borderColor: '#E9CF9E', gap: spacing.sm },
-  repeatTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
-  repeatMeta: { color: colors.inkMuted, fontSize: 13, lineHeight: 20 },
-  mealCard: { gap: 6 },
-  mealHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  mealTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
-  mealEnergy: { color: colors.inkMuted, fontSize: 12, fontWeight: '600' },
-  mealFoods: { color: colors.ink, fontSize: 14, lineHeight: 22 },
-  shareNote: { color: colors.inkMuted, fontSize: 11, lineHeight: 17 },
-  emptyToday: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
-  emptyPhoto: { width: '100%', height: 180, borderRadius: 20 },
-  emptyText: { color: colors.inkMuted, fontSize: 13 },
+  flex: { flex: 1 },
+  gapSm: { gap: spacing.sm },
+  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
+  pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  greeting: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
+  eyebrow: { color: colors.inkMuted, fontSize: 13, marginTop: 2 },
+  comeback: { backgroundColor: colors.amberSoft },
+  comebackText: { color: colors.ink, fontSize: 14, lineHeight: 21 },
+  hero: { backgroundColor: colors.brandDark, borderRadius: radii.lg, padding: spacing.xl, gap: spacing.md },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  heroLabel: { color: '#BFD9C8', fontSize: 13, fontWeight: '700' },
+  heroValue: { color: colors.white, fontSize: 42, fontWeight: '900', letterSpacing: -1.5, marginTop: 2 },
+  heroUnit: { fontSize: 16, fontWeight: '700', color: '#BFD9C8', letterSpacing: 0 },
+  heroMeta: { color: '#BFD9C8', fontSize: 12, marginTop: 2 },
+  dial: { width: 72, height: 72, borderRadius: 36, borderWidth: 6, borderColor: '#9BE0B0', alignItems: 'center', justifyContent: 'center' },
+  dialValue: { color: colors.white, fontSize: 17, fontWeight: '900' },
+  heroTrack: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
+  heroFill: { height: '100%', backgroundColor: '#9BE0B0' },
+  macros: { flexDirection: 'row', gap: spacing.md },
+  macro: { flex: 1, gap: 3 },
+  macroLabel: { color: '#BFD9C8', fontSize: 11, fontWeight: '700' },
+  macroValue: { color: colors.white, fontSize: 15, fontWeight: '800' },
+  macroTarget: { color: '#8FB39E', fontSize: 10, fontWeight: '600' },
+  macroTrack: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
+  macroFill: { height: '100%' },
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  action: { flex: 1, backgroundColor: colors.surface, borderRadius: radii.md, paddingVertical: spacing.md, alignItems: 'center', gap: 4 },
+  actionPrimary: { backgroundColor: '#DDF0E2' },
+  actionIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandSoft, alignItems: 'center', justifyContent: 'center' },
+  actionIconPrimary: { backgroundColor: '#B9E2C5' },
+  actionLabel: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  actionLabelPrimary: { color: colors.brandDark },
+  actionHint: { color: colors.inkMuted, fontSize: 10 },
+  actionHintPrimary: { color: colors.brandDark },
+  aiHint: { color: colors.brand, fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  toast: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.ink, borderRadius: radii.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  toastText: { flex: 1, color: colors.white, fontSize: 13, lineHeight: 19 },
+  toastUndo: { color: '#9BE0B0', fontSize: 14, fontWeight: '800' },
+  section: { color: colors.ink, fontSize: 17, fontWeight: '800' },
+  sectionHint: { color: colors.inkMuted, fontSize: 11 },
+  shortcutRow: { gap: spacing.sm, paddingRight: spacing.lg },
+  shortcut: { width: 92, backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.sm, alignItems: 'center', gap: 4 },
+  shortcutRepeat: { backgroundColor: colors.amberSoft, justifyContent: 'center' },
+  shortcutName: { color: colors.ink, fontSize: 12, fontWeight: '800', maxWidth: 80 },
+  shortcutMeta: { color: colors.inkMuted, fontSize: 10, maxWidth: 80 },
+  insight: { gap: spacing.sm, backgroundColor: colors.surface },
+  insightKicker: { color: colors.brand, fontSize: 12, fontWeight: '800' },
+  flags: { color: colors.amber, fontSize: 11, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
+  insightText: { color: colors.ink, fontSize: 15, lineHeight: 23, fontWeight: '600' },
+  insightActions: { flexDirection: 'row', gap: spacing.sm, marginTop: 2 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radii.pill, backgroundColor: colors.brandSoft },
+  pillText: { color: colors.brandDark, fontSize: 13, fontWeight: '700' },
+  weekly: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.amberSoft },
+  weeklyKicker: { color: colors.amber, fontSize: 11, fontWeight: '800' },
+  weeklyTitle: { color: colors.ink, fontSize: 20, fontWeight: '900', marginTop: 2 },
+  weeklyLine: { color: colors.inkMuted, fontSize: 12, lineHeight: 18, marginTop: 2 },
+  variety: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: radii.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  varietyValue: { color: colors.brand, fontSize: 20, fontWeight: '900' },
+  varietyOf: { color: colors.inkMuted, fontSize: 11 },
+  varietyLabel: { color: colors.inkMuted, fontSize: 10 },
+  link: { color: colors.brand, fontSize: 13, fontWeight: '800' },
+  mealRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.md },
+  mealRowNow: { borderWidth: 1.5, borderColor: colors.brand, borderStyle: 'dashed' },
+  mealDot: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
+  mealTitle: { color: colors.ink, fontSize: 15, fontWeight: '800' },
+  mealFoods: { color: colors.inkMuted, fontSize: 13, lineHeight: 19, marginTop: 2 },
+  mealEnergy: { color: colors.brandDark, fontSize: 13, fontWeight: '800' },
+  disclaimer: { color: colors.inkMuted, fontSize: 11, lineHeight: 17, textAlign: 'center' },
 });

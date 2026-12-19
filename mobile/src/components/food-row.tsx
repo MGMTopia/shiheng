@@ -6,6 +6,7 @@ import { SourceBadge } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { catalogStatusLabels, displayFoodName, formatEnergyPair, formatNumber, nutrientsForServing } from '@/domain/nutrition';
 import type { CatalogStatus, Food } from '@/types/nutrition';
+import { describeServing } from '@/domain/units';
 
 type FoodRowProps = { food: Food; onPress: (foodId: string) => void; catalogStatus?: CatalogStatus };
 
@@ -15,7 +16,7 @@ export const FoodRow = memo(function FoodRow({ food, onPress, catalogStatus = 'u
     <FoodThumb food={food} size={56} />
     <View style={styles.main}>
       <View style={styles.titleRow}><Text style={styles.title}>{displayFoodName(food)}</Text><SourceBadge confidence={food.source.confidence} dataset={food.source.dataset} />{catalogStatus !== 'unseen' && <Text style={styles.dex}>{catalogStatusLabels[catalogStatus]}</Text>}</View>
-      <Text style={styles.subtitle}>{[displayFoodName(food) !== food.nameEn ? food.nameEn : null, food.brand, food.source.region === 'US' ? '美国对照' : null, `${food.servingLabel}（${food.servingGrams}克）`, (food.alternateSources?.length ?? 0) > 0 ? `${(food.alternateSources?.length ?? 0) + 1} 个来源` : null].filter(Boolean).join(' · ')}</Text>
+      <Text style={styles.subtitle}>{[displayFoodName(food) !== food.nameEn ? food.nameEn : null, food.brand, food.source.region === 'US' ? '美国对照' : null, describeServing(food).full, (food.alternateSources?.length ?? 0) > 0 ? `${(food.alternateSources?.length ?? 0) + 1} 个来源` : null].filter(Boolean).join(' · ')}</Text>
       <Text style={styles.meta}>{formatEnergyPair(serving.energyKcal)} · 蛋白质 {formatNumber(serving.proteinG, 1)}g</Text>
     </View><View style={styles.add}><Icon name="plus" color={colors.brand} size={18} /></View>
   </Pressable>;

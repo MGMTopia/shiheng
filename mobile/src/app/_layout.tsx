@@ -61,6 +61,16 @@ export default function RootLayout() {
           <Stack.Screen name="privacy" options={{ title: '隐私与数据' }} />
           <Stack.Screen name="feedback" options={{ title: '反馈' }} />
           <Stack.Screen name="metrics" options={{ title: '本地测试指标' }} />
+          <Stack.Screen name="food/[id]" options={{ title: '' }} />
+          <Stack.Screen name="ai-settings" options={{ title: 'AI 助手' }} />
+          <Stack.Screen name="quick-log" options={{ title: 'AI 记一餐' }} />
+          <Stack.Screen name="kitchen" options={{ title: '今晚做什么' }} />
+          <Stack.Screen name="weekly" options={{ title: '本周小结' }} />
+          <Stack.Screen name="drink" options={{ title: '奶茶调节' }} />
+          <Stack.Screen name="plan" options={{ title: '本周菜单' }} />
+          <Stack.Screen name="prep" options={{ title: '备餐分盒' }} />
+          <Stack.Screen name="compare" options={{ title: '比一比' }} />
+          <Stack.Screen name="overlay" options={{ title: '改正这条' }} />
         </Stack>
         </ThemeProvider>
       </CatalogProvider>

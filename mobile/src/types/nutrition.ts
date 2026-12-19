@@ -26,7 +26,7 @@ export type PortionMemory = {
 };
 
 export type CatalogStatus = 'unseen' | 'logged' | 'verified';
-export type FoodSourceDataset = 'seed-pending-afcd' | 'recipe-estimate' | 'user-entry' | 'open-food-facts' | 'fsanz-afcd' | 'fsanz-ausnut' | 'usda-fdc';
+export type FoodSourceDataset = 'seed-pending-afcd' | 'recipe-estimate' | 'user-entry' | 'open-food-facts' | 'fsanz-afcd' | 'fsanz-ausnut' | 'usda-fdc' | 'ai-estimate';
 export type Supermarket = 'woolworths' | 'coles';
 
 export type FoodSource = {
@@ -113,6 +113,13 @@ export type Recipe = {
   kind: 'household';
   defaultSharedWith?: number;
   defaultPortionShare?: number;
+  /** Cooking steps (AI-drafted or pasted recipes). */
+  steps?: string[];
+  /** Whole-dish ingredient list as text, e.g. "鸡蛋 120g". */
+  ingredientLines?: string[];
+  /** How many people the whole dish feeds. */
+  serves?: number;
+  tags?: string[];
 };
 
 export type NutritionTargets = {
@@ -125,10 +132,48 @@ export type NutritionTargets = {
   proteinServes: number;
 };
 
+export type AppLanguage = 'zh' | 'en';
+
 export type UserProfile = {
   firstName: string;
   targets: NutritionTargets;
   energyUnit: EnergyUnit;
+  language: AppLanguage;
+};
+
+/** User correction of a catalog food. Official values stay in the catalog and can be restored. */
+export type FoodOverlay = {
+  foodId: string;
+  nameZh?: string;
+  nameEn?: string;
+  servingLabel?: string;
+  servingGrams?: number;
+  nutrientsPer100g?: Partial<Nutrients>;
+  note?: string;
+  updatedAt: string;
+};
+
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type MealPlanSlot = {
+  weekday: Weekday;
+  meal: MealType;
+  recipeId?: string;
+  foodId?: string;
+  label: string;
+};
+
+export type WeekPlan = {
+  slots: MealPlanSlot[];
+};
+
+export type MealPrepBatch = {
+  id: string;
+  nameZh: string;
+  foodId: string;
+  boxesTotal: number;
+  boxesLeft: number;
+  createdAt: string;
 };
 
 export type FoodGroupTotals = {
