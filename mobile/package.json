@@ -16,6 +16,7 @@
     "expo-image-manipulator": "~57.0.23",
     "expo-image-picker": "~57.0.22",
     "expo-linking": "~57.0.9",
+    "expo-location": "~57.0.24",
     "expo-network": "~57.0.1",
     "expo-router": "~57.0.19",
     "expo-sharing": "~57.0.18",

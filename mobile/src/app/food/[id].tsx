@@ -1,3 +1,4 @@
+import { getCurrentPlace } from '@/services/nearby-places';
 import { visibleStateTags } from '@/domain/food-state';
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -33,12 +34,12 @@ export function generateStaticParams() {
 }
 
 export default function FoodDetailScreen() {
-  const { id, dateKey, replaceEntryId, servings: servingsParam, restaurant: restaurantParam } = useLocalSearchParams<{ id: string; dateKey?: string; replaceEntryId?: string; servings?: string; restaurant?: string }>();
+  const { id, dateKey, replaceEntryId, servings: servingsParam, restaurant: restaurantParam, place: placeParam } = useLocalSearchParams<{ id: string; dateKey?: string; replaceEntryId?: string; servings?: string; restaurant?: string; place?: string }>();
   const presetServings = Number(Array.isArray(servingsParam) ? servingsParam[0] : servingsParam);
   const fromRestaurant = restaurantParam === '1';
   const { addEntry, updateEntry, portionMemory, entries } = useDiary();
   const { customFoods, favouriteFoodIds, verifiedFoodIds, toggleFavourite, toggleVerified } = usePersonalFoods();
-  const { overlays } = useKitchen();
+  const { overlays, recordPlaceVisit } = useKitchen();
   const foods = useFoodRepository();
   const members = useMemo(() => foods.cluster(id, customFoods), [customFoods, foods, id]);
   const foodIndex = useMemo(() => foods.getByIds([
@@ -101,6 +102,8 @@ export default function FoodDetailScreen() {
     const replaceId = Array.isArray(replaceEntryId) ? replaceEntryId[0] : replaceEntryId;
     if (replaceId) updateEntry(replaceId, payload);
     else addEntry({ ...payload, dateKey: Array.isArray(dateKey) ? dateKey[0] : dateKey });
+    const place = placeParam === '1' ? getCurrentPlace() : null;
+    if (place && !replaceId) recordPlaceVisit(place, food.id, servings);
     router.replace(dateKey ? '/(tabs)/log' : '/(tabs)');
   };
   const changePeople = (next: number) => {
@@ -278,6 +281,7 @@ export default function FoodDetailScreen() {
         externalId: food.source.externalId,
         barcode: food.barcode,
         overseasExternalId: food.overseasReference?.externalId,
+        sourceUrl: food.source.url,
       }).map((item) => (
         <Pill key={item.id} icon="shield" label={item.label} onPress={() => { void Linking.openURL(item.url); }} />
       ))}

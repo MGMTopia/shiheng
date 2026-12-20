@@ -1,7 +1,7 @@
 import { importStats } from '@/data/generated/import-stats';
 
 export const catalogMeta = {
-  version: 'official-1.0.1',
+  version: 'official-1.1.0',
   updatedAt: '2026-12-20',
   intendedUse: 'closed-trial-offline',
   officialImport: 'afcd-r3-ausnut-2023',

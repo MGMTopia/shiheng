@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CustomFood, CustomFoodDraft, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealPlanSlot, MealType, OilLevel, PortionMemory, Recipe, UserProfile, WeekPlan } from '@/types/nutrition';
+import type { CustomFood, CustomFoodDraft, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealPlanSlot, MealType, OilLevel, PlaceVisit, PortionMemory, Recipe, UserProfile, WeekPlan } from '@/types/nutrition';
 import { emptyWeekPlan, upsertPlanSlot } from '@/domain/shopping';
+import { recordVisit } from '@/domain/places';
 import { findRecipe } from '@/data/recipes';
 import { dateKeyToRecordedAt, localDateKey } from '@/domain/nutrition';
 import {
@@ -96,6 +97,8 @@ export type KitchenStore = {
   overlays: FoodOverlay[];
   weekPlan: WeekPlan;
   mealPreps: MealPrepBatch[];
+  placeVisits: PlaceVisit[];
+  recordPlaceVisit: (place: Pick<PlaceVisit, 'placeId' | 'name' | 'cuisineId' | 'chainId'>, foodId: string, servings: number) => void;
   saveOverlay: (overlay: FoodOverlay) => void;
   clearOverlay: (foodId: string) => void;
   setPlanSlot: (slot: MealPlanSlot) => void;
@@ -140,6 +143,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
   const [overlays, setOverlays] = useState<FoodOverlay[]>([]);
   const [weekPlan, setWeekPlan] = useState<WeekPlan>(emptyWeekPlan());
   const [mealPreps, setMealPreps] = useState<MealPrepBatch[]>([]);
+  const [placeVisits, setPlaceVisits] = useState<PlaceVisit[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [loadError, setLoadError] = useState<RestoreError | 'read-failed' | null>(null);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
@@ -162,6 +166,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     setOverlays(snapshot.overlays ?? []);
     setWeekPlan(snapshot.weekPlan ?? emptyWeekPlan());
     setMealPreps(snapshot.mealPreps ?? []);
+    setPlaceVisits(snapshot.placeVisits ?? []);
   };
 
   useEffect(() => {
@@ -177,8 +182,9 @@ export function NutritionProvider({ children }: PropsWithChildren) {
       overlays,
       weekPlan,
       mealPreps,
+      placeVisits,
     };
-  }, [entries, profile, customFoods, favouriteFoodIds, verifiedFoodIds, recipes, portionMemory, overlays, weekPlan, mealPreps]);
+  }, [entries, profile, customFoods, favouriteFoodIds, verifiedFoodIds, recipes, portionMemory, overlays, weekPlan, mealPreps, placeVisits]);
 
   useEffect(() => {
     let active = true;
@@ -249,7 +255,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     persistSlice(KITCHEN_STORAGE_KEY, serializePersistedSlices(snapshotRef.current).kitchen);
-  }, [mealPreps, overlays, persistSlice, weekPlan]);
+  }, [mealPreps, overlays, persistSlice, placeVisits, weekPlan]);
 
   const rememberPortion = (foodId: string, memory: PortionMemory) => {
     setPortionMemory((current) => ({ ...current, [foodId]: memory }));
@@ -530,6 +536,8 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     overlays,
     weekPlan,
     mealPreps,
+    placeVisits,
+    recordPlaceVisit: (place, foodId, servings) => setPlaceVisits((current) => recordVisit(current, place, foodId, servings, new Date())),
     saveOverlay: (overlay) => setOverlays((current) => [...current.filter((item) => item.foodId !== overlay.foodId), overlay]),
     clearOverlay: (foodId) => setOverlays((current) => current.filter((item) => item.foodId !== foodId)),
     setPlanSlot: (slot) => setWeekPlan((current) => upsertPlanSlot(current, slot)),
@@ -545,7 +553,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
       return next;
     },
     deleteMealPrep: (id) => setMealPreps((current) => current.filter((item) => item.id !== id)),
-  }), [mealPreps, overlays, weekPlan]);
+  }), [mealPreps, overlays, placeVisits, weekPlan]);
 
   return (
     <SessionContext.Provider value={sessionValue}>

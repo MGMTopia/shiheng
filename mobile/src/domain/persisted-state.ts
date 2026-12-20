@@ -1,5 +1,5 @@
 import type {
-  CustomFood, FoodCategory, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealType, Nutrients, OilLevel, PortionMemory, Recipe, UserProfile, WeekPlan, PlanAvoid } from '@/types/nutrition';
+  CustomFood, FoodCategory, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealType, Nutrients, OilLevel, PlaceVisit, PortionMemory, Recipe, UserProfile, WeekPlan, PlanAvoid } from '@/types/nutrition';
 import { emptyWeekPlan } from '@/domain/shopping';
 
 export const STORAGE_KEY = '@shiheng/state/v1';
@@ -32,6 +32,7 @@ export type PersistedSnapshot = {
   overlays: FoodOverlay[];
   weekPlan: WeekPlan;
   mealPreps: MealPrepBatch[];
+  placeVisits: PlaceVisit[];
 };
 
 export type RestoreError = 'invalid-json' | 'not-object';
@@ -68,6 +69,7 @@ export function emptySnapshot(): PersistedSnapshot {
     overlays: [],
     weekPlan: emptyWeekPlan(),
     mealPreps: [],
+    placeVisits: [],
   };
 }
 
@@ -112,6 +114,7 @@ export function serializePersistedSlices(snapshot: PersistedSnapshot): Persisted
       overlays: snapshot.overlays,
       weekPlan: snapshot.weekPlan,
       mealPreps: snapshot.mealPreps,
+      placeVisits: snapshot.placeVisits,
     }),
   };
 }
@@ -167,6 +170,7 @@ export function parseSplitPersistedState(parts: {
     snapshot.overlays = kitchen.snapshot.overlays;
     snapshot.weekPlan = kitchen.snapshot.weekPlan;
     snapshot.mealPreps = kitchen.snapshot.mealPreps;
+    snapshot.placeVisits = kitchen.snapshot.placeVisits;
     addDropped(kitchen);
   }
 
@@ -264,6 +268,7 @@ function normalizePayload(payload: UnknownRecord, migratedFrom: number): Restore
       overlays: migrateOverlays(payload.overlays, () => { dropped.ids += 1; }),
       weekPlan: migrateWeekPlan(payload.weekPlan),
       mealPreps: migrateMealPreps(payload.mealPreps, () => { dropped.ids += 1; }),
+      placeVisits: migratePlaceVisits(payload.placeVisits),
     },
     migratedFrom: migratedFrom === STATE_VERSION ? STATE_VERSION : migratedFrom,
     dropped,
@@ -543,6 +548,29 @@ function migrateWeekPlan(value: unknown): WeekPlan {
 }
 
 const PLAN_AVOIDS: PlanAvoid[] = ['beef', 'pork', 'chicken', 'lamb', 'seafood', 'spicy'];
+
+function migratePlaceVisits(value: unknown): PlaceVisit[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const row = item as UnknownRecord;
+    if (typeof row.placeId !== 'string' || typeof row.name !== 'string') return [];
+    const foods = Array.isArray(row.foods) ? row.foods.flatMap((food) => {
+      const f = food as UnknownRecord;
+      return f && typeof f.foodId === 'string' && typeof f.servings === 'number' && f.servings > 0
+        ? [{ foodId: f.foodId, servings: f.servings, count: typeof f.count === 'number' && f.count > 0 ? Math.round(f.count) : 1 }] : [];
+    }) : [];
+    return [{
+      placeId: row.placeId,
+      name: row.name,
+      cuisineId: typeof row.cuisineId === 'string' ? row.cuisineId : undefined,
+      chainId: typeof row.chainId === 'string' ? row.chainId : undefined,
+      count: typeof row.count === 'number' && row.count > 0 ? Math.round(row.count) : 1,
+      lastAt: typeof row.lastAt === 'string' ? row.lastAt : new Date().toISOString(),
+      foods,
+    }];
+  });
+}
 
 function migrateMealPreps(value: unknown, onDrop: () => void): MealPrepBatch[] {
   if (!Array.isArray(value)) return [];

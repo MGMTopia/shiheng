@@ -26,13 +26,15 @@ export type PortionMemory = {
 };
 
 export type CatalogStatus = 'unseen' | 'logged' | 'verified';
-export type FoodSourceDataset = 'seed-pending-afcd' | 'recipe-estimate' | 'user-entry' | 'open-food-facts' | 'fsanz-afcd' | 'fsanz-ausnut' | 'usda-fdc' | 'ai-estimate';
+export type FoodSourceDataset = 'seed-pending-afcd' | 'recipe-estimate' | 'user-entry' | 'open-food-facts' | 'fsanz-afcd' | 'fsanz-ausnut' | 'usda-fdc' | 'ai-estimate' | 'chain-official';
 export type Supermarket = 'woolworths' | 'coles';
 
 export type FoodSource = {
   type: 'official' | 'label' | 'recipe' | 'demo'; label: string; region: 'AU' | 'CN' | 'AU/CN' | 'US';
   confidence: 'high' | 'medium' | 'estimate'; updatedAt: string;
   dataset?: FoodSourceDataset; externalId?: string;
+  /** Where a published table lives, for chain menus. */
+  url?: string;
 };
 
 export type OverseasReference = {
@@ -173,6 +175,17 @@ export type WeekPlan = {
   people?: number;
   /** Things this household does not eat; auto-fill skips them. */
   avoid?: PlanAvoid[];
+};
+
+/** A restaurant the user logged food at, keyed by its OpenStreetMap id. No coordinates are kept. */
+export type PlaceVisit = {
+  placeId: string;
+  name: string;
+  cuisineId?: string;
+  chainId?: string;
+  count: number;
+  lastAt: string;
+  foods: { foodId: string; servings: number; count: number }[];
 };
 
 export type MealPrepBatch = {

@@ -63,6 +63,8 @@ export function displaySourceLabel(source: FoodSource): string {
       return '美国对照数据，不替代澳洲官方值。';
     case 'open-food-facts':
       return '超市包装摘录，购买时请以标签为准。';
+    case 'chain-official':
+      return `${source.label}，按标准做法和份量；实际出餐可能略有不同。`;
     case 'user-entry':
       return '你自己录入的，仅供参考。';
     case 'recipe-estimate':
@@ -108,7 +110,7 @@ export function scaleNutrients(nutrients: Nutrients, factor: number): Nutrients 
 
 export function foodSupportsOilLevel(food: Food): boolean {
   if (food.tags.includes('drink') || food.category === 'fruit' || food.category === 'dairy' || food.category === 'drink' || food.category === 'condiment') return false;
-  if (food.tags.includes('supermarket') || food.tags.includes('packaged')) return false;
+  if (food.tags.includes('supermarket') || food.tags.includes('packaged') || food.tags.includes('chain')) return false;
   if (food.composition) {
     return food.composition.ingredients.some((item) => item.foodId === 'cooking-oil' && item.grams > 0);
   }

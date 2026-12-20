@@ -76,6 +76,7 @@ export function officialSourceLinks(input: {
   externalId?: string;
   barcode?: string;
   overseasExternalId?: string;
+  sourceUrl?: string;
 }): ExternalLink[] {
   const links: ExternalLink[] = [];
   if (input.barcode) links.push({ id: 'off', label: '在 Open Food Facts 查看', url: openFoodFactsProductUrl(input.barcode) });
@@ -83,6 +84,7 @@ export function officialSourceLinks(input: {
     links.push({ id: 'usda', label: '在 USDA FoodData Central 查看', url: usdaFoodUrl(input.externalId) });
   }
   if (input.dataset === 'fsanz-afcd') links.push({ id: 'afcd', label: '打开 FSANZ AFCD 资料库', url: FSANZ_AFCD_URL });
+  if (input.dataset === 'chain-official' && input.sourceUrl) links.push({ id: 'chain', label: '打开店家公布的营养表', url: input.sourceUrl });
   if (input.dataset === 'fsanz-ausnut') links.push({ id: 'ausnut', label: '打开 FSANZ AUSNUT 资料库', url: FSANZ_AUSNUT_URL });
   if (input.overseasExternalId) {
     links.push({ id: 'usda-ref', label: '查看 USDA 海外对照页', url: usdaFoodUrl(input.overseasExternalId) });

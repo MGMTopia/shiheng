@@ -46,7 +46,8 @@ export type IconName =
   | 'close'
   | 'chevronDown'
   | 'shuffle'
-  | 'grid';
+  | 'grid'
+  | 'pin';
 
 type IconProps = {
   name: IconName;
@@ -220,6 +221,11 @@ function renderIcon(name: IconName, color: string, filled: boolean) {
       return <SvgPath d="m6 9 6 6 6-6" stroke={color} fill="none" {...stroke} />;
     case 'shuffle':
       return <SvgPath d="M4 7h3.5c4 0 5 10 9 10H20M4 17h3.5c1.5 0 2.5-1.4 3.3-3M16.5 7H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5M13.2 10c.8-1.6 1.8-3 3.3-3" stroke={color} fill="none" {...stroke} />;
+    case 'pin':
+      return <>
+        <SvgPath d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M12 12.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8Z" stroke={color} fill="none" {...stroke} />
+      </>;
     case 'grid':
       return <SvgPath d="M4.5 4.5h6v6h-6Z M13.5 4.5h6v6h-6Z M4.5 13.5h6v6h-6Z M13.5 13.5h6v6h-6Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />;
   }

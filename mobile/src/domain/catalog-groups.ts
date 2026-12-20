@@ -104,6 +104,7 @@ export function sourcePriority(food: Food): number {
   const confidence = food.source.confidence === 'high' ? 300 : food.source.confidence === 'medium' ? 200 : 100;
   const datasetScore: Record<string, number> = {
     'fsanz-ausnut': 50,
+    'chain-official': 45,
     'fsanz-afcd': 40,
     'seed-pending-afcd': 25,
     'user-entry': 22,
@@ -123,6 +124,7 @@ export function shortSourceTitle(food: Food): string {
     case 'fsanz-afcd': return '澳洲官方 AFCD';
     case 'usda-fdc': return '美国对照 USDA';
     case 'open-food-facts': return food.brand ? `超市包装 · ${food.brand}` : '超市包装';
+    case 'chain-official': return food.brand ? `餐馆官方 · ${food.brand}` : '餐馆官方';
     case 'user-entry': return '我录入的';
     case 'recipe-estimate': return '家常估算';
     case 'seed-pending-afcd': return '常见参考';

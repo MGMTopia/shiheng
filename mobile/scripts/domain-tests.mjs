@@ -853,3 +853,55 @@ assert.deepEqual(foodState.visibleStateTags({ nameZh: '生菜', nameEn: 'Lettuce
   assert.equal(sourceKind({ ...tomatoEgg, custom: true, barcode: undefined, source: { ...tomatoEgg.source, dataset: 'user-entry' } }), 'mine');
 }
 console.log('Week menu and source checks passed.');
+
+// Nearby places, chain menus and remembered visits.
+{
+  const places = await import('../src/domain/places.ts');
+  assert.equal(places.roundCoord(-33.868819), -33.869, 'coordinates leave the phone rounded to about 100 m');
+  assert.ok(places.overpassQuery(-33.868819, 151.209295).includes('around:1200,-33.869,151.209'));
+  const parsed = places.parseOverpass({ elements: [
+    { type: 'node', id: 1, lat: -33.87, lon: 151.21, tags: { amenity: 'fast_food', name: "McDonald's", brand: "McDonald's" } },
+    { type: 'way', id: 2, center: { lat: -33.869, lon: 151.209 }, tags: { amenity: 'restaurant', name: '老成都', cuisine: 'chinese;sichuan' } },
+    { type: 'node', id: 3, lat: -33.87, lon: 151.21, tags: { amenity: 'bench', name: 'x' } },
+    { type: 'node', id: 4, lat: -33.87, lon: 151.21, tags: { amenity: 'cafe' } },
+  ] }, -33.869, 151.209);
+  assert.equal(parsed.length, 2, 'only named eating places');
+  assert.equal(parsed[0].name, '老成都', 'nearest first');
+  assert.equal(places.cuisineIdForPlace(parsed[0]), 'sichuan', 'sichuan wins over plain chinese');
+  assert.equal(places.chainIdForPlace(parsed[1]), 'mcdonalds');
+  assert.equal(places.chainIdForPlace({ name: 'KFC Town Hall' }), 'kfc');
+  assert.equal(places.chainIdForPlace({ name: 'Subway Central' }), 'subway');
+  assert.equal(places.cuisineIdForPlace({ name: '兰州拉面', cuisines: [], amenity: 'restaurant' }), 'noodles');
+
+  const t0 = new Date('2026-12-20T12:00:00Z');
+  let visits = places.recordVisit([], { placeId: 'osm-node-1', name: "McDonald's", chainId: 'mcdonalds' }, 'a', 1, t0);
+  visits = places.recordVisit(visits, { placeId: 'osm-node-1', name: "McDonald's", chainId: 'mcdonalds' }, 'b', 1, new Date('2026-12-20T12:10:00Z'));
+  assert.equal(visits[0].count, 1, 'two dishes at one meal are one visit');
+  visits = places.recordVisit(visits, { placeId: 'osm-node-1', name: "McDonald's", chainId: 'mcdonalds' }, 'a', 2, new Date('2026-12-22T12:00:00Z'));
+  assert.equal(visits[0].count, 2);
+  assert.deepEqual(visits[0].foods.find((food) => food.foodId === 'a'), { foodId: 'a', servings: 2, count: 2 }, 'keeps the last portion and how often');
+  assert.equal(places.rankPlaces(parsed, visits)[0].name, "McDonald's", 'visited places come first');
+
+  const chains = await import('../src/data/chain-foods.ts');
+  assert.equal(chains.CHAINS.length, 5);
+  const bigMac = foods.find((food) => food.id === chains.chainFoodId('mcdonalds', 'Big Mac'));
+  assert.ok(bigMac, 'chain items are in the library');
+  assert.equal(bigMac.nameZh, '麦当劳巨无霸');
+  assert.ok(Math.abs(nutrition.nutrientsForServing(bigMac, 1).energyKcal * 4.184 - 2600) < 1, 'a serve is the published kJ');
+  const whopper = foods.find((food) => food.id === chains.chainFoodId('hungry-jacks', 'Whopper'));
+  assert.equal(whopper.source.confidence, 'medium', 'published energy that disagrees with its own macros is marked');
+  assert.equal(bigMac.source.confidence, 'high');
+  assert.equal(chains.chainDishName(chains.CHAINS[0], bigMac.nameZh), '巨无霸');
+
+  const state = await import('../src/domain/persisted-state.ts');
+  const saved = state.serializePersistedSlices({ ...state.emptySnapshot(), placeVisits: visits });
+  const restored = state.parseSplitPersistedState({ kitchen: saved.kitchen });
+  assert.equal(restored.snapshot.placeVisits[0].placeId, 'osm-node-1', 'visits survive a restart');
+  assert.equal('lat' in restored.snapshot.placeVisits[0], false, 'no coordinates are stored');
+}
+console.log('Nearby place, chain menu and visit checks passed.');
+{
+  const chains = await import('../src/data/chain-foods.ts');
+  const bigMac = foods.find((food) => food.id === chains.chainFoodId('mcdonalds', 'Big Mac'));
+  assert.equal(nutrition.foodSupportsOilLevel(bigMac), false, 'published chain data already includes the oil');
+}
