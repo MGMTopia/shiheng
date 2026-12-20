@@ -144,7 +144,7 @@ export const foods: Food[] = [
   item('peanuts-unsalted', '原味花生', 'Unsalted peanuts', ['peanut', '花生'], 'snack', '1 小把', 30, n(567, 25.8, 16.1, 49.2, 8.5, 18, 6.3, 4.7), pendingAu, ['nuts']),
   item('black-coffee', '黑咖啡', 'Black coffee', ['coffee', '美式', 'espresso'], 'snack', '1 杯', 240, n(2, 0.1, 0, 0, 0, 5, 0, 0), pendingAu, ['drink']),
   item('green-tea', '绿茶', 'Green tea', ['tea', '绿茶', '茉莉花茶'], 'snack', '1 杯', 240, n(1, 0, 0.2, 0, 0, 1, 0, 0), pendingMix, ['drink']),
-  item('flat-white', 'Flat white', 'Flat white', ['latte', '拿铁', '咖啡牛奶'], 'snack', '1 杯', 220, n(54, 2.8, 4.2, 2.9, 0, 38, 1.8, 4.2), recipe('咖啡店常见配方估算', 'AU'), ['drink']),
+  item('flat-white', '澳白', 'Flat white', ['flat white', '馥芮白', 'latte', '拿铁', '咖啡牛奶'], 'snack', '1 杯', 220, n(54, 2.8, 4.2, 2.9, 0, 38, 1.8, 4.2), recipe('咖啡店常见配方估算', 'AU'), ['drink']),
   item('milk-tea', '珍珠奶茶', 'Bubble milk tea', ['boba', '奶茶'], 'snack', '1 杯', 500, n(72, 1.1, 14.6, 1.4, 0.2, 48, 0.8, 12.4), recipe('甜度中等的配方估算', 'AU/CN'), ['drink']),
   item('potato-chips', '薯片', 'Potato chips', ['chips', 'crisps', '薯片'], 'snack', '1 小包', 30, n(536, 6.6, 51, 35, 4.4, 525, 8.6, 0.6), brandLabel, ['snack']),
   item('vegemite-toast', '维吉麦烤面包', 'Vegemite on toast', ['vegemite', '酵母酱吐司'], 'snack', '1 片', 45, n(248, 10.4, 38, 4.2, 3.1, 620, 0.8, 3.2), recipe('一片全麦吐司加薄酱的估算', 'AU'), ['breakfast']),

@@ -394,7 +394,7 @@ export function compositionEstimate(food: Food, foodIndex: Record<string, Food>)
     ingredients: composition.ingredients.map((ingredient) => ({
       foodId: ingredient.foodId,
       grams: ingredient.grams,
-      nameZh: foodIndex[ingredient.foodId] ? displayFoodName(foodIndex[ingredient.foodId]) : ingredient.foodId,
+      nameZh: ingredient.label ?? (foodIndex[ingredient.foodId] ? displayFoodName(foodIndex[ingredient.foodId]) : ingredient.foodId),
     })),
     wholeDish,
     per100g: scaleNutrients(wholeDish, 100 / composition.yieldGrams),

@@ -6,7 +6,8 @@ import { FoodThumb } from '@/components/food-thumb';
 import { Icon, type IconName } from '@/components/icons';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
 import { Card, LoadingScreen, Screen } from '@/components/ui';
-import { colors, radii, spacing } from '@/constants/theme';
+import { Bars, Donut, Pill, Reveal } from '@/components/viz';
+import { colors, nutrientColors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { VARIETY_GOAL, comebackMessage, daysSinceLastEntry, weeklyTitle, weeklyVariety } from '@/domain/fun';
 import {
@@ -14,7 +15,7 @@ import {
   latestMealBefore, mealCardsForDate, mealItemNames, mealLabels, nextMealSuggestion, nutrientNumber, percent, recentFoodIds,
   suggestedMealSlot, totalForEntries,
 } from '@/domain/nutrition';
-import { periodSummary } from '@/domain/trends';
+import { periodDays, periodSummary } from '@/domain/trends';
 import { describeServing } from '@/domain/units';
 import { aiConfigured, useAiSettings } from '@/services/ai-settings';
 import { useDiary, usePersonalFoods, useProfile, useSession } from '@/store/nutrition-store';
@@ -54,6 +55,8 @@ export default function TodayScreen() {
   const week = periodSummary(entries, foodIndex, profile.targets, 7);
   const variety = weeklyVariety(entries, foodIndex, undefined, (id) => foods.getById(id, customFoods));
   const title = weeklyTitle(week, profile.targets, variety);
+  const days = periodDays(entries, foodIndex, 7);
+  const dayLabels = days.map((day) => '日一二三四五六'[new Date(`${day.dateKey}T12:00:00`).getDay()]);
 
   // Slot-aware shortcuts: foods you usually eat at this meal first, then favourites and recents.
   const slotIds = frequentFoodIds(entries.filter((entry) => entry.meal === slot), 8);
@@ -82,13 +85,13 @@ export default function TodayScreen() {
   const insight = todayEntries.length === 0
     ? (hour >= 15 ? '今天还没记录。晚饭吃什么还没想好？让 AI 按冰箱里的东西出主意。' : `${mealLabels[slot]}吃了什么？说一句就能记。`)
     : nextMealSuggestion(total, profile.targets, groups);
-  const flags = todayEntries.length ? [
-    nutrientNumber(total.proteinG) < profile.targets.proteinG * 0.5 ? '蛋白质偏少' : null,
-    nutrientNumber(total.fibreG) < profile.targets.fibreG * 0.45 ? '纤维偏少' : null,
-    nutrientNumber(total.sodiumMg) > profile.targets.sodiumMg * 0.8 ? '钠偏高' : null,
-    groups.vegetableServes < profile.targets.vegetableServes * 0.45 ? '蔬菜偏少' : null,
-    groups.fruitServes < FRUIT_SERVE_TARGET * 0.45 ? '水果偏少' : null,
-  ].filter(Boolean) as string[] : [];
+  const flags = (todayEntries.length ? [
+    nutrientNumber(total.proteinG) < profile.targets.proteinG * 0.5 ? { label: '补点蛋白质', icon: 'drumstick', tone: { fg: nutrientColors.protein, bg: '#E4F1E8' } } : null,
+    groups.vegetableServes < profile.targets.vegetableServes * 0.45 ? { label: '多点蔬菜', icon: 'carrot', tone: { fg: '#2E7D5B', bg: '#E4F1E8' } } : null,
+    nutrientNumber(total.fibreG) < profile.targets.fibreG * 0.45 ? { label: '纤维偏少', icon: 'leaf', tone: { fg: '#6B8A2A', bg: '#EEF4DC' } } : null,
+    groups.fruitServes < FRUIT_SERVE_TARGET * 0.45 ? { label: '来点水果', icon: 'apple', tone: { fg: '#C2504A', bg: '#FCE9E6' } } : null,
+    nutrientNumber(total.sodiumMg) > profile.targets.sodiumMg * 0.8 ? { label: '下一餐清淡点', icon: 'flame', tone: { fg: nutrientColors.sodium, bg: '#FBE6E3' } } : null,
+  ] : []).filter(Boolean) as { label: string; icon: IconName; tone: { fg: string; bg: string } }[];
 
   return <Screen>
     <StorageRecoveryBanner />
@@ -109,9 +112,8 @@ export default function TodayScreen() {
           <Text style={styles.heroValue}>{formatEnergy(Math.abs(left), profile.energyUnit).replace(/ (kJ|kcal)$/, '')}<Text style={styles.heroUnit}> {profile.energyUnit === 'kj' ? 'kJ' : 'kcal'}</Text></Text>
           <Text style={styles.heroMeta}>已吃 {formatEnergy(total.energyKcal, profile.energyUnit)} · 目标 {formatEnergy(target, profile.energyUnit)}</Text>
         </View>
-        <View style={styles.dial}><Text style={styles.dialValue}>{formatNumber(energyShare, 0)}%</Text></View>
+        <Donut value={total.energyKcal} target={target} size={84} stroke={9} color="#9BE0B0" track="rgba(255,255,255,0.15)"><Text style={styles.dialValue}>{formatNumber(energyShare, 0)}%</Text></Donut>
       </View>
-      <View style={styles.heroTrack}><View style={[styles.heroFill, { width: `${Math.min(100, energyShare)}%` }]} /></View>
       <View style={styles.macros}>
         <Macro label="蛋白质" value={nutrientNumber(total.proteinG)} target={profile.targets.proteinG} color="#9BE0B0" />
         <Macro label="碳水" value={nutrientNumber(total.carbsG)} target={Math.round(target * 0.5 / 4)} color="#9CCBEB" />
@@ -154,29 +156,34 @@ export default function TodayScreen() {
     </View> : null}
 
     <Card style={styles.insight}>
-      <View style={styles.between}><Text style={styles.insightKicker}>下一餐小建议</Text>{flags.length ? <Text style={styles.flags}>{flags.join(' · ')}</Text> : null}</View>
-      <Text style={styles.insightText}>{insight}</Text>
-      <View style={styles.insightActions}>
-        <Pressable onPress={() => router.push('/kitchen')} style={styles.pill}><Icon name="pot" color={colors.brandDark} size={16} /><Text style={styles.pillText}>今晚做什么</Text></Pressable>
-        <Pressable onPress={() => router.push('/drink')} style={styles.pill}><Icon name="flame" color={colors.brandDark} size={16} /><Text style={styles.pillText}>奶茶</Text></Pressable>
-        <Pressable onPress={() => router.push('/plan')} style={styles.pill}><Icon name="book" color={colors.brandDark} size={16} /><Text style={styles.pillText}>本周菜单</Text></Pressable>
-        <Pressable onPress={() => router.push('/nearby')} style={styles.pill}><Icon name="search" color={colors.brandDark} size={16} /><Text style={styles.pillText}>附近</Text></Pressable>
-        <Pressable onPress={() => router.push('/trends')} style={styles.pill}><Icon name="chart" color={colors.brandDark} size={16} /><Text style={styles.pillText}>趋势</Text></Pressable>
-      </View>
+      <Text style={styles.insightKicker}>下一餐</Text>
+      {flags.length ? <View style={styles.flagRow}>{flags.map((flag) => <Pill key={flag.label} icon={flag.icon} label={flag.label} tone={flag.tone} />)}</View>
+        : <Text style={styles.insightText}>{todayEntries.length ? '今天搭配得不错，照这个节奏来。' : `${mealLabels[slot]}吃了什么？说一句就能记。`}</Text>}
+      {todayEntries.length ? <Reveal label="怎么补？">{insight}</Reveal> : null}
     </Card>
+
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.toolRow}>
+      <Pill icon="pot" label="今晚做什么" onPress={() => router.push('/kitchen')} />
+      <Pill icon="store" label="下馆子" onPress={() => router.push('/restaurant')} />
+      <Pill icon="cup" label="奶茶" onPress={() => router.push('/drink')} />
+      <Pill icon="calendar" label="本周菜单" onPress={() => router.push('/plan')} />
+      <Pill icon="search" label="附近" onPress={() => router.push('/nearby')} />
+      <Pill icon="chart" label="趋势" onPress={() => router.push('/trends')} />
+    </ScrollView>
 
     <Pressable onPress={() => router.push('/weekly')}>
       <Card style={styles.weekly}>
-        <View style={styles.flex}>
-          <Text style={styles.weeklyKicker}>本周称号</Text>
-          <Text style={styles.weeklyTitle}>{title.title}</Text>
-          <Text style={styles.weeklyLine} numberOfLines={2}>{title.line}</Text>
+        <View style={styles.weeklyHead}>
+          <View style={styles.flex}>
+            <Text style={styles.weeklyKicker}>本周称号</Text>
+            <Text style={styles.weeklyTitle}>{title.title}</Text>
+          </View>
+          <Donut value={variety.plants.length} target={VARIETY_GOAL} size={56} stroke={6} color={nutrientColors.fibre}>
+            <Text style={styles.varietyValue}>{variety.plants.length}</Text>
+          </Donut>
         </View>
-        <View style={styles.variety}>
-          <Icon name="leaf" color={colors.brand} size={20} filled />
-          <Text style={styles.varietyValue}>{variety.plants.length}<Text style={styles.varietyOf}>/{VARIETY_GOAL}</Text></Text>
-          <Text style={styles.varietyLabel}>种植物</Text>
-        </View>
+        <Bars values={days.map((day) => day.energyKcal)} target={target} labels={dayLabels} highlight={days.length - 1} height={56} />
+        <Text style={styles.weeklyLine}>柱 = 每天摄入 · 虚线 = 目标 · 圆环 = 本周吃到的植物（目标 {VARIETY_GOAL} 种）</Text>
       </Card>
     </Pressable>
 
@@ -191,9 +198,12 @@ export default function TodayScreen() {
         {first ? <FoodThumb food={first} size={44} /> : <View style={styles.mealDot}><Icon name="plus" color={isNow ? colors.brand : colors.inkMuted} size={18} /></View>}
         <View style={styles.flex}>
           <Text style={styles.mealTitle}>{mealLabels[meal]}</Text>
-          <Text style={styles.mealFoods} numberOfLines={2}>{mealCards.length ? mealCards.map((card) => mealItemNames(card.entries, foodIndex)).join('；') : isNow ? '现在记一下？' : '还没记'}</Text>
+          <Text style={styles.mealFoods} numberOfLines={1}>{mealCards.length ? mealCards.map((card) => mealItemNames(card.entries, foodIndex)).join('；') : isNow ? '现在记一下？' : '还没记'}</Text>
         </View>
-        <Text style={styles.mealEnergy}>{mealEntries.length ? formatEnergy(mealTotal.energyKcal, profile.energyUnit) : ''}</Text>
+        {mealEntries.length ? <View style={styles.mealRight}>
+          <Text style={styles.mealEnergy}>{formatEnergy(mealTotal.energyKcal, profile.energyUnit)}</Text>
+          <View style={styles.mealTrack}><View style={[styles.mealFill, { width: `${Math.min(100, percent(mealTotal.energyKcal, target))}%` }]} /></View>
+        </View> : null}
       </Pressable>;
     })}
     <Text style={styles.disclaimer}>家常菜、外卖和 AI 结果都是估算，只用于了解饮食结构，不是医疗建议。</Text>
@@ -225,10 +235,7 @@ const styles = StyleSheet.create({
   heroValue: { color: colors.white, fontSize: 42, fontWeight: '900', letterSpacing: -1.5, marginTop: 2 },
   heroUnit: { fontSize: 16, fontWeight: '700', color: '#BFD9C8', letterSpacing: 0 },
   heroMeta: { color: '#BFD9C8', fontSize: 12, marginTop: 2 },
-  dial: { width: 72, height: 72, borderRadius: 36, borderWidth: 6, borderColor: '#9BE0B0', alignItems: 'center', justifyContent: 'center' },
   dialValue: { color: colors.white, fontSize: 17, fontWeight: '900' },
-  heroTrack: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
-  heroFill: { height: '100%', backgroundColor: '#9BE0B0' },
   macros: { flexDirection: 'row', gap: spacing.md },
   macro: { flex: 1, gap: 3 },
   macroLabel: { color: '#BFD9C8', fontSize: 11, fontWeight: '700' },
@@ -260,15 +267,20 @@ const styles = StyleSheet.create({
   insightKicker: { color: colors.brand, fontSize: 12, fontWeight: '800' },
   flags: { color: colors.amber, fontSize: 11, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
   insightText: { color: colors.ink, fontSize: 15, lineHeight: 23, fontWeight: '600' },
-  insightActions: { flexDirection: 'row', gap: spacing.sm, marginTop: 2 },
+  flagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  toolRow: { gap: spacing.sm, paddingRight: spacing.lg },
+  weeklyHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  mealRight: { alignItems: 'flex-end', gap: 4, width: 84 },
+  mealTrack: { width: 84, height: 5, borderRadius: 3, backgroundColor: colors.surfaceMuted, overflow: 'hidden' },
+  mealFill: { height: '100%', backgroundColor: nutrientColors.energy, borderRadius: 3 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radii.pill, backgroundColor: colors.brandSoft },
   pillText: { color: colors.brandDark, fontSize: 13, fontWeight: '700' },
-  weekly: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.amberSoft },
+  weekly: { gap: spacing.md, backgroundColor: colors.surface },
   weeklyKicker: { color: colors.amber, fontSize: 11, fontWeight: '800' },
   weeklyTitle: { color: colors.ink, fontSize: 20, fontWeight: '900', marginTop: 2 },
-  weeklyLine: { color: colors.inkMuted, fontSize: 12, lineHeight: 18, marginTop: 2 },
+  weeklyLine: { color: colors.inkMuted, fontSize: 11, lineHeight: 16 },
   variety: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: radii.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  varietyValue: { color: colors.brand, fontSize: 20, fontWeight: '900' },
+  varietyValue: { color: colors.ink, fontSize: 16, fontWeight: '900' },
   varietyOf: { color: colors.inkMuted, fontSize: 11 },
   varietyLabel: { color: colors.inkMuted, fontSize: 10 },
   link: { color: colors.brand, fontSize: 13, fontWeight: '800' },

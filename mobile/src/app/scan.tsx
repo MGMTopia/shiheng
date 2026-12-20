@@ -1,10 +1,13 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from '@/components/icons';
 import { Card, Notice, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
+import { FoodRow } from '@/components/food-row';
+import { BarcodeView } from '@/components/viz';
+import { cancelScan, deliverScan } from '@/services/scan-bridge';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { digitsOnly, validGtin } from '@/domain/gtin';
@@ -19,7 +22,8 @@ type Phase =
   | { kind: 'miss'; code: string; reason: string };
 
 export default function ScanScreen() {
-  const { dateKey } = useLocalSearchParams<{ dateKey?: string }>();
+  const { dateKey, pick } = useLocalSearchParams<{ dateKey?: string; pick?: string }>();
+  const picking = pick === '1';
   const { customFoods, createCustomFood } = usePersonalFoods();
   const foods = useFoodRepository();
   const settings = useAiSettings();
@@ -33,6 +37,8 @@ export default function ScanScreen() {
 
   const open = (id: string) => router.replace({ pathname: '/food/[id]', params: { id, ...(date ? { dateKey: date } : {}) } });
 
+  useEffect(() => () => { if (picking) cancelScan(); }, [picking]);
+
   const lookup = async (raw: string) => {
     const code = digitsOnly(raw);
     if (code.length < 8) {
@@ -41,6 +47,11 @@ export default function ScanScreen() {
       return;
     }
     setMessage('');
+    if (picking) {
+      deliverScan(code);
+      router.back();
+      return;
+    }
     const hit = foods.getByBarcode(code, customFoods);
     if (hit) {
       open(hit.id);
@@ -79,11 +90,12 @@ export default function ScanScreen() {
     setPhase({ kind: 'scanning' });
   };
 
+  const scannedFoods = customFoods.filter((food) => food.barcode).slice(-5).reverse();
   const showCamera = Platform.OS !== 'web' && permission?.granted && phase.kind === 'scanning';
   const aiReady = aiConfigured(settings);
 
   return <Screen>
-    <View><Text style={styles.title}>扫一扫</Text><Text style={styles.subtitle}>先查本机，再查公共商品库；都没有就拍营养表，存下后下次秒中。</Text></View>
+    <View><Text style={styles.title}>{picking ? '扫条码' : '扫一扫'}</Text><Text style={styles.subtitle}>{picking ? '对准包装条码，读到后自动填回。' : '本机 → 公共商品库 → 拍营养表建档。存过一次，下次秒中。'}</Text></View>
 
     {phase.kind === 'online' ? <Card style={styles.center}>
       <ActivityIndicator color={colors.brand} />
@@ -117,7 +129,7 @@ export default function ScanScreen() {
           style={styles.camera}
           facing="back"
           enableTorch={torch}
-          barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128'] }}
+          barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'itf14', 'code128'] }}
           onBarcodeScanned={onBarcodeScanned}
         />
         <View pointerEvents="none" style={styles.frame} />
@@ -145,6 +157,14 @@ export default function ScanScreen() {
       {message ? <Text style={styles.message}>{message}</Text> : null}
       <Text style={styles.hint}>{settings.onlineBarcodeLookup ? '联网查询已开启：只发送条码数字。' : '联网查询已关闭，可在「我的 → AI 助手与联网查询」打开。'}</Text>
     </Card> : null}
+
+    {phase.kind === 'scanning' && !picking && scannedFoods.length ? <View style={styles.gap}>
+      <Text style={styles.label}>扫过的商品</Text>
+      <Card style={styles.list}>{scannedFoods.map((food) => <View key={food.id}>
+        <FoodRow food={food} dense onPress={open} />
+        {food.barcode ? <View style={styles.code}><BarcodeView code={food.barcode} height={28} /></View> : null}
+      </View>)}</Card>
+    </View> : null}
   </Screen>;
 }
 
@@ -169,4 +189,6 @@ const styles = StyleSheet.create({
   hint: { color: colors.inkMuted, fontSize: 12, lineHeight: 18, marginTop: spacing.sm },
   link: { color: colors.brand, fontSize: 14, fontWeight: '800' },
   rescan: { alignItems: 'center', paddingVertical: spacing.sm },
+  list: { paddingVertical: 0 },
+  code: { paddingBottom: spacing.sm },
 });

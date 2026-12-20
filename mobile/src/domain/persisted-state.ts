@@ -1,6 +1,5 @@
 import type {
-  CustomFood, FoodCategory, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealType, Nutrients, OilLevel, PortionMemory, Recipe, UserProfile, WeekPlan,
-} from '@/types/nutrition';
+  CustomFood, FoodCategory, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealType, Nutrients, OilLevel, PortionMemory, Recipe, UserProfile, WeekPlan, PlanAvoid } from '@/types/nutrition';
 import { emptyWeekPlan } from '@/domain/shopping';
 
 export const STORAGE_KEY = '@shiheng/state/v1';
@@ -538,8 +537,12 @@ function migrateWeekPlan(value: unknown): WeekPlan {
         label: row.label.trim(),
       }];
     }),
+    ...(typeof (value as UnknownRecord).people === 'number' && (value as { people: number }).people >= 1 && (value as { people: number }).people <= 12 ? { people: Math.round((value as { people: number }).people) } : {}),
+    ...(Array.isArray((value as UnknownRecord).avoid) ? { avoid: ((value as { avoid: unknown[] }).avoid).filter((item): item is PlanAvoid => typeof item === 'string' && PLAN_AVOIDS.includes(item as PlanAvoid)) } : {}),
   };
 }
+
+const PLAN_AVOIDS: PlanAvoid[] = ['beef', 'pork', 'chicken', 'lamb', 'seafood', 'spicy'];
 
 function migrateMealPreps(value: unknown, onDrop: () => void): MealPrepBatch[] {
   if (!Array.isArray(value)) return [];

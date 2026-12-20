@@ -6,8 +6,10 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FoodHero } from '@/components/food-thumb';
 import { FOOD_PHOTOS } from '@/data/food-images';
 import { Icon } from '@/components/icons';
-import { Card, PrimaryButton, Screen, SourceBadge, TextButton } from '@/components/ui';
-import { colors, radii, spacing } from '@/constants/theme';
+import { Card, PrimaryButton, Screen, TextButton } from '@/components/ui';
+import { BarcodeView, Donut, MacroBar, PartsBar, Pill, Reveal, ShareBar, SourceMark } from '@/components/viz';
+import { sourceKind } from '@/domain/source-kind';
+import { colors, nutrientColors, radii, spacing } from '@/constants/theme';
 import { packagedFoods } from '@/data/packaged-foods';
 import { foods as seedFoods } from '@/data/seed-foods';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -16,7 +18,7 @@ import { pickRepresentative, shortSourceTitle, sourcePriority } from '@/domain/c
 import {
   applyOilLevel, catalogStatusLabels, compositionEstimate, confidenceLabels, dateKeyToRecordedAt, defaultPortionShare, displayFoodName, displaySourceLabel,
   foodSupportsOilLevel, formatEnergy, formatEnergyPair, formatNumber, massFromServings, mealLabels, nutrientsForServing, oilLevelLabels,
-  portionChoices, regionLabels, scaleNutrients, servingMassUnit, servingsFromMass, suggestedMealSlot,
+  portionChoices, scaleNutrients, servingMassUnit, servingsFromMass, suggestedMealSlot,
 } from '@/domain/nutrition';
 import { useDiary, useKitchen, usePersonalFoods, useProfile } from '@/store/nutrition-store';
 import { describeServing } from '@/domain/units';
@@ -31,7 +33,9 @@ export function generateStaticParams() {
 }
 
 export default function FoodDetailScreen() {
-  const { id, dateKey, replaceEntryId } = useLocalSearchParams<{ id: string; dateKey?: string; replaceEntryId?: string }>();
+  const { id, dateKey, replaceEntryId, servings: servingsParam, restaurant: restaurantParam } = useLocalSearchParams<{ id: string; dateKey?: string; replaceEntryId?: string; servings?: string; restaurant?: string }>();
+  const presetServings = Number(Array.isArray(servingsParam) ? servingsParam[0] : servingsParam);
+  const fromRestaurant = restaurantParam === '1';
   const { addEntry, updateEntry, portionMemory, entries } = useDiary();
   const { customFoods, favouriteFoodIds, verifiedFoodIds, toggleFavourite, toggleVerified } = usePersonalFoods();
   const { overlays } = useKitchen();
@@ -50,9 +54,10 @@ export default function FoodDetailScreen() {
   }
   const food = foodIndex[activeId] ?? foodIndex[id];
   const remembered = food ? portionMemory[food.id] : undefined;
-  const [servings, setServings] = useState(remembered?.servings ?? 1);
+  const [servings, setServings] = useState(Number.isFinite(presetServings) && presetServings > 0 ? presetServings : remembered?.servings ?? 1);
   const [meal, setMeal] = useState<MealType>(() => remembered?.meal ?? suggestedMealSlot());
-  const [oilLevel, setOilLevel] = useState<OilLevel>(remembered?.oilLevel ?? 'normal');
+  const [oilLevel, setOilLevel] = useState<OilLevel>(fromRestaurant ? 'restaurant' : remembered?.oilLevel ?? 'normal');
+  const [showTable, setShowTable] = useState(false);
   const [sharedWith, setSharedWith] = useState(remembered?.sharedWith ?? 1);
   const [portionShare, setPortionShare] = useState(remembered?.portionShare ?? 1);
   const [per100, setPer100] = useState(false);
@@ -70,6 +75,14 @@ export default function FoodDetailScreen() {
   const displayNutrients = food
     ? (per100 ? food.nutrientsPer100g : nutrients)
     : null;
+
+  const kind = food ? sourceKind(food as typeof food & { custom?: boolean }) : 'official';
+  const generic = useMemo(() => {
+    if (!food || (kind !== 'packaged' && kind !== 'mine' && kind !== 'restaurant')) return null;
+    const core = displayFoodName(food).replace(/[（(].*$/, '').replace(/^.*\s/, '').trim();
+    if (core.length < 2) return null;
+    return foods.search({ query: core, source: 'official', limit: 6 }).find((item) => item.id !== food.id && sourceKind(item) === 'official' && item.category === food.category) ?? null;
+  }, [food, foods, kind]);
 
   if (!food || !nutrients || !displayNutrients) return <Screen><Card><Text style={styles.notFound}>找不到这条食物记录。</Text></Card></Screen>;
   const status = statusForFood(food.id, entries, verifiedFoodIds);
@@ -105,25 +118,42 @@ export default function FoodDetailScreen() {
     <View style={styles.heading}>
       <View style={styles.titleRow}>
         <Text style={styles.title}>{displayFoodName(titleFood ?? food)}</Text>
-        <Pressable onPress={() => toggleFavourite(food.id)} style={styles.favoriteButton} hitSlop={6}><Icon name="star" color={colors.amber} size={16} filled={favouriteFoodIds.includes(food.id)} /><Text style={styles.favoriteText}>{favouriteFoodIds.includes(food.id) ? '常吃' : '设为常吃'}</Text></Pressable>
+        <Pressable onPress={() => toggleFavourite(food.id)} style={styles.favoriteButton} hitSlop={6} accessibilityLabel={favouriteFoodIds.includes(food.id) ? '取消常吃' : '设为常吃'}><Icon name="star" color={colors.amber} size={18} filled={favouriteFoodIds.includes(food.id)} /></Pressable>
       </View>
-      <View style={styles.subRow}><SourceBadge confidence={food.source.confidence} dataset={food.source.dataset} />{visibleStateTags(food).map((tag) => <Text key={tag} style={styles.stateTag}>{tag}</Text>)}<Text style={styles.subtitle} numberOfLines={2}>{[food.nameEn !== displayFoodName(food) ? food.nameEn : null, food.brand, food.source.region === 'US' ? '美国对照' : null].filter(Boolean).join(' · ')}</Text></View>
+      <View style={styles.subRow}>
+        <SourceMark kind={kind} showLabel />
+        {fromRestaurant && kind !== 'restaurant' ? <SourceMark kind="restaurant" showLabel /> : null}
+        {visibleStateTags(food).map((tag) => <Text key={tag} style={styles.stateTag}>{tag}</Text>)}
+      </View>
+      {[food.nameEn !== displayFoodName(food) ? food.nameEn : null, food.brand].filter(Boolean).length ? <Text style={styles.subtitle} numberOfLines={2}>{[food.nameEn !== displayFoodName(food) ? food.nameEn : null, food.brand].filter(Boolean).join(' · ')}</Text> : null}
     </View>
     <FoodHero food={food} />
 
     <Card style={styles.summary}>
       <View style={styles.summaryTop}>
-        <View>
-          <Text style={styles.summaryLabel}>{per100 ? (massUnit === 'ml' ? '每 100 ml' : '每 100 g') : `这一份 · ${servingText.full}`}</Text>
+        <Donut value={per100 ? 0 : nutrients.energyKcal} target={profile.targets.energyKcal} size={92} stroke={10}>
+          <Text style={styles.donutValue}>{per100 ? '—' : `${Math.round((nutrients.energyKcal / Math.max(1, profile.targets.energyKcal)) * 100)}%`}</Text>
+          <Text style={styles.donutLabel}>占今天</Text>
+        </Donut>
+        <View style={styles.flex}>
           <Text style={styles.summaryEnergy}>{energyValue == null ? '—' : formatNumber(energyValue, 0)}<Text style={styles.summaryUnit}> {energyLabel}</Text></Text>
+          <Text style={styles.summaryLabel}>{per100 ? (massUnit === 'ml' ? '每 100 ml' : '每 100 g') : servingText.full}</Text>
+          <Pressable onPress={() => setPer100((value) => !value)} style={styles.toggle}><Text style={styles.toggleText}>{per100 ? '看这一份' : (massUnit === 'ml' ? '看每 100 ml' : '看每 100 g')}</Text></Pressable>
         </View>
-        <Pressable onPress={() => setPer100((value) => !value)} style={styles.toggle}><Text style={styles.toggleText}>{per100 ? '看这一份' : (massUnit === 'ml' ? '看每100ml' : '看每100g')}</Text></Pressable>
       </View>
-      <View style={styles.macroRow}>
-        {([['蛋白质', displayNutrients.proteinG, 'g'], ['碳水', displayNutrients.carbsG, 'g'], ['脂肪', displayNutrients.fatG, 'g'], ['钠', displayNutrients.sodiumMg, 'mg']] as const).map(([label, value, unit]) => (
-          <View key={label} style={styles.macroCell}><Text style={styles.nutrientLabel}>{label}</Text><Text style={styles.macroValue}>{value == null ? '—' : formatNumber(value, unit === 'mg' ? 0 : 1)}<Text style={styles.nutrientUnit}> {unit}</Text></Text></View>
-        ))}
-      </View>
+      <MacroBar nutrients={displayNutrients} height={10} labelled />
+      {!per100 ? <View style={styles.shares}>
+        {([
+          ['蛋白质', displayNutrients.proteinG, profile.targets.proteinG, 'g', nutrientColors.protein],
+          ['纤维', displayNutrients.fibreG, profile.targets.fibreG, 'g', nutrientColors.fibre],
+          ['钠', displayNutrients.sodiumMg, profile.targets.sodiumMg, 'mg', nutrientColors.sodium],
+        ] as const).map(([label, value, target, unit, color]) => <View key={label} style={styles.shareCell}>
+          <Text style={styles.nutrientLabel}>{label}</Text>
+          <Text style={styles.shareValue}>{value == null ? '—' : formatNumber(value, unit === 'mg' ? 0 : 1)}<Text style={styles.nutrientUnit}> {unit}</Text></Text>
+          <ShareBar share={value == null ? 0 : value / Math.max(1, target)} color={color} />
+          <Text style={styles.shareHint}>{value == null ? '暂无' : `今日 ${Math.round((value / Math.max(1, target)) * 100)}%`}</Text>
+        </View>)}
+      </View> : null}
     </Card>
 
     <View style={styles.section}>
@@ -167,7 +197,39 @@ export default function FoodDetailScreen() {
 
     <View style={styles.section}><Text style={styles.sectionLabel}>记到</Text><View style={styles.meals}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.meal, meal === item && styles.mealActive]}><Text style={[styles.mealText, meal === item && styles.mealTextActive]}>{mealLabels[item]}</Text></Pressable>)}</View></View>
 
-    <Card><View style={styles.sourceHeader}><Text style={styles.sectionLabel}>营养成分表</Text><Text style={styles.sourceLabel}>{per100 ? (massUnit === 'ml' ? '每100ml' : '每100g') : '这一份'}</Text></View>
+    {estimate ? <Card style={styles.estimateCard}>
+      <View style={styles.between}><Text style={styles.sectionLabel}>里面有什么</Text><Text style={styles.sourceDate}>整盘出锅约 {estimate.yieldGrams} g</Text></View>
+      <PartsBar parts={estimate.ingredients.map((item) => ({ label: item.nameZh, value: item.grams, color: ingredientColor(foodIndex[item.foodId]?.category) }))} />
+      <View style={styles.ingredients}>{estimate.ingredients.map((item) => (
+        <View key={`${item.foodId}-${item.nameZh}`} style={styles.ingredient}><View style={[styles.ingredientDot, { backgroundColor: ingredientColor(foodIndex[item.foodId]?.category) }]} /><Text style={styles.ingredientText}>{item.nameZh}</Text><Text style={styles.ingredientGrams}>{item.grams}g</Text></View>
+      ))}</View>
+      <Reveal label="这和上面的数字什么关系？">上面的能量用的是目录值（{formatEnergyPair(catalogServing.energyKcal)} 一份）；这里是按生食材重量加起来再摊到出锅重量的估算，整盘约 {formatEnergyPair(estimate.wholeDish.energyKcal)}，仅供对照。{estimate.note ? ` ${estimate.note}。` : ''}</Reveal>
+    </Card> : null}
+
+    {generic ? <Card style={styles.estimateCard}>
+      <Text style={styles.sectionLabel}>和普通的{displayFoodName(generic).replace(/[（(].*$/, '')}比（每 100 {massUnit}）</Text>
+      {([
+        ['能量', food.nutrientsPer100g.energyKcal, generic.nutrientsPer100g.energyKcal, nutrientColors.energy, 'kcal'],
+        ['糖', food.nutrientsPer100g.sugarG, generic.nutrientsPer100g.sugarG, nutrientColors.sugar, 'g'],
+        ['钠', food.nutrientsPer100g.sodiumMg, generic.nutrientsPer100g.sodiumMg, nutrientColors.sodium, 'mg'],
+        ['蛋白质', food.nutrientsPer100g.proteinG, generic.nutrientsPer100g.proteinG, nutrientColors.protein, 'g'],
+      ] as const).filter(([, a, b]) => a != null && b != null).map(([label, a, b, color, unit]) => {
+        const max = Math.max(a as number, b as number, 0.001);
+        return <View key={label} style={styles.vsRow}>
+          <Text style={styles.vsLabel}>{label}</Text>
+          <View style={styles.flex}>
+            <View style={styles.vsLine}><View style={styles.flex}><ShareBar share={(a as number) / max} color={color} /></View><Text style={styles.vsValue}>{formatNumber(a as number, unit === 'mg' ? 0 : 1)}</Text></View>
+            <View style={styles.vsLine}><View style={styles.flex}><ShareBar share={(b as number) / max} color={colors.border} /></View><Text style={styles.vsValueMuted}>{formatNumber(b as number, unit === 'mg' ? 0 : 1)}</Text></View>
+          </View>
+        </View>;
+      })}
+      <Text style={styles.sourceDate}>上条：这件商品 · 下条：{displayFoodName(generic)}（官方库）</Text>
+    </Card> : null}
+
+    <Pressable onPress={() => setShowTable((value) => !value)} style={styles.fold}>
+      <Text style={styles.sectionLabel}>完整营养表</Text><Icon name="chevronDown" color={colors.inkMuted} size={18} />
+    </Pressable>
+    {showTable ? <Card>
       <View style={styles.nutrientGrid}>
         {([
           ['能量', displayNutrients.energyKcal == null ? null : displayNutrients.energyKcal * 4.184, 'kJ'],
@@ -181,45 +243,35 @@ export default function FoodDetailScreen() {
           ['钠', displayNutrients.sodiumMg, 'mg'],
         ] as const).map(([label, value, unit]) => <View key={`${label}-${unit}`} style={styles.nutrient}><Text style={styles.nutrientLabel}>{label}</Text><Text style={styles.nutrientValue}>{value == null ? '暂无' : <>{formatNumber(value, unit === 'g' ? 1 : 0)}<Text style={styles.nutrientUnit}>{` ${unit}`}</Text></>}</Text></View>)}
       </View>
-      <Text style={styles.sourceDate}>{displaySourceLabel(food.source)} · {regionLabels[food.source.region]} · 更新 {food.source.updatedAt}</Text>
-    </Card>
-
-    {estimate ? <Card style={styles.estimateCard}>
-      <Text style={styles.sectionLabel}>按食材估算</Text>
-      <Text style={styles.sourceText}>{estimate.ingredients.map((item) => `${item.nameZh} ${item.grams}g`).join(' · ')}</Text>
-      <Text style={styles.sourceDate}>出锅约 {estimate.yieldGrams}g{estimate.oilGrams ? ` · 用油 ${estimate.oilGrams}g` : ''}</Text>
-      <Text style={styles.estimateEnergy}>{formatEnergyPair(estimate.wholeDish.energyKcal)} · 蛋白质 {formatNumber(estimate.wholeDish.proteinG, 1)}g · 脂肪 {formatNumber(estimate.wholeDish.fatG, 1)}g</Text>
-      <Text style={styles.sourceDate}>目录记录值 {formatEnergyPair(catalogServing.energyKcal)}，记餐仍用此值。食材估算仅供对照。</Text>
-      {estimate.note ? <Text style={styles.sourceDate}>{estimate.note}</Text> : null}
+      <Text style={styles.sourceDate}>{per100 ? (massUnit === 'ml' ? '每 100 ml' : '每 100 g') : '这一份'} · {displaySourceLabel(food.source)} · 更新 {food.source.updatedAt}</Text>
     </Card> : null}
 
-    <View style={styles.section}>
-      <Pressable onPress={() => setShowSources((value) => !value)} style={styles.sourceToggle}>
-        <Text style={styles.sectionLabel}>资料来源{sources.length > 1 ? `（${sources.length} 个）` : ''}</Text>
-        <Text style={styles.linkText}>{showSources ? '收起' : sources.length > 1 ? '展开切换' : '查看'}</Text>
-      </Pressable>
-      {showSources ? sources.map((item) => {
+    <Pressable onPress={() => setShowSources((value) => !value)} style={styles.fold}>
+      <Text style={styles.sectionLabel}>来源{food.barcode ? '与条码' : ''}{sources.length > 1 ? ` · ${sources.length} 个` : ''}</Text><Icon name="chevronDown" color={colors.inkMuted} size={18} />
+    </Pressable>
+    {showSources ? <View style={styles.section}>
+      {food.barcode ? <BarcodeView code={food.barcode} /> : null}
+      {sources.map((item) => {
         const active = item.id === food.id;
         const values = item.nutrientsPer100g;
         return <Pressable key={item.id} onPress={() => setActiveId(item.id)} style={[styles.sourceChoice, active && styles.sourceChoiceActive]}>
-          <View style={styles.sourceHeader}><Text style={styles.sourceLabel}>{shortSourceTitle(item)}</Text><SourceBadge confidence={item.source.confidence} dataset={item.source.dataset} /></View>
+          <View style={styles.sourceHeader}><Text style={styles.sourceLabel}>{shortSourceTitle(item)}</Text><SourceMark kind={sourceKind(item)} showLabel /></View>
           <Text style={styles.sourceText}>{displayFoodName(item) !== item.nameEn ? `${displayFoodName(item)} · ${item.nameEn}` : item.nameEn}</Text>
           <Text style={styles.sourceDate}>每100{servingMassUnit(item)}：{formatEnergyPair(values.energyKcal)} · 蛋白质 {formatNumber(values.proteinG, 1)}g · 钠 {formatNumber(values.sodiumMg)}mg</Text>
           {item.brand ? <Text style={styles.sourceDate}>品牌：{item.brand}{item.stores?.length ? ` · 有售：${item.stores.map((store) => store === 'woolworths' ? 'Woolworths' : 'Coles').join(' / ')}` : ''}</Text> : null}
-          {item.barcode ? <Text style={styles.sourceDate}>条码：{item.barcode}</Text> : null}
           {active ? <Text style={styles.sourceDate}>{displaySourceLabel(item.source)} · {confidenceLabels[item.source.confidence]}{status !== 'unseen' ? ` · ${catalogStatusLabels[status]}` : ''}</Text> : null}
         </Pressable>;
-      }) : null}
-      {showSources && food.barcode && (food.tags.includes('supermarket') || food.source.dataset === 'open-food-facts') && !FOOD_PHOTOS[food.id] ? <Text style={styles.sourceDate}>包装图来自 Open Food Facts 社区，不是超市官方商品图。</Text> : null}
-    </View>
-    {(food.source.confidence === 'estimate' || showOil) && <Text style={styles.estimateNote}>这是个人摄入估算。用油、酱汁和实际夹取量都会改变结果。</Text>}
-    {status !== 'unseen' && <TextButton label={status === 'verified' ? '取消本机核对' : '标记为已核对（本机确认，不是官方审核）'} onPress={() => toggleVerified(food.id)} />}
-    <TextButton label={overlays.some((item) => item.foodId === food.id) ? '已在本机改正过 · 再改或切回官方值' : '改正这条（只改本机，可切回官方值）'} onPress={() => router.push({ pathname: '/overlay', params: { id: food.id } })} />
-    <TextButton label="和别的食物比一比" onPress={() => router.push({ pathname: '/compare', params: { left: food.nameZh } })} />
-    <View style={styles.section}>
-      <Text style={styles.sectionLabel}>去超市看看</Text>
+      })}
+      {food.barcode && (food.tags.includes('supermarket') || food.source.dataset === 'open-food-facts') && !FOOD_PHOTOS[food.id] ? <Text style={styles.sourceDate}>包装图来自 Open Food Facts 社区，不是超市官方商品图。</Text> : null}
+      {(food.source.confidence === 'estimate' || showOil) ? <Text style={styles.estimateNote}>这是个人摄入估算。用油、酱汁和实际夹取量都会改变结果。</Text> : null}
+      {status !== 'unseen' ? <TextButton label={status === 'verified' ? '取消本机核对' : '标记为已核对（本机确认，不是官方审核）'} onPress={() => toggleVerified(food.id)} /> : null}
+    </View> : null}
+
+    <View style={styles.actions}>
+      <Pill icon="pen" label={overlays.some((item) => item.foodId === food.id) ? '已改正 · 再改' : '改正这条'} onPress={() => router.push({ pathname: '/overlay', params: { id: food.id } })} />
+      <Pill icon="chart" label="比一比" onPress={() => router.push({ pathname: '/compare', params: { left: food.nameZh } })} />
       {supermarketSearchLinks(food.barcode || food.nameEn || food.nameZh).map((item) => (
-        <TextButton key={item.id} label={`在 ${item.label} 搜索`} onPress={() => { void Linking.openURL(item.url); }} />
+        <Pill key={item.id} icon="cart" label={item.label} onPress={() => { void Linking.openURL(item.url); }} />
       ))}
       {officialSourceLinks({
         dataset: food.source.dataset,
@@ -227,22 +279,41 @@ export default function FoodDetailScreen() {
         barcode: food.barcode,
         overseasExternalId: food.overseasReference?.externalId,
       }).map((item) => (
-        <TextButton key={item.id} label={item.label} onPress={() => { void Linking.openURL(item.url); }} />
+        <Pill key={item.id} icon="shield" label={item.label} onPress={() => { void Linking.openURL(item.url); }} />
       ))}
     </View>
   </Screen>;
 }
 
+function ingredientColor(category: string | undefined): string {
+  switch (category) {
+    case 'vegetable': case 'fruit': return nutrientColors.fibre;
+    case 'protein': case 'dairy': return nutrientColors.protein;
+    case 'staple': return '#D9B45A';
+    case 'condiment': return nutrientColors.fat;
+    default: return colors.border;
+  }
+}
+
 const styles = StyleSheet.create({
-  flex: { flex: 1 }, subRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  summary: { gap: spacing.md }, summaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  flex: { flex: 1 }, between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
+  donutValue: { color: colors.ink, fontSize: 18, fontWeight: '900' }, donutLabel: { color: colors.inkMuted, fontSize: 10, fontWeight: '700' },
+  shares: { flexDirection: 'row', gap: spacing.md }, shareCell: { flex: 1, gap: 4 }, shareValue: { color: colors.ink, fontSize: 15, fontWeight: '800' },
+  fold: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm },
+  ingredients: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  ingredient: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.surfaceMuted, borderRadius: radii.pill, paddingHorizontal: 10, paddingVertical: 6 },
+  ingredientDot: { width: 8, height: 8, borderRadius: 4 }, ingredientText: { color: colors.ink, fontSize: 13, fontWeight: '700' }, ingredientGrams: { color: colors.inkMuted, fontSize: 12 },
+  vsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md }, vsLabel: { width: 44, color: colors.ink, fontSize: 13, fontWeight: '700' },
+  vsLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: 2 }, vsValue: { width: 46, textAlign: 'right', color: colors.ink, fontSize: 12, fontWeight: '800' }, vsValueMuted: { width: 46, textAlign: 'right', color: colors.inkMuted, fontSize: 12 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingBottom: spacing.lg }, subRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
+  summary: { gap: spacing.lg }, summaryTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   summaryLabel: { color: colors.inkMuted, fontSize: 12, fontWeight: '700' }, summaryEnergy: { color: colors.ink, fontSize: 36, fontWeight: '900', letterSpacing: -1 },
   summaryUnit: { color: colors.inkMuted, fontSize: 14, fontWeight: '700', letterSpacing: 0 },
-  toggle: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: colors.surfaceMuted }, toggleText: { color: colors.brandDark, fontSize: 12, fontWeight: '700' },
+  toggle: { alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radii.pill, backgroundColor: colors.surfaceMuted }, toggleText: { color: colors.brandDark, fontSize: 12, fontWeight: '700' },
   macroRow: { flexDirection: 'row', gap: spacing.sm }, macroCell: { flex: 1, backgroundColor: colors.surfaceMuted, borderRadius: radii.sm, padding: spacing.sm, gap: 2 },
   macroValue: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   linkText: { color: colors.brand, fontSize: 13, fontWeight: '800' }, sourceToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  heading: { gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }, title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 14, flex: 1 }, stateTag: { color: colors.inkMuted, fontSize: 12, fontWeight: '600', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: radii.pill, paddingHorizontal: 7, paddingVertical: 1 }, favoriteButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: colors.amberSoft }, favoriteText: { color: colors.amber, fontSize: 12, fontWeight: '700' },
+  heading: { gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6, flexShrink: 1 }, subtitle: { color: colors.inkMuted, fontSize: 12, lineHeight: 17 }, stateTag: { color: colors.inkMuted, fontSize: 12, fontWeight: '600', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: radii.pill, paddingHorizontal: 7, paddingVertical: 1 }, favoriteButton: { marginLeft: 'auto', width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.amberSoft }, favoriteText: { color: colors.amber, fontSize: 12, fontWeight: '700' },
   sourceChoice: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.lg, gap: 4, borderWidth: 1, borderColor: colors.border },
   sourceChoiceActive: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
   estimateCard: { backgroundColor: colors.surface, gap: 6 }, estimateEnergy: { color: colors.brandDark, fontSize: 13, fontWeight: '700', marginTop: 2 }, sourceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.sm }, sourceLabel: { color: colors.brandDark, fontSize: 12, fontWeight: '800', flex: 1 },

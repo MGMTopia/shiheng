@@ -100,6 +100,8 @@ export type KitchenStore = {
   clearOverlay: (foodId: string) => void;
   setPlanSlot: (slot: MealPlanSlot) => void;
   clearPlanSlot: (weekday: MealPlanSlot['weekday'], meal: MealType) => void;
+  setPlanPrefs: (prefs: Pick<WeekPlan, 'people' | 'avoid'>) => void;
+  replacePlanSlots: (slots: MealPlanSlot[]) => void;
   addMealPrep: (batch: MealPrepBatch) => void;
   eatMealPrepBox: (id: string) => MealPrepBatch | null;
   deleteMealPrep: (id: string) => void;
@@ -531,7 +533,9 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     saveOverlay: (overlay) => setOverlays((current) => [...current.filter((item) => item.foodId !== overlay.foodId), overlay]),
     clearOverlay: (foodId) => setOverlays((current) => current.filter((item) => item.foodId !== foodId)),
     setPlanSlot: (slot) => setWeekPlan((current) => upsertPlanSlot(current, slot)),
-    clearPlanSlot: (weekday, meal) => setWeekPlan((current) => ({ slots: current.slots.filter((item) => !(item.weekday === weekday && item.meal === meal)) })),
+    clearPlanSlot: (weekday, meal) => setWeekPlan((current) => ({ ...current, slots: current.slots.filter((item) => !(item.weekday === weekday && item.meal === meal)) })),
+    setPlanPrefs: (prefs) => setWeekPlan((current) => ({ ...current, ...prefs })),
+    replacePlanSlots: (slots) => setWeekPlan((current) => ({ ...current, slots })),
     addMealPrep: (batch) => setMealPreps((current) => [...current.filter((item) => item.id !== batch.id), batch]),
     eatMealPrepBox: (id) => {
       const current = mealPreps.find((item) => item.id === id);

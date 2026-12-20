@@ -2,39 +2,71 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FoodThumb } from '@/components/food-thumb';
 import { Icon } from '@/components/icons';
-import { SourceBadge } from '@/components/ui';
+import { MacroBar, SourceMark } from '@/components/viz';
 import { colors, radii, spacing } from '@/constants/theme';
-import { catalogStatusLabels, displayFoodName, formatEnergyPair, formatNumber, nutrientsForServing } from '@/domain/nutrition';
-import type { CatalogStatus, Food } from '@/types/nutrition';
+import { catalogStatusLabels, displayFoodName, formatEnergy, nutrientsForServing } from '@/domain/nutrition';
+import { sourceKind } from '@/domain/source-kind';
+import type { CatalogStatus, EnergyUnit, Food } from '@/types/nutrition';
 import { describeServing } from '@/domain/units';
 import { visibleStateTags } from '@/domain/food-state';
+import { useProfile } from '@/store/nutrition-store';
 
-type FoodRowProps = { food: Food; onPress: (foodId: string) => void; catalogStatus?: CatalogStatus };
+type FoodRowProps = { food: Food; onPress: (foodId: string) => void; catalogStatus?: CatalogStatus; dense?: boolean };
 
-export const FoodRow = memo(function FoodRow({ food, onPress, catalogStatus = 'unseen' }: FoodRowProps) {
+/** The one food card: every source looks the same; only the small mark on the right differs. */
+export function FoodRow(props: FoodRowProps) {
+  const unit = useProfile().profile.energyUnit;
+  return <FoodRowInner {...props} unit={unit} />;
+}
+
+const FoodRowInner = memo(function FoodRowInner({ food, onPress, catalogStatus = 'unseen', dense = false, unit }: FoodRowProps & { unit: EnergyUnit }) {
   const serving = nutrientsForServing(food);
-  return <Pressable onPress={() => onPress(food.id)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-    <FoodThumb food={food} size={56} />
+  const name = displayFoodName(food);
+  const sources = (food.alternateSources?.length ?? 0) + 1;
+  return <Pressable onPress={() => onPress(food.id)} style={({ pressed }) => [styles.row, dense && styles.rowDense, pressed && styles.pressed]}>
+    <FoodThumb food={food} size={dense ? 44 : 52} />
     <View style={styles.main}>
-      <View style={styles.titleRow}><Text style={styles.title}>{displayFoodName(food)}</Text>{visibleStateTags(food).map((tag) => <Text key={tag} style={styles.state}>{tag}</Text>)}<SourceBadge confidence={food.source.confidence} dataset={food.source.dataset} />{catalogStatus !== 'unseen' && <Text style={styles.dex}>{catalogStatusLabels[catalogStatus]}</Text>}</View>
-      <Text style={styles.subtitle}>{[displayFoodName(food) !== food.nameEn ? food.nameEn : null, food.brand, food.source.region === 'US' ? '美国对照' : null, describeServing(food).full, (food.alternateSources?.length ?? 0) > 0 ? `${(food.alternateSources?.length ?? 0) + 1} 个来源` : null].filter(Boolean).join(' · ')}</Text>
-      <Text style={styles.meta}>{formatEnergyPair(serving.energyKcal)} · 蛋白质 {formatNumber(serving.proteinG, 1)}g</Text>
-    </View><View style={styles.add}><Icon name="plus" color={colors.brand} size={18} /></View>
+      <View style={styles.titleRow}>
+        <Text style={styles.title} numberOfLines={1}>{name}</Text>
+        {visibleStateTags(food).slice(0, 2).map((tag) => <Text key={tag} style={styles.state}>{tag}</Text>)}
+      </View>
+      {name !== food.nameEn && !dense ? <Text style={styles.english} numberOfLines={1}>{[food.brand, food.nameEn].filter(Boolean).join(' · ')}</Text> : null}
+      <View style={styles.metaRow}>
+        <Text style={styles.energy}>{formatEnergy(serving.energyKcal, unit)}</Text>
+        <Text style={styles.portion} numberOfLines={1}>/ {describeServing(food).label}</Text>
+        <MacroBar nutrients={serving} height={4} style={styles.macro} />
+      </View>
+    </View>
+    <View style={styles.side}>
+      <SourceMark kind={sourceKind(food as Food & { custom?: boolean })} />
+      {sources > 1 ? <Text style={styles.count}>{sources} 源</Text> : catalogStatus !== 'unseen' ? <Text style={styles.count}>{catalogStatusLabels[catalogStatus]}</Text> : <Icon name="plus" color={colors.brand} size={16} />}
+    </View>
   </Pressable>;
 }, (prev, next) => (
   prev.onPress === next.onPress
+  && prev.unit === next.unit
+  && prev.dense === next.dense
   && prev.catalogStatus === next.catalogStatus
   && prev.food.id === next.food.id
   && prev.food.nameZh === next.food.nameZh
-  && prev.food.source.confidence === next.food.source.confidence
+  && prev.food.servingGrams === next.food.servingGrams
+  && prev.food.nutrientsPer100g.energyKcal === next.food.nutrientsPer100g.energyKcal
   && (prev.food.alternateSources?.length ?? 0) === (next.food.alternateSources?.length ?? 0)
 ));
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  pressed: { opacity: 0.6 }, main: { flex: 1, gap: 4 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
-  title: { color: colors.ink, fontSize: 16, fontWeight: '700' }, subtitle: { color: colors.inkMuted, fontSize: 12 }, meta: { color: colors.brandDark, fontSize: 12, fontWeight: '600' },
-  dex: { color: colors.brand, fontSize: 11, fontWeight: '700' },
-  state: { color: colors.inkMuted, fontSize: 11, fontWeight: '600', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: radii.pill, paddingHorizontal: 6, paddingVertical: 1 },
-  add: { width: 36, height: 36, borderRadius: radii.pill, backgroundColor: colors.brandSoft, alignItems: 'center', justifyContent: 'center' },
+  rowDense: { paddingVertical: spacing.sm },
+  pressed: { opacity: 0.6 },
+  main: { flex: 1, gap: 3, minWidth: 0 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  title: { color: colors.ink, fontSize: 16, fontWeight: '700', flexShrink: 1 },
+  state: { color: colors.inkMuted, fontSize: 10, fontWeight: '700', backgroundColor: colors.surfaceMuted, borderRadius: radii.pill, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
+  english: { color: colors.inkMuted, fontSize: 11 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  energy: { color: colors.brandDark, fontSize: 13, fontWeight: '800' },
+  portion: { color: colors.inkMuted, fontSize: 12, flexShrink: 1 },
+  macro: { width: 54, marginLeft: 'auto' },
+  side: { alignItems: 'center', gap: 6, minWidth: 28 },
+  count: { color: colors.inkMuted, fontSize: 10, fontWeight: '700' },
 });

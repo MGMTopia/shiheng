@@ -3,16 +3,18 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/icons';
-import { Card, PrimaryButton, Screen, SecondaryButton, SourceBadge } from '@/components/ui';
-import { colors, radii, spacing } from '@/constants/theme';
+import { Card, PrimaryButton, Screen } from '@/components/ui';
+import { FoodThumb } from '@/components/food-thumb';
+import { Donut, MacroBar, Pill, Reveal, ShareBar } from '@/components/viz';
+import { colors, nutrientColors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { findRecipe, starterRecipes } from '@/data/recipes';
 import {
-  defaultPortionShare, displayFoodName, displaySourceLabel, formatEnergyPair, formatNumber, mealItemNames, mealLabels, oilLevelLabels,
+  defaultPortionShare, displayFoodName, displaySourceLabel, formatEnergy, formatEnergyPair, mealLabels, nutrientsForServing, oilLevelLabels,
   portionChoices, recipeEnergyPerServe, suggestedMealSlot, totalForEntries,
 } from '@/domain/nutrition';
 import { youtubeSearchUrl } from '@/domain/external-links';
-import { usePersonalFoods, useRecipes } from '@/store/nutrition-store';
+import { usePersonalFoods, useProfile, useRecipes } from '@/store/nutrition-store';
 import type { FoodLogEntry, MealType } from '@/types/nutrition';
 import { describeServing } from '@/domain/units';
 
@@ -24,7 +26,8 @@ export function generateStaticParams() {
 
 export default function RecipeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { recipes, logRecipe } = useRecipes();
+  const { recipes, logRecipe, deleteRecipe } = useRecipes();
+  const { profile } = useProfile();
   const { customFoods } = usePersonalFoods();
   const foods = useFoodRepository();
   const recipe = useMemo(() => findRecipe(id, recipes), [id, recipes]);
@@ -49,23 +52,43 @@ export default function RecipeDetailScreen() {
     setPortionShare(defaultPortionShare(people));
   };
 
-  return <Screen>
+  const mine = recipe.id.startsWith('household-');
+  const itemEnergy = recipe.items.map((item) => (foodIndex[item.foodId] ? nutrientsForServing(foodIndex[item.foodId], item.servings).energyKcal : 0));
+  const maxItem = Math.max(1, ...itemEnergy);
+
+  return <Screen footer={<PrimaryButton label={`整餐记入${mealLabels[meal]} · ${formatEnergy(nutrients.energyKcal, profile.energyUnit)}`} onPress={() => { logRecipe(recipe.id, meal, sharedWith, portionShare); router.replace('/(tabs)'); }} />}>
     <View style={styles.heading}>
-      <View style={styles.titleRow}><Text style={styles.title}>{recipe.nameZh}</Text><SourceBadge confidence={recipe.source.confidence} dataset={recipe.source.dataset} /></View>
-      <Text style={styles.subtitle}>{recipe.nameEn} · 家庭菜谱，不是自定义单品</Text>
+      <Text style={styles.title}>{recipe.nameZh}</Text>
+      <Text style={styles.subtitle}>{[recipe.prepMinutes ? `${recipe.prepMinutes} 分钟` : null, recipe.loggedCount ? `记过 ${recipe.loggedCount} 次` : null, mine ? '我的菜谱' : '推荐套餐'].filter(Boolean).join(' · ')}</Text>
     </View>
-    <Card style={styles.sourceCard}>
-      <Text style={styles.sourceLabel}>数据来源</Text>
-      <Text style={styles.sourceText}>{displaySourceLabel(recipe.source)}</Text>
-      <Text style={styles.meta}>{recipe.prepMinutes ? `${recipe.prepMinutes} 分钟 · ` : ''}已记录 {recipe.loggedCount} 次 · 置信度：估算</Text>
+
+    <Card style={styles.summary}>
+      <View style={styles.summaryTop}>
+        <Donut value={nutrients.energyKcal} target={profile.targets.energyKcal} size={84} stroke={9}>
+          <Text style={styles.donutValue}>{Math.round((nutrients.energyKcal / Math.max(1, profile.targets.energyKcal)) * 100)}%</Text>
+          <Text style={styles.donutLabel}>占今天</Text>
+        </Donut>
+        <View style={styles.flex}>
+          <Text style={styles.energy}>{formatEnergy(nutrients.energyKcal, profile.energyUnit)}</Text>
+          <Text style={styles.meta}>{sharedWith > 1 ? '已按你的份额折算' : '一人份'}</Text>
+        </View>
+      </View>
+      <MacroBar nutrients={nutrients} height={10} labelled />
     </Card>
-    <Card>
-      {recipe.items.map((item) => {
+
+    <Card style={styles.items}>
+      {recipe.items.map((item, index) => {
         const food = foodIndex[item.foodId];
         if (!food) return null;
-        return <View key={`${item.foodId}-${item.servings}`} style={styles.itemRow}>
-          <View style={styles.itemMain}><Text style={styles.itemName}>{displayFoodName(food)}</Text><Text style={styles.itemMeta}>{describeServing(food, item.servings).full}{item.oilLevel ? ` · ${oilLevelLabels[item.oilLevel]}` : ''}</Text></View>
-        </View>;
+        return <Pressable key={`${item.foodId}-${index}`} onPress={() => router.push({ pathname: '/food/[id]', params: { id: food.id } })} style={styles.itemRow}>
+          <FoodThumb food={food} size={44} />
+          <View style={styles.flex}>
+            <Text style={styles.itemName}>{displayFoodName(food)}</Text>
+            <Text style={styles.itemMeta}>{describeServing(food, item.servings).full}{item.oilLevel ? ` · ${oilLevelLabels[item.oilLevel]}` : ''}</Text>
+            <ShareBar share={itemEnergy[index] / maxItem} color={nutrientColors.energy} height={4} />
+          </View>
+          <Text style={styles.itemEnergy}>{formatEnergy(itemEnergy[index], profile.energyUnit)}</Text>
+        </Pressable>;
       })}
     </Card>
 
@@ -86,24 +109,28 @@ export default function RecipeDetailScreen() {
 
     <View style={styles.section}><Text style={styles.sectionLabel}>记录到</Text><View style={styles.meals}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.meal, meal === item && styles.mealActive]}><Text style={[styles.mealText, meal === item && styles.mealTextActive]}>{mealLabels[item]}</Text></Pressable>)}</View></View>
 
-    <Card>
-      <Text style={styles.sectionLabel}>我的份额估算</Text>
-      <Text style={styles.meta}>{mealItemNames(previewEntries, foodIndex)}</Text>
-      <Text style={styles.energy}>{formatEnergyPair(nutrients.energyKcal)}</Text>
-      <Text style={styles.meta}>蛋白质 {formatNumber(nutrients.proteinG, 1)}g · 脂肪 {formatNumber(nutrients.fatG, 1)}g · 钠 {formatNumber(nutrients.sodiumMg)}mg</Text>
-      <Text style={styles.meta}>整盘参考 {formatEnergyPair(recipeEnergyPerServe(recipe, foodIndex))}，以上已按你的份额折算。</Text>
-    </Card>
-    <SecondaryButton label="在 YouTube 搜做法" onPress={() => { void Linking.openURL(youtubeSearchUrl(`${recipe.nameZh} ${recipe.nameEn} recipe`)); }} />
-    <PrimaryButton label={`整餐加入${mealLabels[meal]}`} onPress={() => { logRecipe(recipe.id, meal, sharedWith, portionShare); router.replace('/(tabs)'); }} />
+    <View style={styles.actions}>
+      <Pill icon="pen" label={mine ? '另存一份再改' : '复制改成我的'} onPress={() => router.push({ pathname: '/recipe-edit', params: { from: recipe.id } })} />
+      <Pill icon="calendar" label="排进本周菜单" onPress={() => router.push('/plan')} />
+      <Pill icon="search" label="YouTube 搜做法" onPress={() => { void Linking.openURL(youtubeSearchUrl(`${recipe.nameZh} ${recipe.nameEn} recipe`)); }} />
+      {mine ? <Pill icon="close" label="删除" onPress={() => { deleteRecipe(recipe.id); router.back(); }} /> : null}
+    </View>
+    <Reveal label="数据怎么来的？">{displaySourceLabel(recipe.source)}。整盘参考 {formatEnergyPair(recipeEnergyPerServe(recipe, foodIndex))}，是按每道菜的目录值加总的估算。</Reveal>
   </Screen>;
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1, minWidth: 0, gap: 4 },
+  summary: { gap: spacing.md }, summaryTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  donutValue: { color: colors.ink, fontSize: 17, fontWeight: '900' }, donutLabel: { color: colors.inkMuted, fontSize: 10, fontWeight: '700' },
+  items: { paddingVertical: spacing.xs },
+  itemEnergy: { color: colors.brandDark, fontSize: 12, fontWeight: '800' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   heading: { gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 14 },
   sourceCard: { backgroundColor: colors.brandSoft, borderColor: '#C1DBC8', gap: 6 }, sourceLabel: { color: colors.brandDark, fontSize: 12, fontWeight: '800' },
   sourceText: { color: colors.ink, fontSize: 13, lineHeight: 20 }, meta: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
-  itemRow: { paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   itemMain: { gap: 3 }, itemName: { color: colors.ink, fontSize: 15, fontWeight: '700' }, itemMeta: { color: colors.inkMuted, fontSize: 12 },
   section: { gap: spacing.sm }, sectionLabel: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   servingCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
@@ -119,5 +146,5 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.brand, borderColor: colors.brand }, chipText: { color: colors.inkMuted, fontSize: 13, fontWeight: '700' }, chipTextActive: { color: colors.white },
   meals: { flexDirection: 'row', gap: spacing.sm }, meal: { flex: 1, paddingVertical: 11, borderRadius: radii.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
   mealActive: { backgroundColor: colors.brand, borderColor: colors.brand }, mealText: { color: colors.inkMuted, fontSize: 13, fontWeight: '600' }, mealTextActive: { color: colors.white },
-  energy: { color: colors.ink, fontSize: 20, fontWeight: '800', marginTop: spacing.sm }, notFound: { color: colors.red, fontSize: 14, textAlign: 'center' },
+  energy: { color: colors.ink, fontSize: 26, fontWeight: '900' }, notFound: { color: colors.red, fontSize: 14, textAlign: 'center' },
 });

@@ -10,3 +10,25 @@ export const shadows = {
   card: { shadowColor: '#163F2C', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.06, shadowRadius: 18, elevation: 2 },
 } as const;
 
+
+/** Fixed meaning colours: one nutrient, one colour, everywhere. */
+export const nutrientColors = {
+  protein: '#3E9B6B', carbs: '#4A86C5', fat: '#E0973A', fibre: '#9AB548', sodium: '#C9564A', sugar: '#D9779B', energy: '#2E7D5B',
+} as const;
+
+/** Where a food's numbers come from. Shown as a small mark, explained only on the detail page. */
+export const sourceColors = {
+  official: { fg: '#2E7D5B', bg: '#E4F1E8' },
+  packaged: { fg: '#2E668C', bg: '#E3EFF7' },
+  mine: { fg: '#7A55A8', bg: '#EFE8F7' },
+  estimate: { fg: '#B66A12', bg: '#FFF1D8' },
+  restaurant: { fg: '#A8482E', bg: '#F9E6DE' },
+} as const;
+
+export const type = {
+  title: { fontSize: 26, fontWeight: '800' as const, letterSpacing: -0.6, color: colors.ink },
+  section: { fontSize: 17, fontWeight: '800' as const, color: colors.ink },
+  body: { fontSize: 15, fontWeight: '600' as const, color: colors.ink },
+  caption: { fontSize: 12, fontWeight: '500' as const, color: colors.inkMuted },
+  tiny: { fontSize: 11, fontWeight: '600' as const, color: colors.inkMuted },
+} as const;

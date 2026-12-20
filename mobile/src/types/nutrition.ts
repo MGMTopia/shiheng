@@ -43,6 +43,8 @@ export type OverseasReference = {
 export type DishIngredient = {
   foodId: string;
   grams: number;
+  /** What a cook calls it (鸡蛋), when the catalog name says more than needed (鸡蛋（生）). */
+  label?: string;
 };
 
 /** Home-style mixed dish: ingredients, oil (as an ingredient), and cooked yield. Not a multi-dish 套餐. */
@@ -163,8 +165,14 @@ export type MealPlanSlot = {
   label: string;
 };
 
+export type PlanAvoid = 'beef' | 'pork' | 'chicken' | 'lamb' | 'seafood' | 'spicy';
+
 export type WeekPlan = {
   slots: MealPlanSlot[];
+  /** How many people the shopping list cooks for. */
+  people?: number;
+  /** Things this household does not eat; auto-fill skips them. */
+  avoid?: PlanAvoid[];
 };
 
 export type MealPrepBatch = {

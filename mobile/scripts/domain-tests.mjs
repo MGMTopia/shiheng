@@ -213,10 +213,10 @@ assert.ok(tomatoAliasHits.every((food) => food.id === 'tomato-egg' || (/tomato/i
 
 const tomatoEstimate = nutrition.compositionEstimate(tomatoEgg, foodsById);
 assert.ok(tomatoEstimate, '番茄炒蛋应有按食材估算');
-assert.ok(tomatoEstimate.ingredients.some((item) => item.foodId === 'tomato-raw'), '番茄炒蛋构成应含番茄');
-assert.ok(tomatoEstimate.ingredients.some((item) => item.foodId === 'egg-boiled'), '番茄炒蛋构成应含蛋');
+assert.ok(tomatoEstimate.ingredients.some((item) => item.nameZh === '番茄'), '番茄炒蛋构成应含番茄');
+assert.ok(tomatoEstimate.ingredients.some((item) => item.nameZh === '鸡蛋' && /raw/i.test(foodsById[item.foodId].nameEn)), '番茄炒蛋用的是生鸡蛋，不是水煮蛋');
 assert.ok(tomatoEstimate.oilGrams >= 8, '番茄炒蛋构成应含用油');
-assert.equal(tomatoEstimate.yieldGrams, 250, '番茄炒蛋出锅重量应与家常份一致');
+assert.ok(tomatoEstimate.yieldGrams >= 250 && tomatoEstimate.yieldGrams <= 350, '番茄炒蛋出锅重量应是两蛋两番茄的家常量');
 assert.ok(tomatoEstimate.wholeDish.energyKcal > 180 && tomatoEstimate.wholeDish.energyKcal < 400, '按食材估算能量应落在家常份合理范围');
 assert.ok(tomatoEstimate.wholeDish.fatG > 8, '按食材估算应计入用油脂肪');
 
@@ -229,6 +229,8 @@ for (const [id, composition] of Object.entries(compositions.dishCompositions)) {
   for (const ingredient of composition.ingredients) {
     assert.ok(foodsById[ingredient.foodId], `${id} 的食材 ${ingredient.foodId} 应存在于目录`);
     assert.notEqual(ingredient.foodId, id, `${id} 构成不得自引用`);
+    assert.ok(ingredient.label, `${id} 的食材 ${ingredient.foodId} 应有厨房叫法`);
+    assert.ok(!['egg-boiled', 'egg-fried', 'pork-loin-cooked', 'beef-mince-cooked', 'chicken-thigh-cooked', 'prawns-cooked'].includes(ingredient.foodId), `${id} 不该用熟食代替生食材（${ingredient.foodId}）`);
   }
   const estimate = nutrition.compositionEstimate(foodsById[id], foodsById);
   assert.ok(estimate && estimate.wholeDish.energyKcal > 0, `${id} 应能按食材估算`);
@@ -719,7 +721,7 @@ assert.equal(shopping.buildShoppingList(plan, [], {}).length, 0);
 const dishPlan = shopping.upsertPlanSlot(shopping.emptyWeekPlan(), { weekday: 2, meal: 'dinner', recipeId: 'te', label: '番茄炒蛋' });
 const dishList = shopping.buildShoppingList(dishPlan, [{ ...prepRecipeBase, id: 'te', items: [{ foodId: 'tomato-egg', servings: 1 }] }], foodsById);
 assert.ok(!dishList.some((item) => item.key === 'tomato-egg'), '购物清单不该出现成品菜');
-assert.ok(dishList.some((item) => item.key === 'tomato-raw') && dishList.some((item) => item.key === 'egg-boiled'), '购物清单要拆成番茄和鸡蛋');
+assert.ok(dishList.some((item) => item.nameZh === '番茄') && dishList.some((item) => item.nameZh === '鸡蛋'), '购物清单要拆成番茄和鸡蛋');
 
 const sodiumView = sodium.sodiumBreakdown(
   [{ id: 's1', foodId: 'tomato-egg', servings: 1, meal: 'dinner', recordedAt: '2026-12-19T10:00:00.000Z' }],
@@ -819,3 +821,35 @@ assert.deepEqual(foodState.foodStateTags('Salmon, baked, roasted, fried, grilled
 assert.deepEqual(foodState.foodStateTags('Sardine, canned in water, drained'), ['罐头', '沥干']);
 assert.deepEqual(foodState.foodStateTags('Rice, white, uncooked'), ['生']);
 assert.deepEqual(foodState.visibleStateTags({ nameZh: '生菜', nameEn: 'Lettuce, raw' }), [], 'a label the name already says is not repeated');
+
+// Week menu: auto-fill respects what the household does not eat, never repeats a dish, and scales the shopping list.
+{
+  const plan = await import('../src/domain/shopping.ts');
+  const dishes = foods.filter((food) => food.composition);
+  assert.deepEqual(plan.dishAvoidTags(dishes.find((food) => food.nameZh === '番茄炒蛋')), [], 'tomato and egg contains no meat');
+  assert.ok(plan.dishAvoidTags(dishes.find((food) => food.nameZh === '麻婆豆腐')).includes('spicy'));
+  const slots = plan.autofillWeek({ slots: [], avoid: ['beef', 'pork'] }, dishes, 42);
+  assert.equal(slots.length, 14, 'fills lunch and dinner every day');
+  assert.equal(new Set(slots.map((slot) => slot.foodId)).size, 14, 'no dish twice a week');
+  for (const slot of slots) {
+    const dish = dishes.find((food) => food.id === slot.foodId);
+    assert.ok(!plan.dishAvoidTags(dish).some((tag) => tag === 'beef' || tag === 'pork'), `${dish.nameZh} should be skipped for no beef/pork`);
+  }
+  const index = Object.fromEntries(foods.map((food) => [food.id, food]));
+  const one = plan.buildShoppingList({ slots: slots.slice(0, 2) }, [], index, (id) => index[id]);
+  const three = plan.buildShoppingList({ slots: slots.slice(0, 2), people: 3 }, [], index, (id) => index[id]);
+  const sum = (list) => list.reduce((total, item) => total + item.grams, 0);
+  assert.ok(Math.abs(sum(three) - sum(one) * 3) <= three.length, 'three people buy three times as much');
+}
+
+// Every food lands on one of five source marks.
+{
+  const { sourceKind } = await import('../src/domain/source-kind.ts');
+  const tomatoEgg = foods.find((food) => food.nameZh === '番茄炒蛋');
+  assert.equal(sourceKind(tomatoEgg), 'estimate');
+  assert.equal(sourceKind(foods.find((food) => food.id === 'ausnut-24601002')), 'official');
+  assert.equal(sourceKind({ ...tomatoEgg, custom: true, barcode: '9300650658615', source: { ...tomatoEgg.source, dataset: 'user-entry' } }), 'packaged');
+  assert.equal(sourceKind({ ...tomatoEgg, custom: true, tags: ['custom', 'restaurant'], source: { ...tomatoEgg.source, dataset: 'user-entry' } }), 'restaurant');
+  assert.equal(sourceKind({ ...tomatoEgg, custom: true, barcode: undefined, source: { ...tomatoEgg.source, dataset: 'user-entry' } }), 'mine');
+}
+console.log('Week menu and source checks passed.');

@@ -30,7 +30,23 @@ export type IconName =
   | 'pot'
   | 'flame'
   | 'leaf'
-  | 'flash';
+  | 'flash'
+  | 'store'
+  | 'cup'
+  | 'pen'
+  | 'calendar'
+  | 'cart'
+  | 'bowl'
+  | 'apple'
+  | 'drumstick'
+  | 'milk'
+  | 'cookie'
+  | 'carrot'
+  | 'bottle'
+  | 'close'
+  | 'chevronDown'
+  | 'shuffle'
+  | 'grid';
 
 type IconProps = {
   name: IconName;
@@ -147,5 +163,64 @@ function renderIcon(name: IconName, color: string, filled: boolean) {
       </>;
     case 'flash':
       return <SvgPath d="M13 3 5.5 13.2h5.6L10.5 21 18.5 10.6h-5.7Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />;
+    case 'store':
+      return <>
+        <SvgPath d="M4 9.5 5.5 4h13L20 9.5a2.7 2.7 0 0 1-5.3.6 2.7 2.7 0 0 1-5.4 0A2.7 2.7 0 0 1 4 9.5Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'cup':
+      return <>
+        <SvgPath d="M6 8h12l-1.4 11.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.8Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M5 8h14M13 8l2-5" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'pen':
+      return <SvgPath d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z M13.5 6.5l4 4" stroke={color} fill="none" {...stroke} />;
+    case 'calendar':
+      return <>
+        <SvgPath d="M5 6.5h14a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M4 10.5h16M8.5 4v4M15.5 4v4" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'cart':
+      return <>
+        <SvgPath d="M3.5 4.5h2.2l2 10.5h10.1l1.9-7.5H6.6" stroke={color} fill="none" {...stroke} />
+        <SvgCircle cx="9.5" cy="19" r="1.4" stroke={color} fill="none" {...stroke} />
+        <SvgCircle cx="16.5" cy="19" r="1.4" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'bowl':
+      return <>
+        <SvgPath d="M3.5 11h17a8.5 8.5 0 0 1-17 0Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M9 19.5h6M14 7.5 18.5 3M11.5 7 15 3" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'apple':
+      return <>
+        <SvgPath d="M12 7.5c-1.4-1-4.6-1.4-6 1.2-1.6 3 .2 8.8 3 10.6 1.1.7 2 .2 3-.2 1 .4 1.9.9 3 .2 2.8-1.8 4.6-7.6 3-10.6-1.4-2.6-4.6-2.2-6-1.2Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M12 7.5c0-2 .8-3.3 2.6-4" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'drumstick':
+      return <>
+        <SvgPath d="M15.5 3.5a5 5 0 0 1 3.5 8.6c-1.8 1.8-4.4 1.9-6.3 1.1l-3 3a2 2 0 1 1-2.4 2.4 2 2 0 1 1 1-3.4l3-3c-.8-1.9-.7-4.5 1.1-6.3a5 5 0 0 1 3.1-2.4Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+      </>;
+    case 'milk':
+      return <SvgPath d="M8.5 3h7v3l2 3.5V20a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V9.5l2-3.5Z M6.5 12h11" stroke={color} fill="none" {...stroke} />;
+    case 'cookie':
+      return <>
+        <SvgPath d="M20.5 12.5A8.5 8.5 0 1 1 11.5 3.5a3 3 0 0 0 3.5 3.5 3 3 0 0 0 3 3 2.5 2.5 0 0 0 2.5 2.5Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M8.5 10h.01M9.5 15h.01M14 15.5h.01" stroke={color} fill="none" strokeWidth={2.6} strokeLinecap="round" />
+      </>;
+    case 'carrot':
+      return <>
+        <SvgPath d="M14.5 9.5 4 20c-.4-3.8 1.6-9.4 5.6-12.6a3.4 3.4 0 0 1 4.9 2.1Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />
+        <SvgPath d="M14 8 17.5 4.5M15.5 10 20 9M13 7l.5-4" stroke={color} fill="none" {...stroke} />
+      </>;
+    case 'bottle':
+      return <SvgPath d="M10 3h4v3.5a3.5 3.5 0 0 1 2.5 3.4V20a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V9.9A3.5 3.5 0 0 1 10 6.5Z M7.5 13h9" stroke={color} fill="none" {...stroke} />;
+    case 'close':
+      return <SvgPath d="M6 6l12 12M18 6 6 18" stroke={color} fill="none" {...stroke} />;
+    case 'chevronDown':
+      return <SvgPath d="m6 9 6 6 6-6" stroke={color} fill="none" {...stroke} />;
+    case 'shuffle':
+      return <SvgPath d="M4 7h3.5c4 0 5 10 9 10H20M4 17h3.5c1.5 0 2.5-1.4 3.3-3M16.5 7H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5M13.2 10c.8-1.6 1.8-3 3.3-3" stroke={color} fill="none" {...stroke} />;
+    case 'grid':
+      return <SvgPath d="M4.5 4.5h6v6h-6Z M13.5 4.5h6v6h-6Z M4.5 13.5h6v6h-6Z M13.5 13.5h6v6h-6Z" stroke={color} fill={filled ? color : 'none'} {...stroke} />;
   }
 }

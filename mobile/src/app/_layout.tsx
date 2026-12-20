@@ -72,6 +72,8 @@ export default function RootLayout() {
           <Stack.Screen name="compare" options={{ title: '比一比' }} />
           <Stack.Screen name="overlay" options={{ title: '改正这条' }} />
           <Stack.Screen name="nearby" options={{ title: '附近' }} />
+          <Stack.Screen name="restaurant" options={{ title: '' }} />
+          <Stack.Screen name="recipe-edit" options={{ title: '' }} />
         </Stack>
         </ThemeProvider>
       </CatalogProvider>
