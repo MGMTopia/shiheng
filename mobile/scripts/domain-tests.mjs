@@ -594,10 +594,11 @@ assert.equal(foodPack.classifyPackRemote({
 }).status, 'replaced', 'AC8: 同版本哈希变化应提示重新下载');
 assert.match(foodPack.packCatalogManifestUrl('pack-au-supermarket'), /raw\.githubusercontent\.com\/MGMTopia\/shiheng\/main\/mobile\/packs\/pack-au-supermarket\/manifest\.json/);
 assert.ok(foodPack.packManifestLookupUrls('pack-au-supermarket', packManifest).includes(foodPack.packCatalogManifestUrl('pack-au-supermarket')));
-const privacySource = readFileSync(fileURLToPath(new URL('../src/app/privacy.tsx', import.meta.url)), 'utf8');
-assert.match(privacySource, /不会静默自动更新资料包/);
+const privacySource = readFileSync(fileURLToPath(new URL('../src/i18n/messages.ts', import.meta.url)), 'utf8');
+assert.match(privacySource, /不会静默自动更新资料包|资料包更新/);
 assert.match(privacySource, /手动检查 GitHub/);
 assert.match(privacySource, /Wi‑Fi 下于启动时向 Expo 查询/);
+assert.match(privacySource, /Overpass/);
 
 
 // ---------- 2.0: units, barcodes, AI output, online lookup, fun ----------
@@ -746,6 +747,10 @@ assert.equal(prepUnknown.nutrientsPer100g.sugarG, null, 'unknown nutrients stay 
 // Local meal parsing never invents nutrition, and portion guesses stay realistic.
 const localMeal = await import('../src/domain/local-meal.ts');
 const parsedMeal = localMeal.parseMealLocally('午饭一碗米饭，番茄炒蛋，一杯珍珠奶茶，一杯牛奶');
+const parsedMealEn = localMeal.parseMealLocally('Lunch: a bowl of rice, tomato egg, and a cup of pearl milk tea', 'en');
+assert.equal(parsedMealEn.meal, 'lunch', '英文无模型拆句应识别午餐');
+assert.ok(parsedMealEn.items.length >= 3, '英文无模型拆句应拆出多项');
+assert.match(parsedMealEn.summary ?? '', /Split on this device/, '英文无模型拆句摘要应为英文');
 assert.equal(parsedMeal.meal, 'lunch');
 assert.ok(parsedMeal.items.every((item) => item.placeholder === true), 'local items are placeholders until matched to the catalog');
 assert.equal(parsedMeal.items.find((item) => item.nameZh.includes('米饭')).grams, 200);
@@ -900,6 +905,108 @@ console.log('Week menu and source checks passed.');
   assert.equal('lat' in restored.snapshot.placeVisits[0], false, 'no coordinates are stored');
 }
 console.log('Nearby place, chain menu and visit checks passed.');
+
+{
+  const i18n = await import('../src/i18n/messages.ts');
+  assert.deepEqual(i18n.assertMessageCatalog(), [], '中英文资源键和占位符应一致');
+  assert.equal(i18n.t('en', 'today'), 'Today');
+  assert.equal(i18n.t('zh', 'today'), '今天');
+  assert.equal(i18n.t('en', 'foodAdd', { meal: 'Lunch' }), 'Add to Lunch');
+
+  const quality = await import('../src/domain/nutrient-quality.ts');
+  const coffee = quality.sanitizePackagedNutrients({
+    energyKcal: 129.8, proteinG: 1, carbsG: 10, fatG: 8, fibreG: 0, sodiumMg: 217424, saturatedFatG: 1, sugarG: 8,
+  });
+  assert.equal(coffee.nutrients.sodiumMg, null, '条码 0813636020676 这类异常钠应标为未知');
+  assert.equal(coffee.reject, false, '仅钠异常时保留食品，不把钠计入统计');
+  const cheese = quality.sanitizePackagedNutrients({
+    energyKcal: 271, proteinG: 20, carbsG: 2, fatG: 20, fibreG: 0, sodiumMg: 940000, saturatedFatG: 12, sugarG: 1,
+  });
+  assert.equal(cheese.nutrients.sodiumMg, null, '条码 9066085111001 的异常钠应标为未知');
+  const macros = quality.sanitizePackagedNutrients({
+    energyKcal: 400, proteinG: 20, carbsG: 126, fatG: 12, fibreG: 0, sodiumMg: 100, saturatedFatG: 2, sugarG: 4,
+  });
+  assert.equal(macros.reject, true, '宏量营养素合计超过 105 g 应隔离');
+
+  const persist = await import('../src/domain/persisted-state.ts');
+  const legacySnapshot = persist.emptySnapshot();
+  legacySnapshot.entries = [{ id: 'keep', foodId: 'apple', servings: 1, meal: 'snack', recordedAt: '2026-09-06T00:00:00.000Z' }];
+  const interrupted = persist.parseSplitPersistedState({
+    legacy: persist.serializePersistedState(legacySnapshot),
+    diary: persist.serializePersistedSlices(legacySnapshot).diary,
+    migrationComplete: false,
+  });
+  assert.equal(interrupted.snapshot.entries[0].id, 'keep', '迁移未完成时应继续使用旧快照');
+  const finished = persist.parseSplitPersistedState({
+    legacy: persist.serializePersistedState(legacySnapshot),
+    diary: persist.serializePersistedSlices({ ...legacySnapshot, entries: [] }).diary,
+    profile: persist.serializePersistedSlices(legacySnapshot).profile,
+    personalFoods: persist.serializePersistedSlices(legacySnapshot).personalFoods,
+    recipes: persist.serializePersistedSlices(legacySnapshot).recipes,
+    kitchen: persist.serializePersistedSlices(legacySnapshot).kitchen,
+    migrationComplete: true,
+  });
+  assert.equal(finished.snapshot.entries.length, 0, '迁移完成后以分区数据为准');
+
+  const writes = persist.createSliceWriteStatus();
+  writes.markFailure('diary');
+  writes.markSuccess('profile');
+  assert.equal(writes.hasFailure(), true, '一个分区失败后，其他分区成功不得清除失败状态');
+  writes.markSuccess('diary');
+  assert.equal(writes.hasFailure(), false, '失败分区重试成功后才清除提示');
+
+  const aiSettings = await import('../src/domain/ai-settings-policy.ts');
+  assert.equal(aiSettings.resolveOnlineBarcodeLookup(null), false, '没有保存过设置时扫码联网保持关闭');
+  assert.equal(aiSettings.resolveOnlineBarcodeLookup({}), false, '缺字段时不得把完成引导当成已开启');
+  assert.equal(aiSettings.resolveOnlineBarcodeLookup({ onlineBarcodeLookup: true }), true, '明确开启后应保留');
+  assert.equal(aiSettings.resolveOnlineBarcodeLookup({ onlineBarcodeLookup: false }), false, '明确关闭后应保留');
+  assert.equal(aiSettings.nativeSettingsPayload({
+    provider: 'groq', baseUrl: 'https://example', apiKey: 'secret', model: 'm', onlineBarcodeLookup: false,
+  }).apiKey, '', '原生持久化不得写入明文 Key');
+
+  const sliceKeys = persist.SLICE_STORAGE_KEYS;
+  for (const failedKey of sliceKeys) {
+    const memory = new Map();
+    const failing = new Set([failedKey]);
+    const writer = persist.createKeyedSerialWriter(async (key, value) => {
+      if (failing.has(key)) throw new Error(`fail ${key}`);
+      memory.set(key, value);
+    });
+    const status = persist.createSliceWriteStatus();
+    for (const key of sliceKeys) {
+      try {
+        await writer.enqueue(key, `${key}-value`);
+        status.markSuccess(key);
+      } catch {
+        status.markFailure(key);
+      }
+    }
+    assert.equal(status.hasFailure(), true, `${failedKey} 写入失败后应保持失败状态`);
+    assert.equal(memory.has(failedKey), false, `${failedKey} 失败时不得假装已写入`);
+    failing.delete(failedKey);
+    await writer.enqueue(failedKey, `${failedKey}-retry`);
+    status.markSuccess(failedKey);
+    assert.equal(status.hasFailure(), false, `${failedKey} 重试成功后才清除失败状态`);
+    assert.equal(memory.get(failedKey), `${failedKey}-retry`);
+  }
+
+  const stored = [];
+  await assert.rejects(() => aiSettings.persistAiSettingsRecord({
+    settings: { provider: 'groq', baseUrl: 'https://example', apiKey: 'secret', model: 'm', onlineBarcodeLookup: false },
+    native: true,
+    writeSecureKey: async () => false,
+    writeStoredSettings: async (payload) => { stored.push(payload); },
+  }), /secure storage/);
+  assert.equal(stored.length, 0, 'SecureStore 失败时不得写入 AsyncStorage');
+  await aiSettings.persistAiSettingsRecord({
+    settings: { provider: 'groq', baseUrl: 'https://example', apiKey: 'secret', model: 'm', onlineBarcodeLookup: false },
+    native: true,
+    writeSecureKey: async () => true,
+    writeStoredSettings: async (payload) => { stored.push(payload); },
+  });
+  assert.equal(JSON.parse(stored[0]).apiKey, '', 'SecureStore 成功后 AsyncStorage 只保留空 Key');
+}
+console.log('i18n, nutrient quality and migration checks passed.');
 {
   const chains = await import('../src/data/chain-foods.ts');
   const bigMac = foods.find((food) => food.id === chains.chainFoodId('mcdonalds', 'Big Mac'));

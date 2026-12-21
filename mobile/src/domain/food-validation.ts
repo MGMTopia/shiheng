@@ -57,6 +57,8 @@ export function validateFoodDraft(draft: FoodDraft): FoodValidationResult {
 
   if (errors.length) return { valid: false, errors };
 
+  if (nutrients.sodiumMg != null && nutrients.sodiumMg > 40000) nutrients.sodiumMg = null;
+
   return {
     valid: true,
     food: {

@@ -1,19 +1,41 @@
 import { router } from 'expo-router';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useState } from 'react';
+import { appAlert } from '@/components/app-alert';
 import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton } from '@/components/ui';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
 import { colors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import {
   closestPortionLabel, displayFoodName, entriesForDate, foodGroupServes, formatEnergy, formatEnergyPair, formatNumber,
-  latestMealBefore, localDateKey, mealCardsForDate, mealItemNames, mealLabels, oilLevelLabels, shiftDateKey, totalForEntries,
+  latestMealBefore, localDateKey, mealCardsForDate, shiftDateKey, totalForEntries,
 } from '@/domain/nutrition';
+import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile, useRecipes, useSession } from '@/store/nutrition-store';
-import type { MealType } from '@/types/nutrition';
+import type { AppLanguage, Food, FoodLogEntry, MealType, OilLevel } from '@/types/nutrition';
 import { describeServing } from '@/domain/units';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+
+function mealItemNames(entries: FoodLogEntry[], foodIndex: Record<string, Food>, language: AppLanguage): string {
+  return entries.map((entry) => {
+    const food = foodIndex[entry.foodId];
+    return food ? displayFoodName(food, language) : null;
+  }).filter(Boolean).join(language === 'en' ? ', ' : '、');
+}
+
+function oilLabel(level: OilLevel, t: (key: 'oilLight' | 'oilNormal' | 'oilRestaurant') => string): string {
+  return level === 'light' ? t('oilLight') : level === 'restaurant' ? t('oilRestaurant') : t('oilNormal');
+}
+
+function portionShareLabel(value: number, wholeServe: string): string {
+  const label = closestPortionLabel(value);
+  return label === '整份' ? wholeServe : label;
+}
+
+function formatLogDate(dateKey: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }).format(new Date(`${dateKey}T12:00:00`));
+}
 
 export default function LogScreen() {
   const { entries, deleteEntry, copyMeal, undoDelete, undoLabel } = useDiary();
@@ -22,6 +44,7 @@ export default function LogScreen() {
   const { saveRecipeFromMeal } = useRecipes();
   const { hydrated } = useSession();
   const foods = useFoodRepository();
+  const { t, tn, language, locale } = useI18n();
   const [dateKey, setDateKey] = useState(localDateKey());
   if (!hydrated) return <LoadingScreen />;
   const todayKey = localDateKey();
@@ -32,20 +55,32 @@ export default function LogScreen() {
   const groups = foodGroupServes(today, foodIndex);
   const cards = mealCardsForDate(entries, dateKey);
   const isToday = dateKey === todayKey;
+  const dateLabel = isToday ? t('today') : formatLogDate(dateKey, locale);
+  const undoCount = undoLabel?.match(/(\d+)/)?.[1];
+  const undoText = undoLabel ? (undoCount ? tn('undoOne', 'undoMany', Number(undoCount)) : t('undoOne')) : null;
 
   return <Screen>
     <StorageRecoveryBanner />
-    <View><Text style={styles.title}>{isToday ? '今天的饮食' : `${dateKey} 补记`}</Text><Text style={styles.subtitle}>可以改份量、餐次和日期。删除后短时间可撤销。</Text></View>
+    <View><Text style={styles.title}>{isToday ? t('logTitle') : t('logBackfillTitle', { date: dateLabel })}</Text><Text style={styles.subtitle}>{t('logSubtitle')}</Text></View>
     <View style={styles.dateRow}>
-      <TextButton label="前一天" onPress={() => setDateKey(shiftDateKey(dateKey, -1))} />
-      <Text style={styles.dateLabel}>{isToday ? '今天' : dateKey}</Text>
-      <TextButton label={dateKey < todayKey ? '后一天' : '今天'} onPress={() => setDateKey(dateKey < todayKey ? shiftDateKey(dateKey, 1) : todayKey)} />
+      <TextButton label={t('logPrevDay')} onPress={() => setDateKey(shiftDateKey(dateKey, -1))} />
+      <Text style={styles.dateLabel}>{dateLabel}</Text>
+      <TextButton label={dateKey < todayKey ? t('logNextDay') : t('today')} onPress={() => setDateKey(dateKey < todayKey ? shiftDateKey(dateKey, 1) : todayKey)} />
     </View>
-    {undoLabel ? <Card style={styles.yesterdayCard}><Text style={styles.yesterdayTitle}>{undoLabel}</Text><TextButton label="撤销" onPress={undoDelete} /></Card> : null}
+    {undoText ? <Card style={styles.yesterdayCard}><Text style={styles.yesterdayTitle}>{undoText}</Text><TextButton label={t('undo')} onPress={undoDelete} /></Card> : null}
     <Card style={styles.summary}>
-      <View style={styles.energyHeader}><View><Text style={styles.summaryLabel}>总能量</Text><Text style={styles.summaryEnergy}>{formatEnergy(total.energyKcal, profile.energyUnit)}</Text></View><Text style={styles.itemCount}>{today.length} 项</Text></View>
-      <Text style={styles.pair}>{formatEnergyPair(total.energyKcal)}</Text>
-      <Text style={styles.groupLine}>蔬菜 {formatNumber(groups.vegetableServes, 1)}/{profile.targets.vegetableServes} · 水果 {formatNumber(groups.fruitServes, 1)}/2 · 主食 {formatNumber(groups.grainServes, 1)}/{profile.targets.grainServes} · 蛋白质 {formatNumber(groups.proteinServes, 1)}/{profile.targets.proteinServes} · 钠 {formatNumber(total.sodiumMg)} mg</Text>
+      <View style={styles.energyHeader}><View><Text style={styles.summaryLabel}>{t('logTotalEnergy')}</Text><Text style={styles.summaryEnergy}>{formatEnergy(total.energyKcal, profile.energyUnit, 0, language)}</Text></View><Text style={styles.itemCount}>{tn('logItemCountOne', 'logItemCountOther', today.length)}</Text></View>
+      <Text style={styles.pair}>{formatEnergyPair(total.energyKcal, language)}</Text>
+      <Text style={styles.groupLine}>{t('logGroupLine', {
+        veg: formatNumber(groups.vegetableServes, 1, language),
+        vegTarget: profile.targets.vegetableServes,
+        fruit: formatNumber(groups.fruitServes, 1, language),
+        grain: formatNumber(groups.grainServes, 1, language),
+        grainTarget: profile.targets.grainServes,
+        protein: formatNumber(groups.proteinServes, 1, language),
+        proteinTarget: profile.targets.proteinServes,
+        sodium: formatNumber(total.sodiumMg, 0, language),
+      })}</Text>
     </Card>
 
     {meals.map((meal) => {
@@ -54,44 +89,44 @@ export default function LogScreen() {
       const mealEntries = today.filter((entry) => entry.meal === meal);
       const mealTotal = totalForEntries(mealEntries, foodIndex);
       return <View key={meal} style={styles.mealSection}>
-        <SectionTitle action={<View style={styles.mealActions}><Text style={styles.mealEnergy}>{mealEntries.length ? formatEnergy(mealTotal.energyKcal, profile.energyUnit) : ''}</Text>{mealEntries.length > 0 && <TextButton label="复制本餐" onPress={() => copyMeal(meal, dateKey, todayKey)} />}</View>}>{mealLabels[meal]}</SectionTitle>
+        <SectionTitle action={<View style={styles.mealActions}><Text style={styles.mealEnergy}>{mealEntries.length ? formatEnergy(mealTotal.energyKcal, profile.energyUnit, 0, language) : ''}</Text>{mealEntries.length > 0 && <TextButton label={t('logCopyMeal')} onPress={() => copyMeal(meal, dateKey, todayKey)} />}</View>}>{t(meal)}</SectionTitle>
         {previous && localDateKey(new Date(previous.entries[0].recordedAt)) === yesterdayKey ? (
           <Card style={styles.yesterdayCard}>
-            <Text style={styles.yesterdayTitle}>上一天：{mealItemNames(previous.entries, foodIndex)}</Text>
-            <TextButton label={isToday ? '整餐复制到今天' : '整餐复制到这天'} onPress={() => copyMeal(meal, previous.dateKey, dateKey)} />
+            <Text style={styles.yesterdayTitle}>{t('logPreviousDay', { names: mealItemNames(previous.entries, foodIndex, language) })}</Text>
+            <TextButton label={isToday ? t('logCopyToToday') : t('logCopyToDay')} onPress={() => copyMeal(meal, previous.dateKey, dateKey)} />
           </Card>
         ) : null}
         <Card style={styles.mealCard}>
-          {mealEntries.length === 0 ? <Text style={styles.empty}>尚未记录</Text> : mealCards.map((card, cardIndex) => (
+          {mealEntries.length === 0 ? <Text style={styles.empty}>{t('logNotYet')}</Text> : mealCards.map((card, cardIndex) => (
             <View key={card.id} style={cardIndex < mealCards.length - 1 ? styles.cardBlock : undefined}>
               {card.entries.map((entry, index) => {
                 const food = foodIndex[entry.foodId];
                 if (!food) return null;
                 const share = entry.portionShare ?? 1;
                 const people = entry.sharedWith ?? 1;
-                const oil = entry.oilLevel && entry.oilLevel !== 'normal' ? oilLevelLabels[entry.oilLevel] : null;
+                const oil = entry.oilLevel && entry.oilLevel !== 'normal' ? oilLabel(entry.oilLevel, t) : null;
                 return <View key={entry.id} style={[styles.entryRow, index < card.entries.length - 1 && styles.entryBorder]}>
                   <View style={styles.entryMain}>
-                    <Text style={styles.entryName}>{displayFoodName(food)}</Text>
+                    <Text style={styles.entryName}>{displayFoodName(food, language)}</Text>
                     <Text style={styles.entryMeta}>
-                      {describeServing(food, entry.servings).full}
-                      {people > 1 ? ` · ${people}人合菜 · 我吃了 ${closestPortionLabel(share)}` : ''}
+                      {describeServing(food, entry.servings, language).full}
+                      {people > 1 ? ` · ${t('logShared', { people, share: portionShareLabel(share, t('wholeServe')) })}` : ''}
                       {oil ? ` · ${oil}` : ''}
                     </Text>
                   </View>
-                  <View style={styles.entryActions}><TextButton label="修改" onPress={() => router.push({ pathname: '/log-entry/[id]', params: { id: entry.id } })} /><TextButton label="删除" tone="danger" onPress={() => deleteEntry(entry.id)} /></View>
+                  <View style={styles.entryActions}><TextButton label={t('logEdit')} onPress={() => router.push({ pathname: '/log-entry/[id]', params: { id: entry.id } })} /><TextButton label={t('delete')} tone="danger" onPress={() => deleteEntry(entry.id)} /></View>
                 </View>;
               })}
             </View>
           ))}
         </Card>
-        {mealEntries.length > 0 ? <TextButton label="存成家庭菜谱" onPress={() => {
+        {mealEntries.length > 0 ? <TextButton label={t('logSaveRecipe')} onPress={() => {
           const recipe = saveRecipeFromMeal(meal, dateKey);
-          if (recipe) Alert.alert('已保存', `${recipe.nameZh} 已加入家庭菜谱，下次可以整餐复用。`);
+          if (recipe) appAlert(t('logSavedTitle'), t('logSavedBody', { name: language === 'en' ? (recipe.nameEn || recipe.nameZh) : recipe.nameZh }));
         }} /> : null}
       </View>;
     })}
-    <PrimaryButton label={isToday ? '继续添加食物' : '补记食物'} onPress={() => router.push({ pathname: '/(tabs)/search', params: { dateKey } })} />
+    <PrimaryButton label={isToday ? t('logAddMore') : t('logBackfill')} onPress={() => router.push({ pathname: '/(tabs)/search', params: { dateKey } })} />
   </Screen>;
 }
 

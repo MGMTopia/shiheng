@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "食衡",
+    "NSCameraUsageDescription": "食衡用相机扫描包装条码，并拍摄餐食或营养成分表，内容先留在本机。",
+    "NSLocationWhenInUseUsageDescription": "食衡用大致位置查找附近餐馆：坐标会取整到约 100 米，搜索半径约 1.2 公里。坐标不会写入饮食日记。",
+    "NSPhotoLibraryUsageDescription": "食衡用你选的照片读取餐食或营养成分表。除非你发给自己配置的 AI 服务商，照片留在本机。"
+  },
+  "android": {
+    "app_name": "食衡"
+  }
+}

@@ -223,10 +223,10 @@ Offline packaged-food resource pack for 食衡. **Not** bundled into the APK.
 \`\`\`bash
 cd mobile
 pnpm fetch:off          # computer-side only; writes data-raw/openfoodfacts-au.jsonl
-pnpm pack:build         # writes packs/${packId}/
+FOOD_PACK_VERSION=${packVersion} pnpm pack:build  # example for this snapshot
 \`\`\`
 
-Optional: \`FOOD_PACK_VERSION=1.0.1 pnpm pack:build\`
+Set a new version explicitly for a new release. See [pack workflow](../../../docs/DATA.md) before rebuilding.
 
 Quality filters match \`import:off\` (AU/GTIN 93, name, barcode ≥8, energy, some macros; Woolworths/Coles preferred). IDs are \`au:gtin:<barcode>\` (never \`off-gen-…\`).
 

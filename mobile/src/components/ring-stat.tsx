@@ -1,10 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing } from '@/constants/theme';
 import { formatNumber, percent } from '@/domain/nutrition';
+import { useProfile } from '@/store/nutrition-store';
 
 export function RingStat({ label, value, target, unit, tone = 'green' }: {
   label: string; value: number; target: number; unit: string; tone?: 'green' | 'blue' | 'amber';
 }) {
+  const language = useProfile().profile.language;
   const progress = percent(value, target);
   const ring = tone === 'blue' ? colors.blue : tone === 'amber' ? colors.amber : colors.brand;
   const digits = unit === '%' ? 0 : unit === 'mg' || unit === 'serves' ? (unit === 'mg' ? 0 : 1) : 1;
@@ -19,7 +21,7 @@ export function RingStat({ label, value, target, unit, tone = 'green' }: {
     </View>
     <View style={styles.track}><View style={[styles.fill, { width: `${progress}%`, backgroundColor: ring }]} /></View>
     <Text style={styles.label}>{label}</Text>
-    {unit !== '%' ? <Text style={styles.unit}>{unit === 'serves' ? '份' : unit}</Text> : null}
+    {unit !== '%' ? <Text style={styles.unit}>{unit === 'serves' ? (language === 'en' ? 'serves' : '份') : unit}</Text> : null}
   </View>;
 }
 

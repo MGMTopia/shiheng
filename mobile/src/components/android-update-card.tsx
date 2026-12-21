@@ -3,10 +3,12 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import * as Updates from 'expo-updates';
 import { Card, PrimaryButton, SectionTitle } from '@/components/ui';
 import { colors, spacing } from '@/constants/theme';
+import { useI18n } from '@/i18n/use-i18n';
 import { androidUpdatesEnabled, checkFetchAndReloadAndroidUpdate } from '@/services/android-updates';
 
 export function AndroidUpdateCard() {
   const { currentlyRunning, isUpdateAvailable, isDownloading } = Updates.useUpdates();
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -14,30 +16,30 @@ export function AndroidUpdateCard() {
 
   const enabled = androidUpdatesEnabled();
   const status = !enabled
-    ? '当前会话未启用程序远程更新。未配置 EAS 项目时安装包可独立使用；网页和 Expo Go 不会拉取程序更新。资料包更新在「食品资料包」里手动检查。'
+    ? t('androidUpdateDisabled')
     : currentlyRunning.isEmbeddedLaunch
-      ? '正在使用安装包内的程序。有 Wi‑Fi 时启动会检查程序更新，下载完成后会重启应用。'
-      : '正在使用已下载的程序更新。饮食记录仍只保存在本机，不会随更新上传。';
+      ? t('androidUpdateEmbedded')
+      : t('androidUpdateDownloaded');
 
   const check = async () => {
     setBusy(true);
     setNotice(null);
     const result = await checkFetchAndReloadAndroidUpdate();
     setBusy(false);
-    if (result.status === 'disabled') setNotice('此构建未启用远程更新。');
-    if (result.status === 'up-to-date') setNotice('已是最新版本。');
-    if (result.status === 'error') setNotice('暂时无法检查更新，请稍后再试。');
+    if (result.status === 'disabled') setNotice(t('androidUpdateNoticeDisabled'));
+    if (result.status === 'up-to-date') setNotice(t('androidUpdateLatest'));
+    if (result.status === 'error') setNotice(t('androidUpdateError'));
   };
 
   return <>
-    <SectionTitle>安卓更新</SectionTitle>
+    <SectionTitle>{t('androidUpdateTitle')}</SectionTitle>
     <Card style={styles.card}>
       <Text style={styles.status}>{status}</Text>
-      {enabled && currentlyRunning.runtimeVersion ? <Text style={styles.meta}>运行时 {currentlyRunning.runtimeVersion}{currentlyRunning.channel ? ` · ${currentlyRunning.channel}` : ''}</Text> : null}
-      {isUpdateAvailable ? <Text style={styles.meta}>发现新版本，正在准备应用…</Text> : null}
+      {enabled && currentlyRunning.runtimeVersion ? <Text style={styles.meta}>{t('androidUpdateRuntime', { version: currentlyRunning.runtimeVersion })}{currentlyRunning.channel ? ` · ${currentlyRunning.channel}` : ''}</Text> : null}
+      {isUpdateAvailable ? <Text style={styles.meta}>{t('androidUpdatePreparing')}</Text> : null}
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
       <View style={styles.action}>
-        <PrimaryButton label={busy || isDownloading ? '正在检查…' : '检查更新'} onPress={check} disabled={busy || isDownloading || !enabled} />
+        <PrimaryButton label={busy || isDownloading ? t('androidUpdateChecking') : t('androidUpdateCheck')} onPress={check} disabled={busy || isDownloading || !enabled} />
       </View>
     </Card>
   </>;

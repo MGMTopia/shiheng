@@ -2,6 +2,7 @@
  * Shared Open Food Facts quality filters for AU packaged foods.
  * Used by import-open-food-facts.mjs and build-food-pack.mjs.
  */
+import { sanitizePackagedNutrients } from './nutrient-quality.mjs';
 
 export const PACK_MIN = 500;
 export const PACK_MAX = 4000;
@@ -54,11 +55,7 @@ export function quality(product) {
   }
   const serving = number(product.serving_quantity) ?? 100;
   const stores = `${product.stores ?? ''}`.toLowerCase();
-  return {
-    barcode,
-    nameEn: name.slice(0, 80),
-    brand: String(product.brands ?? '').split(',')[0].trim().slice(0, 40),
-    category: guessCategory(product, name),
+  const assessed = sanitizePackagedNutrients({
     energyKcal: Math.round(energy * 10) / 10,
     proteinG: number(nutriments.proteins_100g),
     carbsG: number(nutriments.carbohydrates_100g),
@@ -71,9 +68,25 @@ export function quality(product) {
         : null,
     saturatedFatG: number(nutriments['saturated-fat_100g']),
     sugarG: number(nutriments.sugars_100g),
+  });
+  if (assessed.reject) return null;
+  return {
+    barcode,
+    nameEn: name.slice(0, 80),
+    brand: String(product.brands ?? '').split(',')[0].trim().slice(0, 40),
+    category: guessCategory(product, name),
+    energyKcal: assessed.nutrients.energyKcal,
+    proteinG: assessed.nutrients.proteinG,
+    carbsG: assessed.nutrients.carbsG,
+    fatG: assessed.nutrients.fatG,
+    fibreG: assessed.nutrients.fibreG,
+    sodiumMg: assessed.nutrients.sodiumMg,
+    saturatedFatG: assessed.nutrients.saturatedFatG,
+    sugarG: assessed.nutrients.sugarG,
     servingGrams: serving > 0 && serving <= 1000 ? serving : 100,
     stores,
     supermarket: stores.includes('woolworth') || stores.includes('coles'),
+    qualityIssues: assessed.issues,
   };
 }
 

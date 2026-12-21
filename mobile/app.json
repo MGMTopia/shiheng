@@ -2,20 +2,25 @@
   "expo": {
     "name": "食衡",
     "slug": "shiheng",
-    "version": "1.1.4",
+    "version": "1.1.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "shiheng",
     "userInterfaceStyle": "light",
     "android": {
       "package": "au.shiheng.app",
-      "versionCode": 9,
+      "versionCode": 10,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_BACKGROUND_LOCATION"
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#F5EEDC",
@@ -36,6 +41,18 @@
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png"
+    },
+    "locales": {
+      "en": "./locales/en.json",
+      "zh": "./locales/zh.json"
+    },
+    "ios": {
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      },
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "plugins": [
       [
@@ -71,16 +88,39 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "食衡用相机扫描包装条码，在本机目录中查找食物。",
+          "cameraPermission": "食衡用相机扫描包装条码，并拍摄餐食或营养成分表，内容先留在本机。",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
       ],
       "expo-sharing",
       [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": ["en", "zh"],
+            "android": ["en", "zh"]
+          }
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false,
+          "faceIDPermission": "食衡不使用面容识别读取饮食记录。"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "食衡用你选的照片读取餐食或营养成分表。除非你发给自己配置的 AI 服务商，照片留在本机。",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-location",
         {
-          "locationWhenInUsePermission": "食衡用大致位置查找附近的餐馆，位置不会被保存或上传。",
+          "locationWhenInUsePermission": "食衡用大致位置查找附近餐馆：坐标会取整到约 100 米，搜索半径约 1.2 公里。坐标不会写入饮食日记。",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false
         }

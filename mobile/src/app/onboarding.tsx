@@ -1,52 +1,69 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { appAlert } from '@/components/app-alert';
 import { BrandMarkTile } from '@/components/brand-mark';
 import { Card, PrimaryButton, Screen } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
+import { useI18n } from '@/i18n/use-i18n';
+import { loadAiSettings, saveAiSettings } from '@/services/ai-settings';
 import { incrementLocalMetric } from '@/services/local-metrics';
 import { useProfile, useSession } from '@/store/nutrition-store';
-import type { EnergyUnit } from '@/types/nutrition';
+import type { AppLanguage, EnergyUnit } from '@/types/nutrition';
 
 const ONBOARDING_KEY = '@shiheng/onboarding-complete/v1';
-
-const principles = [
-  ['说一句就能记', '「午饭咖喱鸡饭加一杯三分糖奶茶」——AI 拆成食物和克数，你确认就记下。常吃的点一下就记。'],
-  ['扫码不再落空', '本机找不到就联网查商品库；还没有就拍营养成分表自动建档，下次秒中。'],
-  ['来源透明', '每项食物都标注数据来源与可信等级；复杂菜肴会标记为估算。'],
-  ['本机优先', '记录只保存在本机。AI 和联网查询都是你自己开启的：只发送你这一次的描述、照片或条码。'],
-] as const;
 
 export default function OnboardingScreen() {
   const { hydrated } = useSession();
   const { profile, updateProfile } = useProfile();
+  const { t, language } = useI18n();
   const [saving, setSaving] = useState(false);
   const [energyOverride, setEnergyOverride] = useState<EnergyUnit | null>(null);
   const energyUnit = energyOverride ?? profile.energyUnit;
+
+  const setLanguage = (next: AppLanguage) => updateProfile({ ...profile, language: next });
 
   const start = async () => {
     if (!hydrated) return;
     setSaving(true);
     try {
-      updateProfile({ ...profile, energyUnit });
+      updateProfile({ ...profile, energyUnit, language });
+      const existing = await loadAiSettings();
+      await saveAiSettings({ ...existing, onlineBarcodeLookup: existing.onlineBarcodeLookup === true });
       await AsyncStorage.setItem(ONBOARDING_KEY, 'done');
       await incrementLocalMetric('onboarding_completed');
       router.replace('/(tabs)');
     } catch {
-      Alert.alert('暂时无法保存', '请检查设备存储空间后重试。');
+      appAlert(t('onboardingSaveFailTitle'), t('onboardingSaveFailBody'));
     } finally {
       setSaving(false);
     }
   };
 
+  const principles = [
+    [t('onboardingP1Title'), t('onboardingP1Body')],
+    [t('onboardingP2Title'), t('onboardingP2Body')],
+    [t('onboardingP3Title'), t('onboardingP3Body')],
+    [t('onboardingP4Title'), t('onboardingP4Body')],
+  ] as const;
+
   return <Screen>
     <View style={styles.hero}>
       <BrandMarkTile size={72} />
-      <Text style={styles.kicker}>食衡 2.0</Text>
-      <Text style={styles.title}>吃了什么，说一句就记好。</Text>
-      <Text style={styles.subtitle}>面向澳洲华人家庭的饮食记录：家常菜、外卖、奶茶、超市包装都能记。一般健康用途，不替代医生或营养师建议。</Text>
+      <Text style={styles.kicker}>{t('onboardingKicker')}</Text>
+      <Text style={styles.title}>{t('onboardingTitle')}</Text>
+      <Text style={styles.subtitle}>{t('onboardingSubtitle')}</Text>
     </View>
+
+    <Card style={styles.unitCard}>
+      <Text style={styles.unitTitle}>{t('onboardingLangTitle')}</Text>
+      <View style={styles.unitRow}>
+        {(['en', 'zh'] as const).map((item) => <Pressable key={item} onPress={() => setLanguage(item)} style={[styles.unitChip, language === item && styles.unitChipActive]}>
+          <Text style={[styles.unitChipText, language === item && styles.unitChipTextActive]}>{item === 'en' ? t('english') : t('chinese')}</Text>
+        </Pressable>)}
+      </View>
+    </Card>
 
     <Card style={styles.principles}>
       {principles.map(([label, description], index) => <View key={label} style={[styles.principle, index < principles.length - 1 && styles.principleBorder]}>
@@ -56,17 +73,17 @@ export default function OnboardingScreen() {
     </Card>
 
     <Card style={styles.unitCard}>
-      <Text style={styles.unitTitle}>你更习惯哪种能量单位？</Text>
-      <Text style={styles.unitHint}>澳洲包装常用 kJ，习惯卡路里也可以。之后可在「我的」里改。</Text>
+      <Text style={styles.unitTitle}>{t('onboardingUnitTitle')}</Text>
+      <Text style={styles.unitHint}>{t('onboardingUnitHint')}</Text>
       <View style={styles.unitRow}>
-        <Pressable onPress={() => setEnergyOverride('kj')} style={[styles.unitChip, energyUnit === 'kj' && styles.unitChipActive]}><Text style={[styles.unitChipText, energyUnit === 'kj' && styles.unitChipTextActive]}>kJ（推荐）</Text></Pressable>
+        <Pressable onPress={() => setEnergyOverride('kj')} style={[styles.unitChip, energyUnit === 'kj' && styles.unitChipActive]}><Text style={[styles.unitChipText, energyUnit === 'kj' && styles.unitChipTextActive]}>{t('onboardingKj')}</Text></Pressable>
         <Pressable onPress={() => setEnergyOverride('kcal')} style={[styles.unitChip, energyUnit === 'kcal' && styles.unitChipActive]}><Text style={[styles.unitChipText, energyUnit === 'kcal' && styles.unitChipTextActive]}>kcal</Text></Pressable>
       </View>
     </Card>
 
     <View style={styles.footer}>
-      <PrimaryButton label={saving ? '正在准备…' : '开始使用'} onPress={start} disabled={saving || !hydrated} />
-      <Pressable onPress={() => router.push('/privacy')} hitSlop={8}><Text style={styles.link}>先查看隐私与数据说明</Text></Pressable>
+      <PrimaryButton label={saving ? t('onboardingSaving') : t('onboardingStart')} onPress={start} disabled={saving || !hydrated} />
+      <Pressable onPress={() => router.push('/privacy')} hitSlop={8}><Text style={styles.link}>{t('onboardingPrivacy')}</Text></Pressable>
     </View>
   </Screen>;
 }

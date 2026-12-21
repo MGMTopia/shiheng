@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Shiheng",
+    "NSCameraUsageDescription": "Shiheng uses the camera to scan pack barcodes and photograph meals or nutrition panels on this device.",
+    "NSLocationWhenInUseUsageDescription": "Shiheng uses an approximate location, rounded to about 100 metres, to search nearby restaurants within about 1.2 km. The coordinates are not saved in your diary.",
+    "NSPhotoLibraryUsageDescription": "Shiheng uses a photo you choose to read a meal or nutrition panel. The photo stays on this device unless you send it to your own AI provider."
+  },
+  "android": {
+    "app_name": "Shiheng"
+  }
+}

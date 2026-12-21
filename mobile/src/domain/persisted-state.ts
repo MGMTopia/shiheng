@@ -11,7 +11,15 @@ export const KITCHEN_STORAGE_KEY = '@shiheng/kitchen/v1';
 export const CORRUPT_STORAGE_KEY = '@shiheng/state/corrupt-v1';
 export const LAST_BACKUP_KEY = '@shiheng/last-backup-at';
 export const CATALOG_DB_NAME_KEY = '@shiheng/catalog-db-name';
+export const MIGRATION_COMPLETE_KEY = '@shiheng/migration-complete/v1';
 export const STATE_VERSION = 6;
+export const SLICE_STORAGE_KEYS = [
+  DIARY_STORAGE_KEY,
+  PROFILE_STORAGE_KEY,
+  PERSONAL_FOODS_STORAGE_KEY,
+  RECIPES_STORAGE_KEY,
+  KITCHEN_STORAGE_KEY,
+] as const;
 
 export const defaultProfile: UserProfile = {
   firstName: '朋友',
@@ -126,8 +134,14 @@ export function parseSplitPersistedState(parts: {
   personalFoods?: string | null;
   recipes?: string | null;
   kitchen?: string | null;
+  migrationComplete?: boolean;
 }): RestoreResult {
   const hasSlices = Boolean(parts.diary || parts.profile || parts.personalFoods || parts.recipes || parts.kitchen);
+  const sliceCount = [parts.diary, parts.profile, parts.personalFoods, parts.recipes, parts.kitchen].filter(Boolean).length;
+  // Interrupted migrations keep the legacy snapshot until every slice is written and marked complete.
+  if (parts.legacy && !parts.migrationComplete && sliceCount < SLICE_STORAGE_KEYS.length) {
+    return parsePersistedState(parts.legacy);
+  }
   if (!hasSlices) return parsePersistedState(parts.legacy);
 
   const diary = parts.diary ? parsePersistedState(parts.diary) : null;
@@ -319,6 +333,24 @@ export function createSerialWriter(write: (value: string) => Promise<void>) {
         chain = chain.then(flush, flush);
       }
       return chain;
+    },
+  };
+}
+
+export function createSliceWriteStatus() {
+  const failed = new Set<string>();
+  return {
+    markSuccess(key: string) {
+      failed.delete(key);
+    },
+    markFailure(key: string) {
+      failed.add(key);
+    },
+    hasFailure() {
+      return failed.size > 0;
+    },
+    failedKeys() {
+      return [...failed];
     },
   };
 }

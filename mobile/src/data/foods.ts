@@ -1,7 +1,7 @@
 import { dishCompositions } from '@/data/dish-compositions';
 import { importedFoods } from '@/data/generated/imported-foods';
 import { generatedOffFoods } from '@/data/generated/off-packaged-foods';
-import { labelEnergyConsistent } from '@/domain/food-validation';
+import { sanitizePackagedNutrients } from '@/domain/nutrient-quality';
 import { userLabelFoods } from '@/data/generated/user-label-foods';
 import { reviewedZhNames } from '@/data/generated/zh-names';
 import { chainFoods } from '@/data/chain-foods';
@@ -29,8 +29,14 @@ function uniqueByBarcode(list: Food[]): Food[] {
   });
 }
 
+function sanitizeOffFood(food: Food): Food | null {
+  const assessed = sanitizePackagedNutrients(food.nutrientsPer100g);
+  if (assessed.reject) return null;
+  return assessed.issues.length ? { ...food, nutrientsPer100g: assessed.nutrients } : food;
+}
+
 export const foods: Food[] = inferChineseNames(sanitizeInheritedNames(
-  uniqueByBarcode([...seedFoods, ...packagedFoods, ...generatedOffFoods.filter((food) => labelEnergyConsistent(food.nutrientsPer100g)), ...userLabelFoods, ...chainFoods, ...(importedFoods as Food[])]).map(withComposition),
+  uniqueByBarcode([...seedFoods, ...packagedFoods, ...generatedOffFoods.map(sanitizeOffFood).filter((food): food is Food => Boolean(food)), ...userLabelFoods, ...chainFoods, ...(importedFoods as Food[])]).map(withComposition),
 ), reviewedZhNames);
 export const foodsById = Object.fromEntries(foods.map((food) => [food.id, food])) as Record<string, Food>;
 export const featuredFoods: Food[] = [...seedFoods, ...packagedFoods].map(withComposition);

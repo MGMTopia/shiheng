@@ -30,7 +30,7 @@ export function BrandMark({
 }) {
   const palette = palettes[variant];
   return (
-    <SvgMark width={size} height={size} viewBox="0 0 128 128" accessibilityLabel="食衡">
+      <SvgMark width={size} height={size} viewBox="0 0 128 128" accessibilityLabel="Shiheng">
       <SvgPath d={BOWL} fill={palette.bowl} />
       <SvgPath d={INNER} fill={palette.inner} />
       <SvgPath d={LEAF} fill={palette.leaf} />

@@ -8,12 +8,14 @@ import { Icon, type IconName } from '@/components/icons';
 import { PrimaryButton, Screen } from '@/components/ui';
 import { Pill, SourceMark, Tile } from '@/components/viz';
 import { colors, radii, sourceColors, spacing } from '@/constants/theme';
-import { catalogSourceFilters, SEARCH_MAX_RESULTS, statusForFood } from '@/data/catalog-constants';
+import { SEARCH_MAX_RESULTS, statusForFood } from '@/data/catalog-constants';
 import { FEATURED_PHOTO_IDS } from '@/data/food-images';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { displayFoodName, formatEnergy, nutrientsForServing } from '@/domain/nutrition';
 import { openFoodFactsSearchUrl, supermarketSearchLinks } from '@/domain/external-links';
 import { sourceKind } from '@/domain/source-kind';
+import { useI18n } from '@/i18n/use-i18n';
+import type { MessageKey } from '@/i18n/messages';
 import { useDiary, usePersonalFoods, useProfile } from '@/store/nutrition-store';
 import { incrementLocalMetric } from '@/services/local-metrics';
 import type { CatalogSourceFilter, Food, FoodCategory } from '@/types/nutrition';
@@ -21,25 +23,36 @@ import type { CatalogSourceFilter, Food, FoodCategory } from '@/types/nutrition'
 const SEARCH_DEBOUNCE_MS = 250;
 const PAGE = 15;
 
-const CATEGORY_TILES: { id: FoodCategory; label: string; icon: IconName; tint: { fg: string; bg: string } }[] = [
-  { id: 'mixed', label: '家常菜', icon: 'pot', tint: { fg: '#A8482E', bg: '#F9E6DE' } },
-  { id: 'staple', label: '主食', icon: 'bowl', tint: { fg: '#8A6A1E', bg: '#F6EDD3' } },
-  { id: 'protein', label: '肉蛋豆', icon: 'drumstick', tint: { fg: '#B6463A', bg: '#FBE6E3' } },
-  { id: 'vegetable', label: '蔬菜', icon: 'carrot', tint: { fg: '#2E7D5B', bg: '#E4F1E8' } },
-  { id: 'fruit', label: '水果', icon: 'apple', tint: { fg: '#C2504A', bg: '#FCE9E6' } },
-  { id: 'dairy', label: '奶类', icon: 'milk', tint: { fg: '#2E668C', bg: '#E3EFF7' } },
-  { id: 'snack', label: '零食', icon: 'cookie', tint: { fg: '#B66A12', bg: '#FFF1D8' } },
-  { id: 'drink', label: '饮品', icon: 'bottle', tint: { fg: '#5B6BB0', bg: '#E8EBF8' } },
+const CATEGORY_TILES: { id: FoodCategory; labelKey: MessageKey; icon: IconName; tint: { fg: string; bg: string } }[] = [
+  { id: 'mixed', labelKey: 'categoryMixed', icon: 'pot', tint: { fg: '#A8482E', bg: '#F9E6DE' } },
+  { id: 'staple', labelKey: 'categoryStaple', icon: 'bowl', tint: { fg: '#8A6A1E', bg: '#F6EDD3' } },
+  { id: 'protein', labelKey: 'searchCatProtein', icon: 'drumstick', tint: { fg: '#B6463A', bg: '#FBE6E3' } },
+  { id: 'vegetable', labelKey: 'categoryVegetable', icon: 'carrot', tint: { fg: '#2E7D5B', bg: '#E4F1E8' } },
+  { id: 'fruit', labelKey: 'categoryFruit', icon: 'apple', tint: { fg: '#C2504A', bg: '#FCE9E6' } },
+  { id: 'dairy', labelKey: 'searchCatDairy', icon: 'milk', tint: { fg: '#2E668C', bg: '#E3EFF7' } },
+  { id: 'snack', labelKey: 'categorySnack', icon: 'cookie', tint: { fg: '#B66A12', bg: '#FFF1D8' } },
+  { id: 'drink', labelKey: 'searchCatDrink', icon: 'bottle', tint: { fg: '#5B6BB0', bg: '#E8EBF8' } },
 ];
 
 const SOURCE_CHIPS: CatalogSourceFilter[] = ['common', 'logged', 'supermarket', 'official', 'overseas'];
+
+const SOURCE_KEYS: Record<CatalogSourceFilter, MessageKey> = {
+  common: 'searchSourceCommon',
+  all: 'searchSourceAll',
+  logged: 'searchSourceLogged',
+  supermarket: 'searchSourceSupermarket',
+  official: 'searchSourceOfficial',
+  overseas: 'searchSourceOverseas',
+};
 
 export default function SearchScreen() {
   const { dateKey: dateKeyParam } = useLocalSearchParams<{ dateKey?: string }>();
   const dateKey = Array.isArray(dateKeyParam) ? dateKeyParam[0] : dateKeyParam;
   const { customFoods, favouriteFoodIds, verifiedFoodIds } = usePersonalFoods();
   const { entries } = useDiary();
-  const unit = useProfile().profile.energyUnit;
+  const { profile } = useProfile();
+  const unit = profile.energyUnit;
+  const { t, language } = useI18n();
   const foods = useFoodRepository();
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -88,7 +101,8 @@ export default function SearchScreen() {
   const recentFoods = recentIds.map((id) => foodIndex[id]).filter(Boolean) as Food[];
   const scanned = customFoods.filter((food) => food.barcode).slice(-8).reverse();
   const quickFoods = [...new Map([...recentFoods, ...scanned, ...favouriteFoodIds.map((id) => foodIndex[id]).filter(Boolean) as Food[]].map((food) => [food.id, food])).values()].slice(0, 12);
-  const categoryLabel = CATEGORY_TILES.find((tile) => tile.id === category)?.label;
+  const categoryTile = CATEGORY_TILES.find((tile) => tile.id === category);
+  const categoryLabel = categoryTile ? t(categoryTile.labelKey) : undefined;
   const listRef = useRef<FlatList<Food>>(null);
 
   const renderItem = useCallback(({ item }: { item: Food }) => (
@@ -96,82 +110,82 @@ export default function SearchScreen() {
   ), [entries, openFood, verifiedFoodIds]);
 
   const header = <View style={styles.header}>
-    <Text style={styles.title}>记这一餐</Text>
+    <Text style={styles.title}>{t('searchTitle')}</Text>
     <View style={styles.searchBox}>
       <Icon name="search" color={colors.brand} size={20} />
-      <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => incrementLocalMetric(results.length ? 'search_used' : 'search_empty').catch(() => undefined)} placeholder="搜食物、品牌或条码" placeholderTextColor={colors.inkMuted} style={styles.input} autoCapitalize="none" returnKeyType="search" />
+      <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => incrementLocalMetric(results.length ? 'search_used' : 'search_empty').catch(() => undefined)} placeholder={t('searchFoodPlaceholder')} placeholderTextColor={colors.inkMuted} style={styles.input} autoCapitalize="none" returnKeyType="search" />
       {query ? <Pressable onPress={() => setQuery('')} hitSlop={8}><Icon name="close" color={colors.inkMuted} size={18} /></Pressable>
-        : <Pressable onPress={() => go('/scan')} hitSlop={8} accessibilityLabel="扫条码"><Icon name="barcode" color={colors.brand} size={22} /></Pressable>}
+        : <Pressable onPress={() => go('/scan')} hitSlop={8} accessibilityLabel={t('searchScanBarcode')}><Icon name="barcode" color={colors.brand} size={22} /></Pressable>}
     </View>
 
     {!browsing ? <>
       <View style={styles.tools}>
-        <Tile icon="barcode" label="扫码" tint={sourceColors.packaged} onPress={() => go('/scan')} />
-        <Tile icon="sparkle" label="说一句" tint={sourceColors.official} onPress={() => go('/quick-log')} />
-        <Tile icon="camera" label="拍一拍" tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} />
-        <Tile icon="store" label="下馆子" tint={sourceColors.restaurant} onPress={() => go('/restaurant')} />
+        <Tile icon="barcode" label={t('searchScan')} tint={sourceColors.packaged} onPress={() => go('/scan')} />
+        <Tile icon="sparkle" label={t('sayIt')} tint={sourceColors.official} onPress={() => go('/quick-log')} />
+        <Tile icon="camera" label={t('photo')} tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} />
+        <Tile icon="store" label={t('todayEatOut')} tint={sourceColors.restaurant} onPress={() => go('/restaurant')} />
       </View>
 
       {quickFoods.length ? <View style={styles.block}>
-        <Text style={styles.section}>最近和常吃</Text>
+        <Text style={styles.section}>{t('searchRecent')}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
           {quickFoods.map((food) => <Pressable key={food.id} onPress={() => openFood(food.id)} style={({ pressed }) => [styles.quick, pressed && styles.pressed]}>
             <View><FoodThumb food={food} size={48} /><View style={styles.quickMark}><SourceMark kind={sourceKind(food as Food & { custom?: boolean })} /></View></View>
-            <Text style={styles.quickName} numberOfLines={1}>{displayFoodName(food)}</Text>
-            <Text style={styles.quickMeta} numberOfLines={1}>{formatEnergy(nutrientsForServing(food).energyKcal, unit)}</Text>
+            <Text style={styles.quickName} numberOfLines={1}>{displayFoodName(food, language)}</Text>
+            <Text style={styles.quickMeta} numberOfLines={1}>{formatEnergy(nutrientsForServing(food).energyKcal, unit, 0, language)}</Text>
           </Pressable>)}
         </ScrollView>
       </View> : null}
 
       <View style={styles.block}>
-        <Text style={styles.section}>按类找</Text>
+        <Text style={styles.section}>{t('searchByCategory')}</Text>
         <View style={styles.grid}>
-          {CATEGORY_TILES.map((tile) => <Tile key={tile.id} icon={tile.icon} label={tile.label} tint={tile.tint} onPress={() => setCategory(tile.id)} style={styles.gridTile} />)}
+          {CATEGORY_TILES.map((tile) => <Tile key={tile.id} icon={tile.icon} label={t(tile.labelKey)} tint={tile.tint} onPress={() => setCategory(tile.id)} style={styles.gridTile} />)}
         </View>
       </View>
 
       <View style={styles.block}>
-        <Text style={styles.section}>家常菜</Text>
+        <Text style={styles.section}>{t('categoryMixed')}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
           {FEATURED_PHOTO_IDS.map((id) => {
             const food = foodIndex[id];
             if (!food) return null;
             return <Pressable key={id} onPress={() => openFood(id)} style={styles.photoCard}>
               <FoodThumb food={food} size={112} radius={16} />
-              <Text style={styles.quickName} numberOfLines={1}>{displayFoodName(food)}</Text>
-              <Text style={styles.quickMeta}>{formatEnergy(nutrientsForServing(food).energyKcal, unit)}</Text>
+              <Text style={styles.quickName} numberOfLines={1}>{displayFoodName(food, language)}</Text>
+              <Text style={styles.quickMeta}>{formatEnergy(nutrientsForServing(food).energyKcal, unit, 0, language)}</Text>
             </Pressable>;
           })}
         </ScrollView>
       </View>
 
       <View style={styles.otherRow}>
-        <Pill icon="cup" label="奶茶饮品" onPress={() => go('/drink')} />
-        <Pill icon="pen" label="自己录入" onPress={() => go('/custom-food')} />
-        <Pill icon="grid" label="浏览全库" onPress={() => setSource('all')} />
+        <Pill icon="cup" label={t('searchMilkTea')} onPress={() => go('/drink')} />
+        <Pill icon="pen" label={t('searchCustom')} onPress={() => go('/custom-food')} />
+        <Pill icon="grid" label={t('searchBrowseAll')} onPress={() => setSource('all')} />
       </View>
     </> : <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
-        {category !== 'all' ? <Pill icon="close" label={categoryLabel ?? '分类'} active onPress={() => setCategory('all')} /> : null}
-        {SOURCE_CHIPS.map((id) => <Pill key={id} label={catalogSourceFilters.find((item) => item.id === id)?.label ?? id} active={source === id} onPress={() => setSource(id)} />)}
-        {source === 'all' ? <Pill label="全库" active onPress={() => setSource('common')} /> : null}
+        {category !== 'all' ? <Pill icon="close" label={categoryLabel ?? t('searchCategory')} active onPress={() => setCategory('all')} /> : null}
+        {SOURCE_CHIPS.map((id) => <Pill key={id} label={t(SOURCE_KEYS[id])} active={source === id} onPress={() => setSource(id)} />)}
+        {source === 'all' ? <Pill label={t('searchSourceAll')} active onPress={() => setSource('common')} /> : null}
       </ScrollView>
       {mine.length ? <View style={styles.mineCard}>
-        <Text style={styles.groupLabel}>我的食物</Text>
+        <Text style={styles.groupLabel}>{t('searchMine')}</Text>
         {mine.map((food) => <FoodRow key={food.id} food={food} dense onPress={openFood} />)}
       </View> : null}
-      {libraryResults.length ? <Text style={styles.groupLabel}>{debouncedQuery.trim() ? '食物库' : categoryLabel ?? '食物库'}</Text> : null}
+      {libraryResults.length ? <Text style={styles.groupLabel}>{debouncedQuery.trim() ? t('searchLibrary') : categoryLabel ?? t('searchLibrary')}</Text> : null}
     </>}
   </View>;
 
   const empty = browsing && !mine.length ? <View style={styles.empty}>
     <Icon name="search" color={colors.inkMuted} size={28} />
-    <Text style={styles.emptyTitle}>{debouncedQuery.trim() ? `库里没有「${debouncedQuery.trim()}」` : '这里还没有内容'}</Text>
+    <Text style={styles.emptyTitle}>{debouncedQuery.trim() ? t('searchNoMatch', { query: debouncedQuery.trim() }) : t('searchEmptyHere')}</Text>
     {debouncedQuery.trim() ? <>
-      <PrimaryButton label="说一句让 AI 估算" onPress={() => go('/quick-log', { text: debouncedQuery.trim() })} />
+      <PrimaryButton label={t('searchAskAi')} onPress={() => go('/quick-log', { text: debouncedQuery.trim() })} />
       <View style={styles.otherRow}>
-        <Pill icon="store" label="按餐馆菜估算" onPress={() => go('/restaurant', { q: debouncedQuery.trim() })} />
-        <Pill icon="pen" label="自己录入" onPress={() => go('/custom-food')} />
+        <Pill icon="store" label={t('searchRestaurantGuess')} onPress={() => go('/restaurant', { q: debouncedQuery.trim() })} />
+        <Pill icon="pen" label={t('searchCustom')} onPress={() => go('/custom-food')} />
         {supermarketSearchLinks(debouncedQuery.trim()).map((item) => <Pill key={item.id} label={item.label} onPress={() => { void Linking.openURL(item.url); }} />)}
         <Pill label="Open Food Facts" onPress={() => { void Linking.openURL(openFoodFactsSearchUrl(debouncedQuery.trim())); }} />
       </View>
@@ -188,7 +202,7 @@ export default function SearchScreen() {
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
       ListFooterComponent={<View style={styles.footer}>
-        {canLoadMore ? <Pressable onPress={() => setLimit((current) => Math.min(current + PAGE, SEARCH_MAX_RESULTS))} style={styles.moreButton}><Text style={styles.moreText}>再看 {PAGE} 条</Text><Icon name="chevronDown" color={colors.brand} size={16} /></Pressable> : null}
+        {canLoadMore ? <Pressable onPress={() => setLimit((current) => Math.min(current + PAGE, SEARCH_MAX_RESULTS))} style={styles.moreButton}><Text style={styles.moreText}>{t('searchLoadMore', { count: PAGE })}</Text><Icon name="chevronDown" color={colors.brand} size={16} /></Pressable> : null}
       </View>}
       keyboardShouldPersistTaps="handled"
       initialNumToRender={12}

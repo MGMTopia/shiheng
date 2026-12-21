@@ -3,9 +3,10 @@ import { Image, Platform, StyleSheet, Text, View, type ImageStyle, type ImageSou
 import { colors, radii } from '@/constants/theme';
 import { FOOD_PHOTOS, foodPhoto } from '@/data/food-images';
 import { packagedPhotoUrl } from '@/data/packaged-photo';
+import { currentAppLanguage } from '@/i18n/locale';
 import type { Food } from '@/types/nutrition';
 
-type PhotoFood = Pick<Food, 'id' | 'category'> & Partial<Pick<Food, 'barcode' | 'imageUrl' | 'nameZh'>>;
+type PhotoFood = Pick<Food, 'id' | 'category'> & Partial<Pick<Food, 'barcode' | 'imageUrl' | 'nameZh' | 'nameEn'>>;
 
 /** Tile colours by category, used when a food has no real photo of its own. */
 const TILE: Record<Food['category'], { bg: string; fg: string }> = {
@@ -21,6 +22,10 @@ const TILE: Record<Food['category'], { bg: string; fg: string }> = {
 };
 
 function tileGlyph(food: PhotoFood): string {
+  if (currentAppLanguage() === 'en') {
+    const latin = (food.nameEn || food.nameZh)?.trim()[0]?.toUpperCase();
+    return latin && /[A-Z0-9]/.test(latin) ? latin : 'S';
+  }
   const han = food.nameZh?.match(/[\u4e00-\u9fff]/)?.[0];
   return han ?? (food.nameZh?.trim()[0]?.toUpperCase() ?? '食');
 }

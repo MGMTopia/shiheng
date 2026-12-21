@@ -1,5 +1,6 @@
 import type { CustomFoodDraft, FoodCategory, Nutrients } from '@/types/nutrition';
 import { digitsOnly } from '@/domain/gtin';
+import { sanitizePackagedNutrients } from '@/domain/nutrient-quality';
 
 /** Converts an Open Food Facts v2 product payload into a custom-food draft. Pure. */
 
@@ -59,6 +60,8 @@ export function offProductToDraft(barcode: string, product: OffProduct): CustomF
   const nameEn = (product.product_name_en || product.product_name || product.generic_name || '').trim();
   const nameZh = (product.product_name_zh || '').trim();
   if (!nutrients || !(nameEn || nameZh)) return null;
+  const assessed = sanitizePackagedNutrients(nutrients);
+  if (assessed.reject) return null;
   const servingText = product.serving_size ?? '';
   const liquid = /ml|l\b/i.test(servingText || product.quantity || '');
   const servingGrams = n(product.serving_quantity) ?? (Number((servingText.match(/(\d+(?:\.\d+)?)\s*(g|ml)/i) ?? [])[1]) || 100);
@@ -70,7 +73,7 @@ export function offProductToDraft(barcode: string, product: OffProduct): CustomF
     category: guessCategory(product.categories_tags, liquid),
     servingLabel: servingText ? '1 份' : '100 g',
     servingGrams: servingGrams > 0 && servingGrams < 3000 ? servingGrams : 100,
-    nutrientsPer100g: nutrients,
+    nutrientsPer100g: assessed.nutrients,
     tags: ['custom', 'supermarket', 'online-lookup', ...(liquid ? ['drink'] : [])],
     barcode: digitsOnly(barcode),
     brand,

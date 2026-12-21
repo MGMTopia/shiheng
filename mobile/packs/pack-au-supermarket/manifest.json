@@ -1,14 +1,14 @@
 {
   "id": "pack-au-supermarket",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "title": "澳洲超市包装食品包",
   "titleEn": "AU supermarket packaged foods",
   "description": "Open Food Facts Australia 高质量包装食品离线包（约 500–4000 条）。Wi‑Fi 下手动下载，校验后启用。",
   "descriptionEn": "Higher-quality Open Food Facts Australia packaged products for offline barcode/search. Manual Wi‑Fi download only.",
-  "foodCount": 3987,
+  "foodCount": 3829,
   "sha256": {
-    "foods.db": "994984a0284bdb52eab3cd1d94d58e4e4b3104a80ed08c50744f48199a6cd5b4",
-    "pack-au-supermarket-v1.0.1.foods.db.gz": "515ca22cdc63c6a2463a0c6a7405d314b5a0194a170232de6004e5cf1cb327ba"
+    "foods.db": "97a77e9373ab08f820e5c31910c760889962f0f01a8ffe07bca4051168857b40",
+    "pack-au-supermarket-v1.0.2.foods.db.gz": "720c914228989af7040a74221efbdbf40ba384ad98a3df5d62ed4d5dfb929208"
   },
   "licence": "ODbL-1.0",
   "attribution": "Contains information from Open Food Facts (https://openfoodfacts.org/), which is made available under the Open Database License (ODbL 1.0). Product data is community-contributed; always prefer the package label.",
@@ -21,9 +21,9 @@
   "assets": {
     "foodsDb": "foods.db",
     "manifest": "manifest.json",
-    "archive": "pack-au-supermarket-v1.0.1.foods.db.gz"
+    "archive": "pack-au-supermarket-v1.0.2.foods.db.gz"
   },
-  "createdAt": "2026-09-16T02:57:48.857Z",
+  "createdAt": "2026-12-21T09:28:07.284Z",
   "schema": "foods+foods_fts",
   "notes": [
     "Food IDs are au:gtin:<barcode>.",

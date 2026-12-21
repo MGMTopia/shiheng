@@ -13,17 +13,111 @@ import { CUISINES, RESTAURANT_SIZES, restaurantServings } from '@/data/restauran
 import { chainIdForPlace, cuisineIdForPlace, formatDistance, rankPlaces, type Place } from '@/domain/places';
 import { findNearbyPlaces, setCurrentPlace, type PlaceRef } from '@/services/nearby-places';
 import { applyOilLevel, displayFoodName, foodSupportsOilLevel, formatEnergy, nutrientsForServing } from '@/domain/nutrition';
+import { useI18n } from '@/i18n/use-i18n';
 import { useKitchen, usePersonalFoods, useProfile } from '@/store/nutrition-store';
 import type { Food } from '@/types/nutrition';
+
+const CUISINE_EN: Record<string, string> = {
+  cantonese: 'Cantonese cafe', sichuan: 'Sichuan and Hunan home-style', noodles: 'Noodle shops', dumplings: 'Dumplings and breakfast',
+  japanese: 'Japanese', 'korean-sea': 'Korean and Southeast Asian', fastfood: 'Western fast food', cafe: 'Cafe meals',
+};
+const DISH_LABEL_EN: Record<string, string> = {
+  '烧卖（4 个）': 'Siu mai (4)', '春卷（2 条）': 'Spring rolls (2)', '米饭（一碗）': 'Rice (1 bowl)', '日式拉面': 'Japanese ramen',
+  '叻沙': 'Laksa', '水饺（15 个）': 'Boiled dumplings (15)', '小笼包（6 个）': 'Xiaolongbao (6)', '三文鱼握寿司（4 贯）': 'Salmon nigiri (4)',
+  '稻荷寿司（4 个）': 'Inari sushi (4)', '拉面': 'Ramen', '天妇罗拼盘': 'Tempura platter', '三文鱼饭': 'Salmon rice bowl',
+  '石锅拌饭': 'Bibimbap', '炸鸡': 'Fried chicken', '泰式炒河粉': 'Pad Thai', '冬阴功汤': 'Tom yum soup', '椰奶咖喱鸡': 'Coconut chicken curry',
+  '汉堡': 'Burger', '中薯条': 'Medium fries', '炸鸡块': 'Chicken nuggets', '披萨（4 片）': 'Pizza (4 slices)', '烤肉卷饼': 'Kebab wrap',
+  '炸鱼': 'Fried fish', '牛油果吐司': 'Avocado toast',
+};
+const SIZE_EN: Record<string, string> = { small: 'Small', normal: 'Regular', large: 'Large' };
 
 export default function RestaurantScreen() {
   const { q, dateKey } = useLocalSearchParams<{ q?: string; dateKey?: string }>();
   const query = (Array.isArray(q) ? q[0] : q) ?? '';
   const date = Array.isArray(dateKey) ? dateKey[0] : dateKey;
   const { customFoods } = usePersonalFoods();
-  const unit = useProfile().profile.energyUnit;
+  const { profile } = useProfile();
+  const unit = profile.energyUnit;
   const foods = useFoodRepository();
   const { placeVisits } = useKitchen();
+  const { language } = useI18n();
+  const copy = language === 'en' ? {
+    title: 'Eat out',
+    how: 'How is this estimated?',
+    howBody: 'Restaurant serves use typical plate sizes. Home-style dishes use restaurant oil and salt (about 45% more fat and 30% more salt). If a shop publishes numbers, add them as your restaurant dishes and those values are used from then on.',
+    nearby: 'Nearby places',
+    refresh: 'Refresh',
+    look: 'See what’s nearby',
+    lookHint: 'Uses approximate location only (about 1 km) and does not save it',
+    retry: 'Try again',
+    none: 'No restaurants are marked within about 1 km. Pick a cuisine below to estimate.',
+    officialMenu: 'Official menu',
+    pickCuisine: 'Pick a cuisine to estimate',
+    visited: 'Been {count} times',
+    more: 'See {count} more',
+    been: 'Places you’ve been',
+    visitCount: '{name} · {count} times',
+    lastOrder: 'Last order here',
+    chains: 'Chain official menus',
+    chainMenu: '{name} menu',
+    officialData: 'Official data · {date}',
+    similar: 'Close to “{query}”',
+    grams: 'About {grams} g',
+    mine: 'My restaurant dishes',
+    add: 'Add',
+    addAnother: '+ Add another dish here',
+    other: 'Other',
+    mineEmpty: 'Regular shops often publish menu energy (chains and delivery apps). Add them here and the numbers stay accurate.',
+    chainOfficial: '{name} · official nutrition table',
+    cuisineEstimate: 'Estimated as {cuisine}',
+    restaurant: 'restaurant',
+    loading: 'Looking up nearby places on the map. This can take about half a minute when the service is busy…',
+    denied: 'No location permission. Allow it in system settings, or pick a cuisine below.',
+    noLocation: 'Location is unavailable right now. Try later, or pick a cuisine below.',
+    network: 'Map data is unreachable right now. Try again later.',
+  } : {
+    title: '下馆子',
+    how: '怎么估的？',
+    howBody: '按餐馆常见份量估算；家常菜按「餐馆」油盐计（油脂约多 45%、盐约多 30%）。有店家公布的数据，就添加成你的餐馆菜，以后都用准确值。',
+    nearby: '附近的店',
+    refresh: '刷新',
+    look: '看看附近有什么店',
+    lookHint: '只用大致位置（约 1 km），不保存',
+    retry: '再试一次',
+    none: '附近 1 km 内地图上没有标注的餐馆。直接选下面的菜系估算。',
+    officialMenu: '官方菜单',
+    pickCuisine: '选菜系估算',
+    visited: '来过 {count} 次',
+    more: '再看 {count} 家',
+    been: '去过的店',
+    visitCount: '{name} · {count} 次',
+    lastOrder: '上次在这家点的',
+    chains: '连锁店官方菜单',
+    chainMenu: '{name}菜单',
+    officialData: '官方数据 · {date}',
+    similar: '和「{query}」相近',
+    grams: '约 {grams} g',
+    mine: '我的餐馆菜',
+    add: '添加',
+    addAnother: '+ 这家再加一道',
+    other: '其他',
+    mineEmpty: '常去的店有菜单热量（连锁店、外卖平台常见），加进来以后就是准确数据。',
+    chainOfficial: '{name} · 官方营养表',
+    cuisineEstimate: '按{cuisine}估算',
+    restaurant: '餐馆',
+    loading: '正在从地图找附近的店，人多时要等半分钟左右…',
+    denied: '没有位置权限。可以在系统设置里允许，或直接选下面的菜系。',
+    noLocation: '暂时拿不到位置，稍后再试，或直接选下面的菜系。',
+    network: '地图数据暂时连不上，稍后再试。',
+  };
+  const fill = (template: string, params: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
+  const cuisineLabel = (id: string, fallback: string) => language === 'en' ? (CUISINE_EN[id] ?? fallback) : fallback;
+  const dishLabel = (label: string | undefined, food: Food) => {
+    if (!label) return displayFoodName(food, language);
+    return language === 'en' ? (DISH_LABEL_EN[label] ?? displayFoodName(food, language)) : label;
+  };
+  const chainLabel = (chain: { labelZh: string; labelEn: string }) => language === 'en' ? chain.labelEn : chain.labelZh;
+  const sourceDate = (value: string) => language === 'en' ? value.replace('官网产品页', 'official product pages') : value;
   const [cuisineId, setCuisineId] = useState(CUISINES[0].id);
   const [nearby, setNearby] = useState<{ state: 'idle' | 'loading' | 'denied' | 'no-location' | 'network' | 'ok'; places: Place[] }>({ state: 'idle', places: [] });
   const [showAll, setShowAll] = useState(false);
@@ -66,16 +160,16 @@ export default function RestaurantScreen() {
   });
   const chainMenu = chain ? chainFoods.filter((food) => food.tags.includes(chain.id)) : [];
   const nearbyMessage: Record<string, string> = {
-    loading: '正在从地图找附近的店，人多时要等半分钟左右…',
-    denied: '没有位置权限。可以在系统设置里允许，或直接选下面的菜系。',
-    'no-location': '暂时拿不到位置，稍后再试，或直接选下面的菜系。',
-    network: '地图数据暂时连不上，稍后再试。',
+    loading: copy.loading,
+    denied: copy.denied,
+    'no-location': copy.noLocation,
+    network: copy.network,
   };
 
   return <Screen>
     <View style={styles.head}>
-      <Text style={styles.title}>下馆子</Text>
-      <Reveal label="怎么估的？">按餐馆常见份量估算；家常菜按「餐馆」油盐计（油脂约多 45%、盐约多 30%）。有店家公布的数据，就添加成你的餐馆菜，以后都用准确值。</Reveal>
+      <Text style={styles.title}>{copy.title}</Text>
+      <Reveal label={copy.how}>{copy.howBody}</Reveal>
     </View>
 
     {place ? <Card style={styles.placeCard}>
@@ -84,55 +178,55 @@ export default function RestaurantScreen() {
       </View>
       <View style={styles.flex}>
         <Text style={styles.placeName} numberOfLines={1}>{place.name}</Text>
-        <Text style={styles.dishMeta}>{chain ? `${chain.labelZh} · 官方营养表` : `按${CUISINES.find((item) => item.id === cuisineId)?.label ?? '餐馆'}估算`}{visit ? ` · 来过 ${visit.count} 次` : ''}</Text>
+        <Text style={styles.dishMeta}>{chain ? fill(copy.chainOfficial, { name: chainLabel(chain) }) : fill(copy.cuisineEstimate, { cuisine: cuisineLabel(cuisineId, CUISINES.find((item) => item.id === cuisineId)?.label ?? copy.restaurant) })}{visit ? ` · ${fill(copy.visited, { count: visit.count })}` : ''}</Text>
       </View>
       <Pressable onPress={() => choosePlace(null)} hitSlop={10}><Icon name="close" color={colors.inkMuted} size={20} /></Pressable>
     </Card> : <View style={styles.block}>
       <View style={styles.between}>
-        <Text style={styles.section}>附近的店</Text>
-        {nearby.state === 'ok' ? <Pressable onPress={lookNearby} hitSlop={8}><Text style={styles.link}>刷新</Text></Pressable> : null}
+        <Text style={styles.section}>{copy.nearby}</Text>
+        {nearby.state === 'ok' ? <Pressable onPress={lookNearby} hitSlop={8}><Text style={styles.link}>{copy.refresh}</Text></Pressable> : null}
       </View>
       {nearby.state === 'idle' ? <Pressable onPress={lookNearby} style={({ pressed }) => [styles.locate, pressed && styles.pressed]}>
         <View style={styles.locateIcon}><Icon name="pin" color={colors.brand} size={22} /></View>
         <View style={styles.flex}>
-          <Text style={styles.placeName}>看看附近有什么店</Text>
-          <Text style={styles.dishMeta}>只用大致位置（约 1 km），不保存</Text>
+          <Text style={styles.placeName}>{copy.look}</Text>
+          <Text style={styles.dishMeta}>{copy.lookHint}</Text>
         </View>
         <Icon name="chevronRight" color={colors.inkMuted} size={18} />
       </Pressable> : null}
       {nearby.state !== 'idle' && nearby.state !== 'ok' ? <Card style={styles.notice}>
         <Text style={styles.empty}>{nearbyMessage[nearby.state]}</Text>
-        {nearby.state !== 'loading' ? <Pill icon="pin" label="再试一次" onPress={lookNearby} /> : null}
+        {nearby.state !== 'loading' ? <Pill icon="pin" label={copy.retry} onPress={lookNearby} /> : null}
       </Card> : null}
-      {nearby.state === 'ok' && !ranked.length ? <Card><Text style={styles.empty}>附近 1 km 内地图上没有标注的餐馆。直接选下面的菜系估算。</Text></Card> : null}
+      {nearby.state === 'ok' && !ranked.length ? <Card><Text style={styles.empty}>{copy.none}</Text></Card> : null}
       {ranked.length ? <Card style={styles.list}>
         {(showAll ? ranked : ranked.slice(0, 6)).map((item) => {
           const ref = fromPlace(item);
           const itemChain = chainById(ref.chainId);
-          const cuisine = CUISINES.find((entry) => entry.id === ref.cuisineId);
+          const cuisineItem = CUISINES.find((entry) => entry.id === ref.cuisineId);
           return <Pressable key={item.id} onPress={() => choosePlace(ref)} style={({ pressed }) => [styles.placeRow, pressed && styles.pressed]}>
-            <View style={[styles.placeIcon, { backgroundColor: itemChain ? sourceColors.packaged.bg : cuisine?.tint.bg ?? colors.surfaceMuted }]}>
-              <Icon name={itemChain ? itemChain.icon : cuisine?.icon ?? 'store'} color={itemChain ? sourceColors.packaged.fg : cuisine?.tint.fg ?? colors.inkMuted} size={18} />
+            <View style={[styles.placeIcon, { backgroundColor: itemChain ? sourceColors.packaged.bg : cuisineItem?.tint.bg ?? colors.surfaceMuted }]}>
+              <Icon name={itemChain ? itemChain.icon : cuisineItem?.icon ?? 'store'} color={itemChain ? sourceColors.packaged.fg : cuisineItem?.tint.fg ?? colors.inkMuted} size={18} />
             </View>
             <View style={styles.flex}>
               <Text style={styles.rowName} numberOfLines={1}>{ref.name}</Text>
-              <Text style={styles.dishMeta} numberOfLines={1}>{formatDistance(item.distanceM)} · {itemChain ? '官方菜单' : cuisine?.label ?? '选菜系估算'}</Text>
+              <Text style={styles.dishMeta} numberOfLines={1}>{formatDistance(item.distanceM)} · {itemChain ? copy.officialMenu : cuisineItem ? cuisineLabel(cuisineItem.id, cuisineItem.label) : copy.pickCuisine}</Text>
             </View>
-            {item.visit ? <Pill label={`来过 ${item.visit.count} 次`} tone={sourceColors.official} /> : null}
+            {item.visit ? <Pill label={fill(copy.visited, { count: item.visit.count })} tone={sourceColors.official} /> : null}
           </Pressable>;
         })}
-        {ranked.length > 6 && !showAll ? <Pressable onPress={() => setShowAll(true)} style={styles.more}><Text style={styles.link}>再看 {ranked.length - 6} 家</Text></Pressable> : null}
+        {ranked.length > 6 && !showAll ? <Pressable onPress={() => setShowAll(true)} style={styles.more}><Text style={styles.link}>{fill(copy.more, { count: ranked.length - 6 })}</Text></Pressable> : null}
       </Card> : null}
       {nearby.state !== 'ok' && placeVisits.length ? <>
-        <Text style={styles.sub}>去过的店</Text>
+        <Text style={styles.sub}>{copy.been}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cuisines}>
-          {placeVisits.slice(0, 10).map((item) => <Pill key={item.placeId} icon="store" label={`${item.name} · ${item.count} 次`} onPress={() => choosePlace({ placeId: item.placeId, name: item.name, cuisineId: item.cuisineId, chainId: item.chainId })} />)}
+          {placeVisits.slice(0, 10).map((item) => <Pill key={item.placeId} icon="store" label={fill(copy.visitCount, { name: item.name, count: item.count })} onPress={() => choosePlace({ placeId: item.placeId, name: item.name, cuisineId: item.cuisineId, chainId: item.chainId })} />)}
         </ScrollView>
       </> : null}
     </View>}
 
     {visit && visitFoods ? <View style={styles.block}>
-      <Text style={styles.section}>上次在这家点的</Text>
+      <Text style={styles.section}>{copy.lastOrder}</Text>
       <Card style={styles.list}>{[...visit.foods].sort((a, b) => b.count - a.count).slice(0, 5).map((item) => {
         const food = visitFoods[item.foodId];
         return food ? <FoodRow key={item.foodId} food={food} dense onPress={() => open(food, item.servings, false)} /> : null;
@@ -140,13 +234,13 @@ export default function RestaurantScreen() {
     </View> : null}
 
     {!place ? <View style={styles.block}>
-      <Text style={styles.section}>连锁店官方菜单</Text>
+      <Text style={styles.section}>{copy.chains}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cuisines}>
         {CHAINS.map((item) => {
           const active = chainView === item.id;
           return <Pressable key={item.id} onPress={() => setChainView(active ? undefined : item.id)} style={[styles.cuisine, active && { borderColor: sourceColors.packaged.fg, backgroundColor: sourceColors.packaged.bg }]}>
             <View style={[styles.cuisineIcon, { backgroundColor: active ? colors.surface : sourceColors.packaged.bg }]}><Icon name={item.icon} color={sourceColors.packaged.fg} size={20} /></View>
-            <Text style={[styles.cuisineText, active && { color: sourceColors.packaged.fg }]} numberOfLines={1}>{item.labelZh}</Text>
+            <Text style={[styles.cuisineText, active && { color: sourceColors.packaged.fg }]} numberOfLines={1}>{chainLabel(item)}</Text>
           </Pressable>;
         })}
       </ScrollView>
@@ -154,16 +248,16 @@ export default function RestaurantScreen() {
 
     {chain ? <View style={styles.block}>
       <View style={styles.between}>
-        <Text style={styles.section}>{chain.labelZh}菜单</Text>
-        <Text style={styles.dishMeta}>官方数据 · {chain.sourceDate}</Text>
+        <Text style={styles.section}>{fill(copy.chainMenu, { name: chainLabel(chain) })}</Text>
+        <Text style={styles.dishMeta}>{fill(copy.officialData, { date: sourceDate(chain.sourceDate) })}</Text>
       </View>
       <View style={styles.grid}>
         {chainMenu.map((food) => {
           const nutrients = nutrientsForServing(food);
           return <Pressable key={food.id} onPress={() => open(food, 1, false)} style={({ pressed }) => [styles.dish, pressed && styles.pressed]}>
-            <Text style={styles.dishName} numberOfLines={2}>{chainDishName(chain, food.nameZh)}</Text>
-            <Text style={styles.dishMeta} numberOfLines={1}>{food.nameEn}</Text>
-            <Text style={styles.dishEnergy}>{formatEnergy(nutrients.energyKcal, unit)}</Text>
+            <Text style={styles.dishName} numberOfLines={2}>{language === 'en' ? food.nameEn : chainDishName(chain, food.nameZh)}</Text>
+            {language !== 'en' || food.nameZh === food.nameEn ? <Text style={styles.dishMeta} numberOfLines={1}>{food.nameEn}</Text> : null}
+            <Text style={styles.dishEnergy}>{formatEnergy(nutrients.energyKcal, unit, 0, language)}</Text>
             <MacroBar nutrients={nutrients} height={4} style={styles.dishBar} />
           </Pressable>;
         })}
@@ -171,12 +265,12 @@ export default function RestaurantScreen() {
     </View> : <>
     <View style={styles.sizes}>{RESTAURANT_SIZES.map((item) => (
       <Pressable key={item.id} onPress={() => setSize(item.id)} style={[styles.size, size === item.id && styles.sizeActive]}>
-        <Text style={[styles.sizeText, size === item.id && styles.sizeTextActive]}>{item.label}</Text>
+        <Text style={[styles.sizeText, size === item.id && styles.sizeTextActive]}>{language === 'en' ? SIZE_EN[item.id] : item.label}</Text>
       </Pressable>
     ))}</View>
 
     {query && searchHits.length ? <View style={styles.block}>
-      <Text style={styles.section}>和「{query}」相近</Text>
+      <Text style={styles.section}>{fill(copy.similar, { query })}</Text>
       <Card style={styles.list}>{searchHits.map((food) => <FoodRow key={food.id} food={food} dense onPress={() => open(food, 1)} />)}</Card>
     </View> : null}
 
@@ -185,7 +279,7 @@ export default function RestaurantScreen() {
         const active = item.id === cuisineId;
         return <Pressable key={item.id} onPress={() => setCuisineId(item.id)} style={[styles.cuisine, active && { borderColor: item.tint.fg, backgroundColor: item.tint.bg }]}>
           <View style={[styles.cuisineIcon, { backgroundColor: active ? colors.surface : item.tint.bg }]}><Icon name={item.icon} color={item.tint.fg} size={20} /></View>
-          <Text style={[styles.cuisineText, active && { color: item.tint.fg }]}>{item.label}</Text>
+          <Text style={[styles.cuisineText, active && { color: item.tint.fg }]}>{cuisineLabel(item.id, item.label)}</Text>
         </Pressable>;
       })}
     </ScrollView>
@@ -199,9 +293,9 @@ export default function RestaurantScreen() {
         const nutrients = applyOilLevel(base, 'restaurant', foodSupportsOilLevel(food));
         return <Pressable key={`${dish.foodId}-${dish.label ?? ''}`} onPress={() => open(food, servings)} style={({ pressed }) => [styles.dish, pressed && styles.pressed]}>
           <FoodThumb food={food} size={56} />
-          <Text style={styles.dishName} numberOfLines={1}>{dish.label ?? displayFoodName(food)}</Text>
-          <Text style={styles.dishEnergy}>{formatEnergy(nutrients.energyKcal, unit)}</Text>
-          <Text style={styles.dishMeta}>约 {Math.round(dish.grams * factor)} g</Text>
+          <Text style={styles.dishName} numberOfLines={1}>{dishLabel(dish.label, food)}</Text>
+          <Text style={styles.dishEnergy}>{formatEnergy(nutrients.energyKcal, unit, 0, language)}</Text>
+          <Text style={styles.dishMeta}>{fill(copy.grams, { grams: Math.round(dish.grams * factor) })}</Text>
           <MacroBar nutrients={nutrients} height={4} style={styles.dishBar} />
         </Pressable>;
       })}
@@ -211,16 +305,16 @@ export default function RestaurantScreen() {
 
     <View style={styles.block}>
       <View style={styles.between}>
-        <Text style={styles.section}>我的餐馆菜</Text>
-        <Pill icon="plus" label="添加" tone={sourceColors.restaurant} onPress={() => router.push({ pathname: '/custom-food', params: { restaurant: '1' } })} />
+        <Text style={styles.section}>{copy.mine}</Text>
+        <Pill icon="plus" label={copy.add} tone={sourceColors.restaurant} onPress={() => router.push({ pathname: '/custom-food', params: { restaurant: '1' } })} />
       </View>
       {mine.length ? shops.map((shop) => <Card key={shop} style={styles.list}>
         <View style={styles.shopHead}>
-          <Text style={styles.shop}>{shop}</Text>
-          <Pressable onPress={() => router.push({ pathname: '/custom-food', params: { restaurant: '1', shop: shop === '其他' ? '' : shop } })} hitSlop={8}><Text style={styles.link}>+ 这家再加一道</Text></Pressable>
+          <Text style={styles.shop}>{shop === '其他' ? copy.other : shop}</Text>
+          <Pressable onPress={() => router.push({ pathname: '/custom-food', params: { restaurant: '1', shop: shop === '其他' ? '' : shop } })} hitSlop={8}><Text style={styles.link}>{copy.addAnother}</Text></Pressable>
         </View>
         {mine.filter((food) => (food.brand || '其他') === shop).map((food) => <FoodRow key={food.id} food={food} dense onPress={() => open(food, 1)} />)}
-      </Card>) : <Card><Text style={styles.empty}>常去的店有菜单热量（连锁店、外卖平台常见），加进来以后就是准确数据。</Text></Card>}
+      </Card>) : <Card><Text style={styles.empty}>{copy.mineEmpty}</Text></Card>}
     </View>
   </Screen>;
 }

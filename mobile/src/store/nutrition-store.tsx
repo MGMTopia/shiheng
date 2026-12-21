@@ -10,11 +10,14 @@ import {
   DIARY_STORAGE_KEY,
   LAST_BACKUP_KEY,
   KITCHEN_STORAGE_KEY,
+  MIGRATION_COMPLETE_KEY,
   PERSONAL_FOODS_STORAGE_KEY,
   PROFILE_STORAGE_KEY,
   RECIPES_STORAGE_KEY,
+  SLICE_STORAGE_KEYS,
   STORAGE_KEY,
   createKeyedSerialWriter,
+  createSliceWriteStatus,
   defaultProfile,
   emptySnapshot,
   parseSplitPersistedState,
@@ -22,7 +25,10 @@ import {
   type PersistedSnapshot,
   type RestoreError,
 } from '@/domain/persisted-state';
-import { incrementLocalMetric } from '@/services/local-metrics';
+import { defaultFirstName, deviceAppLanguage, rememberAppLanguage } from '@/i18n/locale';
+import { clearAiSettings } from '@/services/ai-settings';
+import { setStoredItem } from '@/services/device-storage';
+import { clearLocalMetrics, incrementLocalMetric } from '@/services/local-metrics';
 
 export { defaultProfile };
 
@@ -50,12 +56,14 @@ export type SessionStore = {
   loadState: LoadState;
   loadError: RestoreError | 'read-failed' | null;
   lastBackupAt: string | null;
+  writeError: boolean;
   replaceSnapshot: (snapshot: PersistedSnapshot) => void;
   currentSnapshot: () => PersistedSnapshot;
   markBackupSaved: (exportedAt: string) => void;
   startFreshAfterFailure: () => Promise<void>;
   retryLoad: () => void;
-  clearAllPersonalData: () => void;
+  retryPersist: () => void;
+  clearAllPersonalData: () => Promise<void>;
 };
 
 export type DiaryStore = {
@@ -147,15 +155,19 @@ export function NutritionProvider({ children }: PropsWithChildren) {
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [loadError, setLoadError] = useState<RestoreError | 'read-failed' | null>(null);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const [writeError, setWriteError] = useState(false);
   const [undoLabel, setUndoLabel] = useState<string | null>(null);
   const writable = useRef(false);
   const pendingUndo = useRef<FoodLogEntry[] | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const writer = useRef(createKeyedSerialWriter((key, value) => AsyncStorage.setItem(key, value)));
+  const writer = useRef(createKeyedSerialWriter((key, value) => setStoredItem(key, value)));
+  const writeStatus = useRef(createSliceWriteStatus());
   const snapshotRef = useRef<PersistedSnapshot>(emptySnapshot());
   const legacyCleared = useRef(false);
+  const writtenSlices = useRef(new Set<string>());
 
   const applySnapshot = (snapshot: PersistedSnapshot) => {
+    rememberAppLanguage(snapshot.profile.language);
     setEntries(snapshot.entries);
     setProfile(snapshot.profile);
     setCustomFoods(snapshot.customFoods);
@@ -196,10 +208,12 @@ export function NutritionProvider({ children }: PropsWithChildren) {
       AsyncStorage.getItem(RECIPES_STORAGE_KEY),
       AsyncStorage.getItem(KITCHEN_STORAGE_KEY),
       AsyncStorage.getItem(LAST_BACKUP_KEY),
-    ]).then(([legacy, diary, profileRaw, personalFoods, recipesRaw, kitchenRaw, backupAt]) => {
+      AsyncStorage.getItem(MIGRATION_COMPLETE_KEY),
+    ]).then(([legacy, diary, profileRaw, personalFoods, recipesRaw, kitchenRaw, backupAt, migrationComplete]) => {
       if (!active) return;
       const restored = parseSplitPersistedState({
         legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw, kitchen: kitchenRaw,
+        migrationComplete: migrationComplete === 'done',
       });
       if (!restored.writable) {
         writable.current = false;
@@ -208,7 +222,17 @@ export function NutritionProvider({ children }: PropsWithChildren) {
         incrementLocalMetric('storage_recovery').catch(() => undefined);
         return;
       }
-      applySnapshot(restored.snapshot);
+      const snapshot = restored.status === 'empty'
+        ? {
+            ...restored.snapshot,
+            profile: {
+              ...restored.snapshot.profile,
+              language: deviceAppLanguage(),
+              firstName: defaultFirstName(deviceAppLanguage()),
+            },
+          }
+        : restored.snapshot;
+      applySnapshot(snapshot);
       setLastBackupAt(backupAt);
       writable.current = true;
       setLoadError(null);
@@ -226,16 +250,29 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     return () => { active = false; };
   }, []);
 
+  const finishMigrationIfReady = useCallback(async () => {
+    if (legacyCleared.current) return;
+    if (writtenSlices.current.size < SLICE_STORAGE_KEYS.length) return;
+    const reads = await Promise.all(SLICE_STORAGE_KEYS.map((key) => AsyncStorage.getItem(key)));
+    if (reads.some((value) => !value)) return;
+    await AsyncStorage.setItem(MIGRATION_COMPLETE_KEY, 'done');
+    await AsyncStorage.removeItem(STORAGE_KEY);
+    legacyCleared.current = true;
+  }, []);
+
   const persistSlice = useCallback((key: string, value: string) => {
     if (loadState !== 'ready' || !writable.current) return;
-    writer.current.enqueue(key, value).then(() => {
-      if (legacyCleared.current) return;
-      legacyCleared.current = true;
-      return AsyncStorage.removeItem(STORAGE_KEY);
+    writer.current.enqueue(key, value).then(async () => {
+      writtenSlices.current.add(key);
+      writeStatus.current.markSuccess(key);
+      setWriteError(writeStatus.current.hasFailure());
+      await finishMigrationIfReady();
     }).catch(() => {
+      writeStatus.current.markFailure(key);
+      setWriteError(true);
       incrementLocalMetric('storage_write_failed').catch(() => undefined);
     });
-  }, [loadState]);
+  }, [finishMigrationIfReady, loadState]);
 
   useEffect(() => {
     persistSlice(DIARY_STORAGE_KEY, serializePersistedSlices(snapshotRef.current).diary);
@@ -276,6 +313,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     loadState,
     loadError,
     lastBackupAt,
+    writeError,
     replaceSnapshot: (snapshot) => {
       applySnapshot(snapshot);
       writable.current = true;
@@ -317,9 +355,11 @@ export function NutritionProvider({ children }: PropsWithChildren) {
         AsyncStorage.getItem(RECIPES_STORAGE_KEY),
         AsyncStorage.getItem(KITCHEN_STORAGE_KEY),
         AsyncStorage.getItem(LAST_BACKUP_KEY),
-      ]).then(([legacy, diary, profileRaw, personalFoods, recipesRaw, kitchenRaw, backupAt]) => {
+        AsyncStorage.getItem(MIGRATION_COMPLETE_KEY),
+      ]).then(([legacy, diary, profileRaw, personalFoods, recipesRaw, kitchenRaw, backupAt, migrationComplete]) => {
         const restored = parseSplitPersistedState({
           legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw, kitchen: kitchenRaw,
+          migrationComplete: migrationComplete === 'done',
         });
         if (!restored.writable) {
           writable.current = false;
@@ -338,8 +378,27 @@ export function NutritionProvider({ children }: PropsWithChildren) {
         setLoadState('failed');
       });
     },
-    clearAllPersonalData: () => applySnapshot(emptySnapshot()),
-  }), [loadState, loadError, lastBackupAt]);
+    retryPersist: () => {
+      if (loadState !== 'ready' || !writable.current) return;
+      const slices = serializePersistedSlices(snapshotRef.current);
+      persistSlice(DIARY_STORAGE_KEY, slices.diary);
+      persistSlice(PROFILE_STORAGE_KEY, slices.profile);
+      persistSlice(PERSONAL_FOODS_STORAGE_KEY, slices.personalFoods);
+      persistSlice(RECIPES_STORAGE_KEY, slices.recipes);
+      persistSlice(KITCHEN_STORAGE_KEY, slices.kitchen);
+    },
+    clearAllPersonalData: async () => {
+      applySnapshot(emptySnapshot());
+      setLastBackupAt(null);
+      await Promise.all([
+        AsyncStorage.removeItem(LAST_BACKUP_KEY).catch(() => undefined),
+        AsyncStorage.removeItem('@shiheng/feedback/v1').catch(() => undefined),
+        AsyncStorage.removeItem('shiheng.nearbyPlace').catch(() => undefined),
+        clearLocalMetrics().catch(() => undefined),
+        clearAiSettings().catch(() => undefined),
+      ]);
+    },
+  }), [loadState, loadError, lastBackupAt, persistSlice, writeError]);
 
   const diaryValue = useMemo<DiaryStore>(() => ({
     entries,
@@ -420,7 +479,10 @@ export function NutritionProvider({ children }: PropsWithChildren) {
 
   const profileValue = useMemo<ProfileStore>(() => ({
     profile,
-    updateProfile: setProfile,
+    updateProfile: (next) => {
+      rememberAppLanguage(next.language);
+      setProfile(next);
+    },
   }), [profile]);
 
   const personalFoodsValue = useMemo<PersonalFoodsStore>(() => ({

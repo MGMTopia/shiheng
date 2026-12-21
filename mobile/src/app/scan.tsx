@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { appAlert } from '@/components/app-alert';
 import { Icon } from '@/components/icons';
 import { Card, Notice, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
 import { FoodRow } from '@/components/food-row';
@@ -12,7 +13,9 @@ import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { digitsOnly, validGtin } from '@/domain/gtin';
 import { openFoodFactsProductUrl, supermarketSearchLinks } from '@/domain/external-links';
-import { aiConfigured, useAiSettings } from '@/services/ai-settings';
+import { sanitizePackagedNutrients } from '@/domain/nutrient-quality';
+import { useI18n } from '@/i18n/use-i18n';
+import { aiConfigured, saveAiSettings, useAiSettings } from '@/services/ai-settings';
 import { lookupBarcodeOnline } from '@/services/online-lookup';
 import { usePersonalFoods } from '@/store/nutrition-store';
 
@@ -27,6 +30,7 @@ export default function ScanScreen() {
   const { customFoods, createCustomFood } = usePersonalFoods();
   const foods = useFoodRepository();
   const settings = useAiSettings();
+  const { t, language } = useI18n();
   const [permission, requestPermission] = useCameraPermissions();
   const [manual, setManual] = useState('');
   const [message, setMessage] = useState('');
@@ -39,10 +43,34 @@ export default function ScanScreen() {
 
   useEffect(() => () => { if (picking) cancelScan(); }, [picking]);
 
+  const lookupOnline = async (code: string) => {
+    setPhase({ kind: 'online', code });
+    const result = await lookupBarcodeOnline(code, language);
+    if (result.status === 'found') {
+      const assessed = sanitizePackagedNutrients(result.draft.nutrientsPer100g);
+      if (assessed.reject) {
+        setPhase({ kind: 'miss', code, reason: t('scanMissNoNutrition', { name: result.draft.nameEn || result.draft.nameZh }) });
+        return;
+      }
+      const food = createCustomFood({ ...result.draft, nutrientsPer100g: assessed.nutrients }, {
+        type: 'label', label: 'Open Food Facts community product data (saved on this device after lookup)', region: 'AU',
+        confidence: 'estimate', updatedAt: new Date().toISOString().slice(0, 10), dataset: 'open-food-facts',
+      });
+      open(food.id);
+      return;
+    }
+    setPhase({
+      kind: 'miss', code,
+      reason: result.status === 'no-nutrition' ? t('scanMissNoNutrition', { name: result.name ?? (t('scanMissTitle')) })
+        : result.status === 'error' ? result.message
+        : t('scanMissNone'),
+    });
+  };
+
   const lookup = async (raw: string) => {
     const code = digitsOnly(raw);
     if (code.length < 8) {
-      setMessage('请输入至少 8 位数字条码。');
+      setMessage(t('scanNeedDigits'));
       locked.current = false;
       return;
     }
@@ -58,25 +86,16 @@ export default function ScanScreen() {
       return;
     }
     if (!settings.onlineBarcodeLookup) {
-      setPhase({ kind: 'miss', code, reason: '本机库里没有这件商品（联网查询已关闭）。' });
+      appAlert(t('scanAskOnlineTitle'), t('scanAskOnlineBody'), [
+        { text: t('scanAskNever'), style: 'cancel', onPress: () => setPhase({ kind: 'miss', code, reason: t('scanMissLocalOff') }) },
+        { text: t('scanAskOnce'), onPress: () => { void lookupOnline(code); } },
+        { text: t('scanAskAlways'), onPress: () => {
+          void saveAiSettings({ ...settings, onlineBarcodeLookup: true }).then(() => lookupOnline(code));
+        } },
+      ]);
       return;
     }
-    setPhase({ kind: 'online', code });
-    const result = await lookupBarcodeOnline(code);
-    if (result.status === 'found') {
-      const food = createCustomFood(result.draft, {
-        type: 'label', label: 'Open Food Facts 社区商品数据（联网查到后存在本机）', region: 'AU',
-        confidence: 'estimate', updatedAt: new Date().toISOString().slice(0, 10), dataset: 'open-food-facts',
-      });
-      open(food.id);
-      return;
-    }
-    setPhase({
-      kind: 'miss', code,
-      reason: result.status === 'no-nutrition' ? `公共商品库有「${result.name ?? '这件商品'}」，但没有营养数据。`
-        : result.status === 'error' ? result.message
-        : '本机和公共商品库都没有这件商品。',
-    });
+    await lookupOnline(code);
   };
 
   const onBarcodeScanned = ({ data }: { data: string }) => {
@@ -95,32 +114,32 @@ export default function ScanScreen() {
   const aiReady = aiConfigured(settings);
 
   return <Screen>
-    <View><Text style={styles.title}>{picking ? '扫条码' : '扫一扫'}</Text><Text style={styles.subtitle}>{picking ? '对准包装条码，读到后自动填回。' : '本机 → 公共商品库 → 拍营养表建档。存过一次，下次秒中。'}</Text></View>
+    <View><Text style={styles.title}>{picking ? t('scanPickTitle') : t('scanTitle')}</Text><Text style={styles.subtitle}>{picking ? t('scanPickSubtitle') : t('scanSubtitle')}</Text></View>
 
     {phase.kind === 'online' ? <Card style={styles.center}>
       <ActivityIndicator color={colors.brand} />
-      <Text style={styles.body}>本机没有 {phase.code}，正在联网查询…</Text>
+      <Text style={styles.body}>{t('scanOnlineWait', { code: phase.code })}</Text>
     </Card> : null}
 
     {phase.kind === 'miss' ? <Card style={styles.gap}>
-      <Text style={styles.missTitle}>没找到这件商品</Text>
-      <Text style={styles.hint}>{phase.reason} 条码 {phase.code}{validGtin(phase.code) ? '' : '（校验位不对，可能扫错了）'}</Text>
+      <Text style={styles.missTitle}>{t('scanMissTitle')}</Text>
+      <Text style={styles.hint}>{phase.reason} {phase.code}{validGtin(phase.code) ? '' : t('scanChecksum')}</Text>
       {aiReady
-        ? <PrimaryButton label="拍营养成分表，AI 自动建档" onPress={() => router.replace({ pathname: '/custom-food', params: { barcode: phase.code, photo: '1' } })} />
-        : <Notice tone="warn">设置免费 AI Key 后，可以拍营养表自动建档，不用手抄。</Notice>}
-      <SecondaryButton label="手动填写营养表" onPress={() => router.replace({ pathname: '/custom-food', params: { barcode: phase.code } })} />
+        ? <PrimaryButton label={t('scanPhotoAi')} onPress={() => router.replace({ pathname: '/custom-food', params: { barcode: phase.code, photo: '1' } })} />
+        : <Notice tone="warn">{t('scanNeedAi')}</Notice>}
+      <SecondaryButton label={t('scanManual')} onPress={() => router.replace({ pathname: '/custom-food', params: { barcode: phase.code } })} />
       {supermarketSearchLinks(phase.code).map((item) => (
-        <SecondaryButton key={item.id} label={`在 ${item.label} 搜这个条码`} onPress={() => { void Linking.openURL(item.url); }} />
+        <SecondaryButton key={item.id} label={t('scanSearchStore', { store: item.label })} onPress={() => { void Linking.openURL(item.url); }} />
       ))}
-      <SecondaryButton label="在 Open Food Facts 查看" onPress={() => { void Linking.openURL(openFoodFactsProductUrl(phase.code)); }} />
-      {!aiReady ? <SecondaryButton label="设置 AI 助手" onPress={() => router.push('/ai-settings')} /> : null}
-      <Pressable onPress={rescan} style={styles.rescan}><Text style={styles.link}>扫下一件</Text></Pressable>
+      <SecondaryButton label={t('scanOpenOff')} onPress={() => { void Linking.openURL(openFoodFactsProductUrl(phase.code)); }} />
+      {!aiReady ? <SecondaryButton label={t('scanSetupAi')} onPress={() => router.push('/ai-settings')} /> : null}
+      <Pressable onPress={rescan} style={styles.rescan}><Text style={styles.link}>{t('scanNext')}</Text></Pressable>
     </Card> : null}
 
     {phase.kind === 'scanning' && Platform.OS !== 'web' && !permission?.granted ? (
       <Card>
-        <Text style={styles.body}>扫描需要相机权限，只用于读取包装条码。</Text>
-        <PrimaryButton label={permission?.canAskAgain === false ? '请在系统设置中打开相机' : '允许使用相机'} onPress={() => { void requestPermission(); }} />
+        <Text style={styles.body}>{t('scanNeedCamera')}</Text>
+        <PrimaryButton label={permission?.canAskAgain === false ? t('scanCameraSettings') : t('scanAllowCamera')} onPress={() => { void requestPermission(); }} />
       </Card>
     ) : null}
     {showCamera ? (
@@ -140,26 +159,26 @@ export default function ScanScreen() {
     ) : null}
 
     {phase.kind === 'scanning' ? <Card>
-      <Text style={styles.label}>扫不出来？手动输入条码</Text>
+      <Text style={styles.label}>{t('scanManualLabel')}</Text>
       <View style={styles.manualRow}>
         <TextInput
           value={manual}
           onChangeText={setManual}
-          placeholder="例如 9300652010794"
+          placeholder="9300652010794"
           placeholderTextColor={colors.inkMuted}
           keyboardType="number-pad"
           style={styles.input}
           autoCapitalize="none"
           onSubmitEditing={() => { void lookup(manual); }}
         />
-        <Pressable onPress={() => { void lookup(manual); }} style={styles.lookup}><Text style={styles.lookupText}>查找</Text></Pressable>
+        <Pressable onPress={() => { void lookup(manual); }} style={styles.lookup}><Text style={styles.lookupText}>{t('scanLookup')}</Text></Pressable>
       </View>
       {message ? <Text style={styles.message}>{message}</Text> : null}
-      <Text style={styles.hint}>{settings.onlineBarcodeLookup ? '联网查询已开启：只发送条码数字。' : '联网查询已关闭，可在「我的 → AI 助手与联网查询」打开。'}</Text>
+      <Text style={styles.hint}>{settings.onlineBarcodeLookup ? t('scanOnlineOn') : t('scanOnlineOff')}</Text>
     </Card> : null}
 
     {phase.kind === 'scanning' && !picking && scannedFoods.length ? <View style={styles.gap}>
-      <Text style={styles.label}>扫过的商品</Text>
+      <Text style={styles.label}>{t('scanRecent')}</Text>
       <Card style={styles.list}>{scannedFoods.map((food) => <View key={food.id}>
         <FoodRow food={food} dense onPress={open} />
         {food.barcode ? <View style={styles.code}><BarcodeView code={food.barcode} height={28} /></View> : null}

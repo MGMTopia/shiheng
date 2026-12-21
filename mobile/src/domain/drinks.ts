@@ -46,15 +46,17 @@ export function adjustDrink(template: DrinkTemplate, sugarId: string, toppingIds
   };
 }
 
-export function drinkDraft(template: DrinkTemplate, sugarId: string, toppingIds: string[], sizeMl = template.servingMl): CustomFoodDraft {
+export function drinkDraft(template: DrinkTemplate, sugarId: string, toppingIds: string[], sizeMl = template.servingMl, language: 'zh' | 'en' = 'zh'): CustomFoodDraft {
   const adjusted = adjustDrink(template, sugarId, toppingIds, sizeMl);
   const per100 = sizeMl > 0 ? 100 / sizeMl : 1;
+  const sugar = SUGAR_LEVELS.find((item) => item.id === sugarId) ?? SUGAR_LEVELS[2];
+  const toppingLabelEn = DRINK_TOPPINGS.filter((item) => toppingIds.includes(item.id)).map((item) => item.labelEn).join(' + ');
   return {
     nameZh: adjusted.label,
-    nameEn: template.nameEn,
+    nameEn: `${template.nameEn} · ${sugar.labelEn}${toppingLabelEn ? ` · ${toppingLabelEn}` : ''}`,
     aliases: [...template.aliases, sugarId],
     category: 'drink',
-    servingLabel: `1 杯（${sizeMl} ml）`,
+    servingLabel: language === 'en' ? `1 cup (${sizeMl} ml)` : `1 杯（${sizeMl} ml）`,
     servingGrams: sizeMl,
     nutrientsPer100g: {
       energyKcal: adjusted.nutrients.energyKcal * per100,

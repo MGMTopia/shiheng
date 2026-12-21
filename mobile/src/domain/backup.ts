@@ -54,20 +54,21 @@ export function serializeBackupFile(snapshot: PersistedSnapshot, exportedAt = ne
   return JSON.stringify(createBackupFile(snapshot, exportedAt), null, 2);
 }
 
-export function inspectBackup(raw: string | null | undefined): BackupInspectResult {
+export function inspectBackup(raw: string | null | undefined, language: 'zh' | 'en' = 'zh'): BackupInspectResult {
+  const en = language === 'en';
   if (raw == null || raw.trim() === '') {
-    return { ok: false, error: '备份文件是空的。' };
+    return { ok: false, error: en ? 'The backup file is empty.' : '备份文件是空的。' };
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return { ok: false, error: '备份文件不是有效的 JSON。' };
+    return { ok: false, error: en ? 'The backup file is not valid JSON.' : '备份文件不是有效的 JSON。' };
   }
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { ok: false, error: '备份文件格式不正确。' };
+    return { ok: false, error: en ? 'The backup file format is not valid.' : '备份文件格式不正确。' };
   }
 
   const payload = parsed as Record<string, unknown>;
@@ -76,19 +77,19 @@ export function inspectBackup(raw: string | null | undefined): BackupInspectResu
     : payload;
   const restored = parsePersistedState(JSON.stringify(nested));
   if (restored.status === 'error') {
-    return { ok: false, error: restored.error === 'invalid-json' ? '备份文件已损坏。' : '备份文件不是食衡记录格式。' };
+    return { ok: false, error: restored.error === 'invalid-json' ? (en ? 'The backup file is damaged.' : '备份文件已损坏。') : (en ? 'The backup file is not a Shiheng record format.' : '备份文件不是食衡记录格式。') };
   }
 
   const dates = restored.snapshot.entries.map((entry) => localDateKey(new Date(entry.recordedAt))).sort();
   const warnings: string[] = [];
   if (payload.kind != null && payload.kind !== BACKUP_KIND) {
-    warnings.push('文件不是标准食衡备份，已按本机记录格式尝试读取。');
+    warnings.push(en ? 'The file is not a standard Shiheng backup. It was read as on-device records.' : '文件不是标准食衡备份，已按本机记录格式尝试读取。');
   }
   if (restored.dropped.entries || restored.dropped.customFoods || restored.dropped.recipes || restored.dropped.ids) {
-    warnings.push('部分条目无法通过校验，恢复时会被跳过。');
+    warnings.push(en ? 'Some rows failed checks and will be skipped on restore.' : '部分条目无法通过校验，恢复时会被跳过。');
   }
   if (!restored.snapshot.entries.length && !restored.snapshot.customFoods.length && !restored.snapshot.recipes.length) {
-    warnings.push('这个备份几乎是空的。');
+    warnings.push(en ? 'This backup is almost empty.' : '这个备份几乎是空的。');
   }
 
   const snapshot = restored.snapshot;
@@ -135,7 +136,7 @@ export function describeBackupPreview(preview: BackupPreview): string {
   ].join('\n');
 }
 
-export function diaryToCsv(entries: FoodLogEntry[], foodsById: Record<string, Food>): string {
+export function diaryToCsv(entries: FoodLogEntry[], foodsById: Record<string, Food>, language: 'zh' | 'en' = 'zh'): string {
   const header = [
     'date', 'meal', 'foodId', 'nameZh', 'nameEn', 'servings', 'servingGrams',
     'portionShare', 'sharedWith', 'oilLevel', 'energyKcal', 'proteinG', 'fatG', 'carbsG', 'fibreG', 'sodiumMg', 'source',
@@ -147,9 +148,11 @@ export function diaryToCsv(entries: FoodLogEntry[], foodsById: Record<string, Fo
       const intake = food ? entryIntake(food, entry) : null;
       return [
         localDateKey(new Date(entry.recordedAt)),
-        mealLabels[entry.meal] ?? entry.meal,
+        language === 'en'
+          ? ({ breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' }[entry.meal] ?? entry.meal)
+          : (mealLabels[entry.meal] ?? entry.meal),
         entry.foodId,
-        csvCell(food ? displayFoodName(food) : entry.foodId),
+        csvCell(food ? displayFoodName(food, language) : entry.foodId),
         csvCell(food?.nameEn ?? ''),
         entry.servings,
         food ? food.servingGrams * entry.servings : '',

@@ -43,6 +43,26 @@ assert.equal(Number(meta.total), foods.length, '数据库食品总数应与 Type
 assert.equal(foodCount, foods.length, 'foods 表行数应与源数据一致');
 assert.equal(meta.sourceHash, sourceHash, '数据库 sourceHash 应与当前源数据一致；请运行 pnpm catalog:build');
 assert.equal(Number(meta.featured), featuredFoods.length, '常用条目数量应一致');
+assert.equal(catalogMeta.counts.total, foods.length, 'catalogMeta.counts.total 应与实际目录一致');
+assert.equal(catalogMeta.counts.featured, featuredFoods.length, 'catalogMeta.counts.featured 应与常用条目一致');
+assert.equal(catalogMeta.counts.supermarket, foods.filter((food) => food.source.dataset === 'open-food-facts').length, 'catalogMeta.counts.supermarket 应与超市包装条数一致');
 assert.ok(meta.builtAt, '应记录生成时间');
+
+const highSodium = foods.filter((food) => (food.nutrientsPer100g.sodiumMg ?? 0) > 40000);
+assert.equal(highSodium.length, 0, `主库仍有钠超过 40000 mg 的条目：${highSodium.map((food) => food.id).join(', ')}`);
+
+const packPath = join(mobileRoot, 'packs', 'pack-au-supermarket', 'foods.db');
+if (existsSync(packPath)) {
+  const pack = new DatabaseSync(packPath, { readOnly: true });
+  const packFoods = pack.prepare('SELECT json FROM foods').all().map((row) => JSON.parse(row.json));
+  pack.close();
+  const packHigh = packFoods.filter((food) => (food.nutrientsPer100g?.sodiumMg ?? 0) > 40000);
+  const packMacro = packFoods.filter((food) => {
+    const n = food.nutrientsPer100g ?? {};
+    return (n.proteinG ?? 0) + (n.fatG ?? 0) + (n.carbsG ?? 0) > 105;
+  });
+  assert.equal(packHigh.length, 0, `资料包仍有钠超过 40000 mg 的条目：${packHigh.map((food) => food.barcode).join(', ')}`);
+  assert.equal(packMacro.length, 0, `资料包仍有宏量营养素合计超过 105 g 的条目：${packMacro.map((food) => food.barcode).join(', ')}`);
+}
 
 console.log(`Catalog check passed: ${foods.length} foods, ${catalogMeta.version}, ${sourceHash.slice(0, 12)}…`);

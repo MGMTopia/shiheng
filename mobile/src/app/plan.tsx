@@ -8,17 +8,19 @@ import { Pill } from '@/components/viz';
 import { colors, radii, sourceColors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { mergedRecipes } from '@/data/recipes';
-import { googleMapsSearchUrl, shoppingListShareText, supermarketSearchLinks } from '@/domain/external-links';
-import { displayFoodName, formatEnergy, mealLabels, nutrientsForServing, recipeEnergyPerServe } from '@/domain/nutrition';
-import { AISLE_LABELS, PLAN_AVOID_LABELS, autofillWeek, buildShoppingList, dishAvoidTags } from '@/domain/shopping';
+import { googleMapsSearchUrl, supermarketSearchLinks } from '@/domain/external-links';
+import { displayFoodName, formatEnergy, nutrientsForServing, recipeEnergyPerServe } from '@/domain/nutrition';
+import { AISLE_LABELS, autofillWeek, buildShoppingList, dishAvoidTags } from '@/domain/shopping';
+import { useI18n } from '@/i18n/use-i18n';
 import { useKitchen, usePersonalFoods, useProfile, useRecipes } from '@/store/nutrition-store';
-import type { Food, MealType, PlanAvoid, Weekday } from '@/types/nutrition';
+import type { Food, MealType, PlanAvoid, Recipe, Weekday } from '@/types/nutrition';
 
-const DAYS: { id: Weekday; zh: string }[] = [
-  { id: 1, zh: '一' }, { id: 2, zh: '二' }, { id: 3, zh: '三' }, { id: 4, zh: '四' }, { id: 5, zh: '五' }, { id: 6, zh: '六' }, { id: 0, zh: '日' },
+const DAYS: { id: Weekday; zh: string; en: string }[] = [
+  { id: 1, zh: '一', en: 'Mon' }, { id: 2, zh: '二', en: 'Tue' }, { id: 3, zh: '三', en: 'Wed' }, { id: 4, zh: '四', en: 'Thu' },
+  { id: 5, zh: '五', en: 'Fri' }, { id: 6, zh: '六', en: 'Sat' }, { id: 0, zh: '日', en: 'Sun' },
 ];
 const MEALS: MealType[] = ['breakfast', 'lunch', 'dinner'];
-const AVOIDS = Object.keys(PLAN_AVOID_LABELS) as PlanAvoid[];
+const AVOIDS: PlanAvoid[] = ['beef', 'pork', 'chicken', 'lamb', 'seafood', 'spicy'];
 type PickTab = 'dish' | 'set' | 'mine';
 
 export default function PlanScreen() {
@@ -27,6 +29,57 @@ export default function PlanScreen() {
   const { customFoods } = usePersonalFoods();
   const unit = useProfile().profile.energyUnit;
   const foods = useFoodRepository();
+  const { t, language } = useI18n();
+  const copy = language === 'en' ? {
+    filled: '{filled} / 21 meals planned · tap a cell to change',
+    people: 'How many people',
+    fillLunchDinner: 'Fill empty lunches and dinners',
+    planLunchDinner: 'Plan lunches and dinners',
+    clearPlan: 'Clear and start again',
+    longPress: 'Long-press a cell to clear',
+    pickTitle: '{day} {meal}',
+    clear: 'Clear',
+    dishTab: 'Dishes',
+    setTab: 'Meal sets',
+    mineTab: 'My recipes',
+    filter: 'Filter dish names',
+    mineEmpty: 'Create a recipe or save a meal from the diary, and it will show up here.',
+    shopping: 'Shopping list',
+    peopleServes: ' · {people} people',
+    share: 'Share',
+    shoppingEmpty: 'Plan a few meals and the ingredients appear here, grouped by supermarket aisle.',
+    findShop: 'Find a nearby supermarket on the map',
+    avoidBeef: 'No beef', avoidPork: 'No pork', avoidChicken: 'No chicken', avoidLamb: 'No lamb', avoidSeafood: 'No seafood', avoidSpicy: 'No spicy food',
+    shareTitle: 'Shiheng shopping list',
+  } : {
+    filled: '已排 {filled} / 21 餐 · 点格子换菜',
+    people: '几个人吃',
+    fillLunchDinner: '补满空着的午晚餐',
+    planLunchDinner: '一键排好午晚餐',
+    clearPlan: '清空重排',
+    longPress: '长按格子清除',
+    pickTitle: '周{day}{meal}吃什么',
+    clear: '清除',
+    dishTab: '单道菜',
+    setTab: '套餐',
+    mineTab: '我的菜谱',
+    filter: '筛选菜名',
+    mineEmpty: '在「菜谱」里新建或从日志存一餐，就会出现在这里。',
+    shopping: '购物清单',
+    peopleServes: ' · {people} 人份',
+    share: '分享',
+    shoppingEmpty: '排好几餐，需要买的食材会按超市分区出现在这里。',
+    findShop: '地图找附近超市',
+    avoidBeef: '不吃牛', avoidPork: '不吃猪', avoidChicken: '不吃鸡', avoidLamb: '不吃羊', avoidSeafood: '不吃海鲜', avoidSpicy: '不吃辣',
+    shareTitle: '食衡购物清单',
+  };
+  const fill = (template: string, params: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
+  const mealLabel = (meal: MealType) => t(meal);
+  const dayLabel = (day: typeof DAYS[number]) => language === 'en' ? day.en : `周${day.zh}`;
+  const recipeName = (recipe: Recipe) => language === 'en' ? (recipe.nameEn || recipe.nameZh) : recipe.nameZh;
+  const avoidLabel: Record<PlanAvoid, string> = {
+    beef: copy.avoidBeef, pork: copy.avoidPork, chicken: copy.avoidChicken, lamb: copy.avoidLamb, seafood: copy.avoidSeafood, spicy: copy.avoidSpicy,
+  };
   const allRecipes = useMemo(() => mergedRecipes(recipes), [recipes]);
   const dishes = useMemo(() => foods.listCompositeDishes(customFoods), [customFoods, foods]);
   const [cell, setCell] = useState<{ weekday: Weekday; meal: MealType } | null>(null);
@@ -47,10 +100,33 @@ export default function PlanScreen() {
   }, {});
   const slotAt = (weekday: Weekday, meal: MealType) => weekPlan.slots.find((slot) => slot.weekday === weekday && slot.meal === meal);
   const filled = weekPlan.slots.length;
+  const needle = filter.trim().toLowerCase();
 
-  const visibleDishes = dishes.filter((dish) => !dishAvoidTags(dish).some((tag) => avoid.includes(tag)) && (!filter || dish.nameZh.includes(filter)));
+  const visibleDishes = dishes.filter((dish) => !dishAvoidTags(dish).some((tag) => avoid.includes(tag)) && (!needle || `${dish.nameZh} ${dish.nameEn} ${displayFoodName(dish, language)}`.toLowerCase().includes(needle)));
   const mine = allRecipes.filter((recipe) => recipe.id.startsWith('household-'));
   const sets = allRecipes.filter((recipe) => !recipe.id.startsWith('household-'));
+  const slotName = (slot: { recipeId?: string; foodId?: string; label: string }) => {
+    if (slot.foodId) {
+      const food = foodIndex[slot.foodId] ?? dishes.find((dish) => dish.id === slot.foodId);
+      if (food) return displayFoodName(food, language);
+    }
+    if (slot.recipeId) {
+      const recipe = allRecipes.find((item) => item.id === slot.recipeId);
+      if (recipe) return recipeName(recipe);
+    }
+    return slot.label;
+  };
+  const shoppingName = (item: { nameZh: string; nameEn: string }) => language === 'en' ? (item.nameEn || item.nameZh) : item.nameZh;
+  const shareShopping = () => {
+    const message = [
+      copy.shareTitle,
+      ...shopping.map((item) => {
+        const name = item.nameEn || item.nameZh;
+        return `- ${shoppingName(item)} ${Math.round(item.grams)}g\n  Woolworths: ${supermarketSearchLinks(name)[0].url}\n  Coles: ${supermarketSearchLinks(name)[1].url}\n  Aldi: ${supermarketSearchLinks(name)[2].url}`;
+      }),
+    ].join('\n');
+    void Share.share({ message });
+  };
 
   const choose = (slot: { recipeId?: string; foodId?: string; label: string }) => {
     if (!cell) return;
@@ -61,33 +137,33 @@ export default function PlanScreen() {
 
   return <Screen>
     <View style={styles.head}>
-      <Text style={styles.title}>本周菜单</Text>
-      <Text style={styles.meta}>已排 {filled} / 21 餐 · 点格子换菜</Text>
+      <Text style={styles.title}>{t('stackPlan')}</Text>
+      <Text style={styles.meta}>{fill(copy.filled, { filled })}</Text>
     </View>
 
     <Card style={styles.prefs}>
       <View style={styles.between}>
-        <Text style={styles.label}>几个人吃</Text>
+        <Text style={styles.label}>{copy.people}</Text>
         <View style={styles.stepper}>
           <Pressable onPress={() => setPlanPrefs({ people: Math.max(1, people - 1) })} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
           <Text style={styles.stepValue}>{people}</Text>
           <Pressable onPress={() => setPlanPrefs({ people: Math.min(12, people + 1) })} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
         </View>
       </View>
-      <View style={styles.wrap}>{AVOIDS.map((tag) => <Pill key={tag} label={PLAN_AVOID_LABELS[tag]} active={avoid.includes(tag)} onPress={() => toggleAvoid(tag)} />)}</View>
+      <View style={styles.wrap}>{AVOIDS.map((tag) => <Pill key={tag} label={avoidLabel[tag]} active={avoid.includes(tag)} onPress={() => toggleAvoid(tag)} />)}</View>
       <View style={styles.wrap}>
-        <Pill icon="shuffle" label={filled ? '补满空着的午晚餐' : '一键排好午晚餐'} tone={sourceColors.official} onPress={() => replacePlanSlots(autofillWeek(weekPlan, dishes, Date.now()))} />
-        {filled ? <Pill icon="close" label="清空重排" onPress={() => replacePlanSlots([])} /> : null}
+        <Pill icon="shuffle" label={filled ? copy.fillLunchDinner : copy.planLunchDinner} tone={sourceColors.official} onPress={() => replacePlanSlots(autofillWeek(weekPlan, dishes, Date.now()))} />
+        {filled ? <Pill icon="close" label={copy.clearPlan} onPress={() => replacePlanSlots([])} /> : null}
       </View>
     </Card>
 
     <View style={styles.grid}>
       <View style={styles.gridRow}>
         <View style={styles.dayCell} />
-        {MEALS.map((meal) => <Text key={meal} style={styles.mealHead}>{mealLabels[meal]}</Text>)}
+        {MEALS.map((meal) => <Text key={meal} style={styles.mealHead}>{mealLabel(meal)}</Text>)}
       </View>
       {DAYS.map((day) => <View key={day.id} style={styles.gridRow}>
-        <Text style={styles.dayCell}>周{day.zh}</Text>
+        <Text style={styles.dayCell}>{dayLabel(day)}</Text>
         {MEALS.map((meal) => {
           const slot = slotAt(day.id, meal);
           const active = cell?.weekday === day.id && cell.meal === meal;
@@ -95,46 +171,46 @@ export default function PlanScreen() {
           return <Pressable key={meal} onPress={() => setCell(active ? null : { weekday: day.id, meal })} onLongPress={() => slot && clearPlanSlot(day.id, meal)} style={[styles.slot, slot && styles.slotFilled, active && styles.slotActive]}>
             {slot ? <>
               {food ? <FoodThumb food={food} size={22} /> : <Icon name="book" color={colors.brand} size={16} />}
-              <Text style={styles.slotText} numberOfLines={2}>{slot.label}</Text>
+              <Text style={styles.slotText} numberOfLines={2}>{slotName(slot)}</Text>
             </> : <Icon name="plus" color={colors.inkMuted} size={16} />}
           </Pressable>;
         })}
       </View>)}
-      <Text style={styles.hint}>长按格子清除</Text>
+      <Text style={styles.hint}>{copy.longPress}</Text>
     </View>
 
     {cell ? <Card style={styles.picker}>
       <View style={styles.between}>
-        <Text style={styles.label}>周{DAYS.find((day) => day.id === cell.weekday)?.zh}{mealLabels[cell.meal]}吃什么</Text>
-        {slotAt(cell.weekday, cell.meal) ? <Pressable onPress={() => { clearPlanSlot(cell.weekday, cell.meal); setCell(null); }}><Text style={styles.link}>清除</Text></Pressable> : null}
+        <Text style={styles.label}>{fill(copy.pickTitle, { day: language === 'en' ? (DAYS.find((day) => day.id === cell.weekday)?.en ?? '') : (DAYS.find((day) => day.id === cell.weekday)?.zh ?? ''), meal: mealLabel(cell.meal) })}</Text>
+        {slotAt(cell.weekday, cell.meal) ? <Pressable onPress={() => { clearPlanSlot(cell.weekday, cell.meal); setCell(null); }}><Text style={styles.link}>{copy.clear}</Text></Pressable> : null}
       </View>
-      <View style={styles.tabs}>{([['dish', '单道菜'], ['set', '套餐'], ['mine', '我的菜谱']] as const).map(([id, label]) => (
+      <View style={styles.tabs}>{([['dish', copy.dishTab], ['set', copy.setTab], ['mine', copy.mineTab]] as const).map(([id, label]) => (
         <Pressable key={id} onPress={() => setTab(id)} style={[styles.tab, tab === id && styles.tabActive]}><Text style={[styles.tabText, tab === id && styles.tabTextActive]}>{label}</Text></Pressable>
       ))}</View>
       {tab === 'dish' ? <>
-        <TextInput value={filter} onChangeText={setFilter} placeholder="筛选菜名" placeholderTextColor={colors.inkMuted} style={styles.input} />
+        <TextInput value={filter} onChangeText={setFilter} placeholder={copy.filter} placeholderTextColor={colors.inkMuted} style={styles.input} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-          {visibleDishes.slice(0, 40).map((dish) => <DishChip key={dish.id} dish={dish} unit={unit} onPress={() => choose({ foodId: dish.id, label: dish.nameZh })} />)}
+          {visibleDishes.slice(0, 40).map((dish) => <DishChip key={dish.id} dish={dish} unit={unit} language={language} onPress={() => choose({ foodId: dish.id, label: dish.nameZh })} />)}
         </ScrollView>
       </> : null}
       {tab !== 'dish' ? (tab === 'set' ? sets : mine).map((recipe) => (
         <Pressable key={recipe.id} onPress={() => choose({ recipeId: recipe.id, label: recipe.nameZh })} style={styles.recipeRow}>
-          <Text style={styles.recipeName}>{recipe.nameZh}</Text>
-          <Text style={styles.meta}>{formatEnergy(recipeEnergyPerServe(recipe, foodIndex), unit)}</Text>
+          <Text style={styles.recipeName}>{recipeName(recipe)}</Text>
+          <Text style={styles.meta}>{formatEnergy(recipeEnergyPerServe(recipe, foodIndex), unit, 0, language)}</Text>
         </Pressable>
       )) : null}
-      {tab === 'mine' && !mine.length ? <Text style={styles.meta}>在「菜谱」里新建或从日志存一餐，就会出现在这里。</Text> : null}
+      {tab === 'mine' && !mine.length ? <Text style={styles.meta}>{copy.mineEmpty}</Text> : null}
     </Card> : null}
 
     <View style={styles.between}>
-      <Text style={styles.section}>购物清单{people > 1 ? ` · ${people} 人份` : ''}</Text>
-      {shopping.length ? <Pressable onPress={() => { void Share.share({ message: shoppingListShareText(shopping) }); }}><Text style={styles.link}>分享</Text></Pressable> : null}
+      <Text style={styles.section}>{copy.shopping}{people > 1 ? fill(copy.peopleServes, { people }) : ''}</Text>
+      {shopping.length ? <Pressable onPress={shareShopping}><Text style={styles.link}>{copy.share}</Text></Pressable> : null}
     </View>
-    {shopping.length === 0 ? <Card><Text style={styles.meta}>排好几餐，需要买的食材会按超市分区出现在这里。</Text></Card> : Object.entries(grouped).map(([aisle, items]) => (
+    {shopping.length === 0 ? <Card><Text style={styles.meta}>{copy.shoppingEmpty}</Text></Card> : Object.entries(grouped).map(([aisle, items]) => (
       <Card key={aisle} style={styles.aisle}>
-        <Text style={styles.aisleTitle}>{AISLE_LABELS[aisle as keyof typeof AISLE_LABELS].zh}</Text>
+        <Text style={styles.aisleTitle}>{AISLE_LABELS[aisle as keyof typeof AISLE_LABELS][language]}</Text>
         {items.map((item) => <View key={item.key} style={styles.shopRow}>
-          <Text style={styles.item}>{item.nameZh}</Text>
+          <Text style={styles.item}>{shoppingName(item)}</Text>
           <Text style={styles.grams}>{item.grams >= 1000 ? `${(item.grams / 1000).toFixed(1)} kg` : `${item.grams} g`}</Text>
         </View>)}
         <View style={styles.wrap}>{supermarketSearchLinks(items[0]?.nameEn || items[0]?.nameZh || '').map((store) => (
@@ -142,15 +218,15 @@ export default function PlanScreen() {
         ))}</View>
       </Card>
     ))}
-    {shopping.length ? <Pill icon="search" label="地图找附近超市" onPress={() => { void Linking.openURL(googleMapsSearchUrl('supermarket')); }} /> : null}
+    {shopping.length ? <Pill icon="search" label={copy.findShop} onPress={() => { void Linking.openURL(googleMapsSearchUrl('supermarket')); }} /> : null}
   </Screen>;
 }
 
-function DishChip({ dish, unit, onPress }: { dish: Food; unit: 'kj' | 'kcal'; onPress: () => void }) {
+function DishChip({ dish, unit, language, onPress }: { dish: Food; unit: 'kj' | 'kcal'; language: 'zh' | 'en'; onPress: () => void }) {
   return <Pressable onPress={onPress} style={({ pressed }) => [styles.dish, pressed && styles.pressed]}>
     <FoodThumb food={dish} size={52} />
-    <Text style={styles.dishName} numberOfLines={1}>{displayFoodName(dish)}</Text>
-    <Text style={styles.meta}>{formatEnergy(nutrientsForServing(dish).energyKcal, unit)}</Text>
+    <Text style={styles.dishName} numberOfLines={1}>{displayFoodName(dish, language)}</Text>
+    <Text style={styles.meta}>{formatEnergy(nutrientsForServing(dish).energyKcal, unit, 0, language)}</Text>
   </Pressable>;
 }
 

@@ -6,26 +6,51 @@ import { colors, spacing } from '@/constants/theme';
 import { DRINK_TEMPLATES, DRINK_TOPPINGS, SUGAR_LEVELS } from '@/data/drink-templates';
 import { adjustDrink, drinkDraft } from '@/domain/drinks';
 import { formatEnergy, formatNumber, suggestedMealSlot } from '@/domain/nutrition';
+import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile } from '@/store/nutrition-store';
 
 export default function DrinkScreen() {
   const { createCustomFood } = usePersonalFoods();
   const { addEntry } = useDiary();
   const { profile } = useProfile();
+  const { language } = useI18n();
+  const copy = language === 'en' ? {
+    title: 'Milk tea and drinks',
+    subtitle: 'Pick a cup, then adjust sugar and toppings. Values are estimates so you can compare orders.',
+    sugar: 'Sugar',
+    toppings: 'Toppings',
+    sugarLine: 'Sugar about {sugar} g · added sugar about {added} g',
+    hint: 'The unsweetened base and toppings use common recipes. Brands vary a lot. Prefer the pack nutrition panel when there is one.',
+    compare: 'Want to compare with another cup?',
+    log: 'Log this cup · {energy}',
+  } : {
+    title: '奶茶和饮品',
+    subtitle: '先选一杯，再调糖度和配料。数值是估算，方便比较不同点法。',
+    sugar: '糖度',
+    toppings: '配料',
+    sugarLine: '糖约 {sugar} g · 添加糖约 {added} g',
+    hint: '无糖底和配料都按常见配方估算。品牌差异会很大，包装有营养表时以包装为准。',
+    compare: '想和另一杯比一比？',
+    log: '记入这一杯 · {energy}',
+  };
+  const fill = (template: string, params: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
   const [drinkId, setDrinkId] = useState(DRINK_TEMPLATES[0].id);
   const [sugarId, setSugarId] = useState('30');
   const [toppings, setToppings] = useState<string[]>([]);
   const template = DRINK_TEMPLATES.find((item) => item.id === drinkId) ?? DRINK_TEMPLATES[0];
   const adjusted = useMemo(() => adjustDrink(template, sugarId, toppings), [sugarId, template, toppings]);
+  const sugar = SUGAR_LEVELS.find((item) => item.id === sugarId) ?? SUGAR_LEVELS[2];
+  const toppingLabel = DRINK_TOPPINGS.filter((item) => toppings.includes(item.id)).map((item) => language === 'en' ? item.labelEn : item.label).join('+');
+  const resultLabel = `${language === 'en' ? template.nameEn : template.nameZh} · ${language === 'en' ? sugar.labelEn : sugar.label}${toppingLabel ? ` · ${toppingLabel}` : ''}`;
 
   const toggleTopping = (id: string) => {
     setToppings((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   };
 
   const logDrink = () => {
-    const created = createCustomFood(drinkDraft(template, sugarId, toppings), {
+    const created = createCustomFood(drinkDraft(template, sugarId, toppings, template.servingMl, language), {
       type: 'recipe',
-      label: '按糖度和配料估算的饮品，不是实验室实测。',
+      label: language === 'en' ? 'Drink estimated from sugar level and toppings, not a laboratory assay.' : '按糖度和配料估算的饮品，不是实验室实测。',
       region: 'AU/CN',
       confidence: 'estimate',
       updatedAt: new Date().toISOString().slice(0, 10),
@@ -35,27 +60,27 @@ export default function DrinkScreen() {
     router.replace('/(tabs)');
   };
 
-  return <Screen footer={<PrimaryButton label={`记入这一杯 · ${formatEnergy(adjusted.nutrients.energyKcal, profile.energyUnit)}`} onPress={logDrink} />}>
+  return <Screen footer={<PrimaryButton label={fill(copy.log, { energy: formatEnergy(adjusted.nutrients.energyKcal, profile.energyUnit, 0, language) })} onPress={logDrink} />}>
     <View>
-      <Text style={styles.title}>奶茶和饮品</Text>
-      <Text style={styles.subtitle}>先选一杯，再调糖度和配料。数值是估算，方便比较不同点法。</Text>
+      <Text style={styles.title}>{copy.title}</Text>
+      <Text style={styles.subtitle}>{copy.subtitle}</Text>
     </View>
-    <View style={styles.chips}>{DRINK_TEMPLATES.map((item) => <Chip key={item.id} label={profile.language === 'en' ? item.nameEn : item.nameZh} active={item.id === drinkId} onPress={() => setDrinkId(item.id)} />)}</View>
+    <View style={styles.chips}>{DRINK_TEMPLATES.map((item) => <Chip key={item.id} label={language === 'en' ? item.nameEn : item.nameZh} active={item.id === drinkId} onPress={() => setDrinkId(item.id)} />)}</View>
     <Card style={styles.gap}>
-      <Text style={styles.label}>糖度</Text>
-      <View style={styles.chips}>{SUGAR_LEVELS.map((item) => <Chip key={item.id} label={profile.language === 'en' ? item.labelEn : item.label} active={item.id === sugarId} onPress={() => setSugarId(item.id)} />)}</View>
+      <Text style={styles.label}>{copy.sugar}</Text>
+      <View style={styles.chips}>{SUGAR_LEVELS.map((item) => <Chip key={item.id} label={language === 'en' ? item.labelEn : item.label} active={item.id === sugarId} onPress={() => setSugarId(item.id)} />)}</View>
     </Card>
     <Card style={styles.gap}>
-      <Text style={styles.label}>配料</Text>
-      <View style={styles.chips}>{DRINK_TOPPINGS.map((item) => <Chip key={item.id} label={profile.language === 'en' ? item.labelEn : item.label} active={toppings.includes(item.id)} onPress={() => toggleTopping(item.id)} />)}</View>
+      <Text style={styles.label}>{copy.toppings}</Text>
+      <View style={styles.chips}>{DRINK_TOPPINGS.map((item) => <Chip key={item.id} label={language === 'en' ? item.labelEn : item.label} active={toppings.includes(item.id)} onPress={() => toggleTopping(item.id)} />)}</View>
     </Card>
     <Card style={styles.gap}>
-      <Text style={styles.result}>{adjusted.label}</Text>
-      <Text style={styles.energy}>{formatEnergy(adjusted.nutrients.energyKcal, profile.energyUnit)}</Text>
-      <Text style={styles.meta}>糖约 {formatNumber(adjusted.nutrients.sugarG, 1)} g · 添加糖约 {formatNumber(adjusted.sugarG, 1)} g</Text>
-      <Text style={styles.hint}>无糖底和配料都按常见配方估算。品牌差异会很大，包装有营养表时以包装为准。</Text>
+      <Text style={styles.result}>{resultLabel}</Text>
+      <Text style={styles.energy}>{formatEnergy(adjusted.nutrients.energyKcal, profile.energyUnit, 0, language)}</Text>
+      <Text style={styles.meta}>{fill(copy.sugarLine, { sugar: formatNumber(adjusted.nutrients.sugarG, 1, language), added: formatNumber(adjusted.sugarG, 1, language) })}</Text>
+      <Text style={styles.hint}>{copy.hint}</Text>
     </Card>
-    <Pressable onPress={() => router.push('/compare')}><Text style={styles.link}>想和另一杯比一比？</Text></Pressable>
+    <Pressable onPress={() => router.push('/compare')}><Text style={styles.link}>{copy.compare}</Text></Pressable>
   </Screen>;
 }
 

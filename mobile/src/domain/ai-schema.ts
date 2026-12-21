@@ -59,6 +59,13 @@ const SHARED_RULES = [
   '份量按澳洲/中国家庭常见份量估计：一碗米饭约 150–200 克，一杯奶茶约 500 毫升，一份外卖盒饭约 450 克。',
 ].join('\n');
 
+const SHARED_RULES_EN = [
+  'You help households in Australia log everyday meals. Give general estimates only, never medical advice.',
+  'Return one JSON object only. No markdown and no explanation.',
+  'Give nutrients per 100 g (or per 100 ml for drinks). Sodium is mg, other nutrients g, energy kcal. Use null for unknown values; do not invent 0.',
+  'Use common Australian/Chinese household portions: a bowl of rice is about 150–200 g, a cup of milk tea about 500 ml, a takeaway box about 450 g.',
+].join('\n');
+
 export const MEAL_PARSE_SYSTEM = `${SHARED_RULES}
 任务：把用户描述（文字或照片）拆成逐项食物。
 - 合菜/一桌菜：按用户说的人数或“我吃了多少”估算**用户本人**实际吃下的克数。
@@ -86,9 +93,53 @@ export const DISHES_SYSTEM = `${SHARED_RULES}
 - tags 从 ["快手","带饭","清淡","高蛋白","多蔬菜","少盐","下饭"] 里选。
 输出格式：{"dishes":[{"nameZh":"","nameEn":"","servings":数字,"minutes":数字,"ingredients":[{"name":"","grams":数字}],"steps":[""],"perServingGrams":数字,"per100g":${NUTRIENT_JSON},"why":"","tags":[""]}]}`;
 
-export function mealParsePrompt(text: string, hasPhoto: boolean): string {
+export const MEAL_PARSE_SYSTEM_EN = `${SHARED_RULES_EN}
+Task: split the user's description (text or photo) into foods.
+- Shared dishes: estimate the grams this person actually ate.
+- Milk tea/coffee should reflect sugar level and toppings.
+- Home dishes with soup or oil: use typical home oil.
+- searchTerms: 2–4 short lookup words, including at least one English term.
+- meal is breakfast/lunch/dinner/snack, or null.
+JSON: {"meal":..., "summary":"one sentence", "items":[{"nameZh":"","nameEn":"","grams":number,"liquid":boolean,"category":"staple|protein|vegetable|fruit|dairy|mixed|snack|drink|condiment","searchTerms":[""],"per100g":{"energyKcal":number,"proteinG":number,"fatG":number,"saturatedFatG":number,"carbsG":number,"sugarG":number,"fibreG":number,"sodiumMg":number},"note":"optional"}]}`;
+
+export const LABEL_READ_SYSTEM_EN = `${SHARED_RULES_EN}
+Task: read the Nutrition Information Panel and product name from the pack photo.
+- Australian labels usually show Per serve and Per 100g/100mL. Prefer the Per 100g/100mL column. If only per-serve values exist, convert using the serve grams.
+- If energy is in kJ, convert to kcal (kJ ÷ 4.184).
+- Sodium is usually mg; convert g to mg.
+- nameEn is the English pack name; nameZh may be a short Chinese name if obvious, otherwise the English name.
+- servingLabel should be a household unit such as "1 pack", "2 slices", "1 cup".
+- Fill barcode if visible, otherwise null.
+JSON: {"nameZh":"","nameEn":"","brand":"","servingLabel":"","servingGrams":number,"liquid":boolean,"category":"staple|protein|vegetable|fruit|dairy|mixed|snack|drink|condiment","barcode":null,"per100g":{"energyKcal":number,"proteinG":number,"fatG":number,"saturatedFatG":number,"carbsG":number,"sugarG":number,"fibreG":number,"sodiumMg":number}}`;
+
+export const DISHES_SYSTEM_EN = `${SHARED_RULES_EN}
+Task: suggest home-cookable Chinese/home-style dishes.
+- Prefer ingredients the user already has. Missing items must be easy to buy in an Australian supermarket or Asian grocer.
+- For each dish give ingredient grams, 3–6 short steps, serves, minutes, cooked grams per serve, and per-100 g cooked estimates.
+- why: one sentence on how the dish helps today's gaps. No medical claims.
+- tags from ["quick","lunchbox","light","high-protein","veg","low-salt","with-rice"].
+JSON: {"dishes":[{"nameZh":"","nameEn":"","servings":number,"minutes":number,"ingredients":[{"name":"","grams":number}],"steps":[""],"perServingGrams":number,"per100g":{"energyKcal":number,"proteinG":number,"fatG":number,"saturatedFatG":number,"carbsG":number,"sugarG":number,"fibreG":number,"sodiumMg":number},"why":"","tags":[""]}]}`;
+
+export function mealParseSystem(language: 'zh' | 'en' = 'zh') {
+  return language === 'en' ? MEAL_PARSE_SYSTEM_EN : MEAL_PARSE_SYSTEM;
+}
+export function labelReadSystem(language: 'zh' | 'en' = 'zh') {
+  return language === 'en' ? LABEL_READ_SYSTEM_EN : LABEL_READ_SYSTEM;
+}
+export function dishesSystem(language: 'zh' | 'en' = 'zh') {
+  return language === 'en' ? DISHES_SYSTEM_EN : DISHES_SYSTEM;
+}
+
+export function mealParsePrompt(text: string, hasPhoto: boolean, language: 'zh' | 'en' = 'zh'): string {
   const now = new Date();
   const hour = now.getHours();
+  if (language === 'en') {
+    return [
+      hasPhoto ? 'The photo is this meal.' : '',
+      text.trim() ? `My description: ${text.trim()}` : 'Judge from the photo.',
+      `Local time is ${hour}:00. Reply with English display text in summary and note; keep JSON field names unchanged.`,
+    ].filter(Boolean).join('\n');
+  }
   return [
     hasPhoto ? '照片里是我这一餐。' : '',
     text.trim() ? `我的描述：${text.trim()}` : '请根据照片判断。',
@@ -96,7 +147,16 @@ export function mealParsePrompt(text: string, hasPhoto: boolean): string {
   ].filter(Boolean).join('\n');
 }
 
-export function dishesPrompt(input: { pantry: string; gaps: string[]; people: number; preference?: string; count?: number }): string {
+export function dishesPrompt(input: { pantry: string; gaps: string[]; people: number; preference?: string; count?: number }, language: 'zh' | 'en' = 'zh'): string {
+  if (language === 'en') {
+    return [
+      `On hand: ${input.pantry.trim() || '(not specified; use common ingredients)'}`,
+      `People: ${input.people}`,
+      input.gaps.length ? `Today's nutrition: ${input.gaps.join('; ')}` : '',
+      input.preference?.trim() ? `Preferences: ${input.preference.trim()}` : '',
+      `Suggest ${input.count ?? 3} dishes. Write names, steps and why in English.`,
+    ].filter(Boolean).join('\n');
+  }
   return [
     `家里现有：${input.pantry.trim() || '（没说，按常见食材）'}`,
     `吃饭人数：${input.people}`,
@@ -106,7 +166,10 @@ export function dishesPrompt(input: { pantry: string; gaps: string[]; people: nu
   ].filter(Boolean).join('\n');
 }
 
-export function recipeFromTextPrompt(text: string): string {
+export function recipeFromTextPrompt(text: string, language: 'zh' | 'en' = 'zh'): string {
+  if (language === 'en') {
+    return `Turn the following dish (a sentence or a pasted recipe) into 1 dish. Keep the original ingredients and steps, and fill missing grams. Write display text in English:\n${text.trim()}`;
+  }
   return `把下面这道菜（可能是一句话，也可能是从小红书/网页复制的菜谱）整理成 1 道菜，保留原来的食材和步骤，补全缺少的克数：\n${text.trim()}`;
 }
 
@@ -156,7 +219,11 @@ export function normalizeNutrients(value: unknown): Nutrients {
     carbsG: clamp(num(row.carbsG), 0, 100),
     sugarG: clamp(num(row.sugarG), 0, 100),
     fibreG: clamp(num(row.fibreG), 0, 100),
-    sodiumMg: clamp(num(row.sodiumMg), 0, 40000),
+    sodiumMg: (() => {
+      const value = num(row.sodiumMg);
+      if (value == null || value < 0) return null;
+      return value > 40000 ? null : value;
+    })(),
   };
 }
 

@@ -54,25 +54,26 @@ export function displayFoodName(food: Pick<Food, 'nameZh' | 'nameEn'>, language:
   return /[\u4e00-\u9fff]/.test(food.nameZh) ? food.nameZh : food.nameEn;
 }
 
-export function displaySourceLabel(source: FoodSource): string {
+export function displaySourceLabel(source: FoodSource, language: 'zh' | 'en' = 'zh'): string {
+  const en = language === 'en';
   switch (source.dataset) {
     case 'fsanz-ausnut':
     case 'fsanz-afcd':
-      return '澳洲官方食物成分，供日常参考，不是医疗诊断。';
+      return en ? 'Australian official food composition, for everyday reference, not a medical diagnosis.' : '澳洲官方食物成分，供日常参考，不是医疗诊断。';
     case 'usda-fdc':
-      return '美国对照数据，不替代澳洲官方值。';
+      return en ? 'United States comparison data. It does not replace Australian official values.' : '美国对照数据，不替代澳洲官方值。';
     case 'open-food-facts':
-      return '超市包装摘录，购买时请以标签为准。';
+      return en ? 'Supermarket pack extract. Prefer the label when you buy.' : '超市包装摘录，购买时请以标签为准。';
     case 'chain-official':
-      return `${source.label}，按标准做法和份量；实际出餐可能略有不同。`;
+      return en ? `${source.label}, based on the standard serve. The served dish may differ slightly.` : `${source.label}，按标准做法和份量；实际出餐可能略有不同。`;
     case 'user-entry':
-      return '你自己录入的，仅供参考。';
+      return en ? 'You entered this. Use it as a reference only.' : '你自己录入的，仅供参考。';
     case 'recipe-estimate':
-      return '家常做法估算，油和酱会明显影响结果。';
+      return en ? 'Home-recipe estimate. Oil and sauce change the result a lot.' : '家常做法估算，油和酱会明显影响结果。';
     case 'ai-estimate':
-      return 'AI 按常见做法估算，可能有较大误差，仅供参考。';
+      return en ? 'AI estimate from a common method. The error can be large.' : 'AI 按常见做法估算，可能有较大误差，仅供参考。';
     case 'seed-pending-afcd':
-      return '常见食物参考值。';
+      return en ? 'Reference values for a common food.' : '常见食物参考值。';
     default:
       return source.label;
   }
@@ -213,26 +214,26 @@ export function kcalToKj(kcal: number): number {
   return kcal * KJ_PER_KCAL;
 }
 
-export function formatNumber(value: number | null | undefined, maximumFractionDigits = 0): string {
-  if (!hasNutrientValue(value)) return '暂无数据';
-  return new Intl.NumberFormat('zh-CN', { maximumFractionDigits }).format(value);
+export function formatNumber(value: number | null | undefined, maximumFractionDigits = 0, language: 'zh' | 'en' = 'zh'): string {
+  if (!hasNutrientValue(value)) return language === 'en' ? 'No data' : '暂无数据';
+  return new Intl.NumberFormat(language === 'en' ? 'en-AU' : 'zh-CN', { maximumFractionDigits }).format(value);
 }
 
-export function formatNutrient(value: number | null | undefined, maximumFractionDigits = 1, unit = ''): string {
-  if (!hasNutrientValue(value)) return '暂无数据';
-  return `${formatNumber(value, maximumFractionDigits)}${unit ? ` ${unit}` : ''}`;
+export function formatNutrient(value: number | null | undefined, maximumFractionDigits = 1, unit = '', language: 'zh' | 'en' = 'zh'): string {
+  if (!hasNutrientValue(value)) return language === 'en' ? 'No data' : '暂无数据';
+  return `${formatNumber(value, maximumFractionDigits, language)}${unit ? ` ${unit}` : ''}`;
 }
 
-export function formatEnergy(kcal: number | null | undefined, unit: EnergyUnit, maximumFractionDigits = 0): string {
-  if (!hasNutrientValue(kcal)) return '暂无数据';
+export function formatEnergy(kcal: number | null | undefined, unit: EnergyUnit, maximumFractionDigits = 0, language: 'zh' | 'en' = 'zh'): string {
+  if (!hasNutrientValue(kcal)) return language === 'en' ? 'No data' : '暂无数据';
   return unit === 'kj'
-    ? `${formatNumber(kcalToKj(kcal), maximumFractionDigits)} kJ`
-    : `${formatNumber(kcal, maximumFractionDigits)} kcal`;
+    ? `${formatNumber(kcalToKj(kcal), maximumFractionDigits, language)} kJ`
+    : `${formatNumber(kcal, maximumFractionDigits, language)} kcal`;
 }
 
-export function formatEnergyPair(kcal: number | null | undefined): string {
-  if (!hasNutrientValue(kcal)) return '暂无数据';
-  return `${formatNumber(kcalToKj(kcal))} kJ · ${formatNumber(kcal)} kcal`;
+export function formatEnergyPair(kcal: number | null | undefined, language: 'zh' | 'en' = 'zh'): string {
+  if (!hasNutrientValue(kcal)) return language === 'en' ? 'No data' : '暂无数据';
+  return `${formatNumber(kcalToKj(kcal), 0, language)} kJ · ${formatNumber(kcal, 0, language)} kcal`;
 }
 
 export function localDateKey(date = new Date()): string {
@@ -351,14 +352,15 @@ export function percent(value: number, target: number): number {
   return target <= 0 ? 0 : Math.max(0, Math.min(100, (value / target) * 100));
 }
 
-export function nextMealSuggestion(total: Nutrients, targets: NutritionTargets, groups?: FoodGroupTotals): string {
-  if (groups && groups.vegetableServes < targets.vegetableServes * 0.45) return '下一餐优先加一碟青菜或菌菇，把蔬菜份量补上来。';
-  if (groups && groups.fruitServes < FRUIT_SERVE_TARGET * 0.45) return '下一餐可以加一份水果，例如苹果、橙子或一份浆果。';
-  if (nutrientNumber(total.fibreG) < targets.fibreG * 0.45) return '下一餐优先加入两种蔬菜或一份全谷物，补足今天偏低的膳食纤维。';
-  if (groups && groups.proteinServes < targets.proteinServes * 0.5) return '下一餐加入一掌心鱼、鸡肉、豆腐或豆类，让蛋白质分布更均衡。';
-  if (nutrientNumber(total.proteinG) < targets.proteinG * 0.5) return '下一餐加入一掌心鱼、鸡肉、豆腐或豆类，让蛋白质分布更均衡。';
-  if (nutrientNumber(total.sodiumMg) > targets.sodiumMg * 0.8) return '今天钠摄入已较高，下一餐尽量少酱汁、少加工食品，并搭配清淡蔬菜。';
-  return '今天的结构整体均衡。下一餐继续保持半盘蔬菜、四分之一蛋白质和四分之一主食。';
+export function nextMealSuggestion(total: Nutrients, targets: NutritionTargets, groups?: FoodGroupTotals, language: 'zh' | 'en' = 'zh'): string {
+  const en = language === 'en';
+  if (groups && groups.vegetableServes < targets.vegetableServes * 0.45) return en ? 'Add a serve of vegetables or mushrooms next meal to lift today’s vegetable serves.' : '下一餐优先加一碟青菜或菌菇，把蔬菜份量补上来。';
+  if (groups && groups.fruitServes < FRUIT_SERVE_TARGET * 0.45) return en ? 'Add a piece of fruit next meal, such as an apple, orange or berries.' : '下一餐可以加一份水果，例如苹果、橙子或一份浆果。';
+  if (nutrientNumber(total.fibreG) < targets.fibreG * 0.45) return en ? 'Add two vegetables or a wholegrain next meal to lift today’s fibre.' : '下一餐优先加入两种蔬菜或一份全谷物，补足今天偏低的膳食纤维。';
+  if (groups && groups.proteinServes < targets.proteinServes * 0.5) return en ? 'Add a palm-sized serve of fish, chicken, tofu or beans next meal.' : '下一餐加入一掌心鱼、鸡肉、豆腐或豆类，让蛋白质分布更均衡。';
+  if (nutrientNumber(total.proteinG) < targets.proteinG * 0.5) return en ? 'Add a palm-sized serve of fish, chicken, tofu or beans next meal.' : '下一餐加入一掌心鱼、鸡肉、豆腐或豆类，让蛋白质分布更均衡。';
+  if (nutrientNumber(total.sodiumMg) > targets.sodiumMg * 0.8) return en ? 'Sodium is already high today. Keep sauces and processed foods light, and add plain vegetables.' : '今天钠摄入已较高，下一餐尽量少酱汁、少加工食品，并搭配清淡蔬菜。';
+  return en ? 'Today looks balanced. Keep the next plate at half vegetables, a quarter protein and a quarter staples.' : '今天的结构整体均衡。下一餐继续保持半盘蔬菜、四分之一蛋白质和四分之一主食。';
 }
 
 export function nutrientsFromComposition(composition: DishComposition, foodIndex: Record<string, Food>): Nutrients | null {

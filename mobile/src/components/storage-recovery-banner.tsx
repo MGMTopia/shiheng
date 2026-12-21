@@ -1,24 +1,41 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { colors, radii, spacing } from '@/constants/theme';
+import { useI18n } from '@/i18n/use-i18n';
 import { useSession } from '@/store/nutrition-store';
 
 export function StorageRecoveryBanner() {
-  const { loadState, loadError, startFreshAfterFailure, retryLoad } = useSession();
-  if (loadState !== 'failed') return null;
+  const { loadState, loadError, startFreshAfterFailure, retryLoad, writeError, retryPersist } = useSession();
+  const { t } = useI18n();
 
-  const reason = loadError === 'invalid-json'
-    ? '本机记录文件已损坏'
-    : loadError === 'not-object'
-      ? '本机记录格式无法识别'
-      : '读取本机记录失败';
+  if (loadState === 'failed') {
+    const reason = loadError === 'invalid-json'
+      ? t('storageCorrupt')
+      : loadError === 'not-object'
+        ? t('storageInvalid')
+        : t('storageReadFail');
+
+    return <View style={styles.banner}>
+      <Text style={styles.title}>{reason}</Text>
+      <Text style={styles.body}>{t('storageReadBody')}</Text>
+      <View style={styles.actions}>
+        <Pressable onPress={retryLoad} style={styles.button}><Text style={styles.buttonText}>{t('storageRetryRead')}</Text></Pressable>
+        <Pressable onPress={() => { void startFreshAfterFailure(); }} style={styles.ghost}>
+          <Text style={styles.ghostText}>{t('storageStartFresh')}</Text>
+        </Pressable>
+      </View>
+    </View>;
+  }
+
+  if (!writeError) return null;
 
   return <View style={styles.banner}>
-    <Text style={styles.title}>{reason}</Text>
-    <Text style={styles.body}>已暂停自动保存，避免把空数据写回覆盖原内容。可以重试读取；若确认这是首次使用，再开始空白记录。</Text>
+    <Text style={styles.title}>{t('storageWriteFail')}</Text>
+    <Text style={styles.body}>{t('storageWriteBody')}</Text>
     <View style={styles.actions}>
-      <Pressable onPress={retryLoad} style={styles.button}><Text style={styles.buttonText}>重试读取</Text></Pressable>
-      <Pressable onPress={() => { void startFreshAfterFailure(); }} style={styles.ghost}>
-        <Text style={styles.ghostText}>开始空白记录</Text>
+      <Pressable onPress={retryPersist} style={styles.button}><Text style={styles.buttonText}>{t('storageRetryWrite')}</Text></Pressable>
+      <Pressable onPress={() => router.push('/data')} style={styles.ghost}>
+        <Text style={styles.ghostText}>{t('storageExport')}</Text>
       </Pressable>
     </View>
   </View>;

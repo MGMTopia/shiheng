@@ -14,7 +14,7 @@ export type OnlineLookupResult =
  * Looks up one barcode on Open Food Facts. Only the barcode number leaves the device; the
  * user turns this on or off under 我的 → AI 助手与联网.
  */
-export async function lookupBarcodeOnline(barcode: string): Promise<OnlineLookupResult> {
+export async function lookupBarcodeOnline(barcode: string, language: 'zh' | 'en' = 'zh'): Promise<OnlineLookupResult> {
   const code = digitsOnly(barcode);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
@@ -34,8 +34,8 @@ export async function lookupBarcodeOnline(barcode: string): Promise<OnlineLookup
     }
     return { status: 'not-found' };
   } catch (error) {
-    if ((error as Error)?.name === 'AbortError') return { status: 'error', message: '联网查询超时。' };
-    return { status: 'error', message: '联网查询失败，请检查网络。' };
+    if ((error as Error)?.name === 'AbortError') return { status: 'error', message: language === 'en' ? 'The online lookup timed out.' : '联网查询超时。' };
+    return { status: 'error', message: language === 'en' ? 'The online lookup failed. Check the network.' : '联网查询失败，请检查网络。' };
   } finally {
     clearTimeout(timer);
   }

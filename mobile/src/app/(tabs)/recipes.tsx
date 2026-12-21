@@ -9,14 +9,16 @@ import { useFoodRepository } from '@/data/food-repository-context';
 import { mergedRecipes } from '@/data/recipes';
 import { compositionEstimate, displayFoodName, formatEnergy, nutrientsForServing, recipeEnergyPerServe, totalForEntries } from '@/domain/nutrition';
 import { dishAvoidTags } from '@/domain/shopping';
+import { useI18n } from '@/i18n/use-i18n';
+import type { MessageKey } from '@/i18n/messages';
 import { usePersonalFoods, useProfile, useRecipes, useSession } from '@/store/nutrition-store';
-import type { Food, Recipe } from '@/types/nutrition';
+import type { AppLanguage, Food, Recipe } from '@/types/nutrition';
 
 type Segment = 'dish' | 'set' | 'mine';
 type DishFilter = 'all' | 'protein' | 'veg' | 'light' | 'soup' | 'staple' | 'spicy';
-const FILTERS: { id: DishFilter; label: string }[] = [
-  { id: 'all', label: '全部' }, { id: 'protein', label: '高蛋白' }, { id: 'veg', label: '素菜' }, { id: 'light', label: '少油' },
-  { id: 'soup', label: '汤粥' }, { id: 'staple', label: '饭面' }, { id: 'spicy', label: '下饭辣' },
+const FILTERS: { id: DishFilter; labelKey: MessageKey }[] = [
+  { id: 'all', labelKey: 'recipesAll' }, { id: 'protein', labelKey: 'recipesFilterProtein' }, { id: 'veg', labelKey: 'recipesFilterVeg' }, { id: 'light', labelKey: 'oilLight' },
+  { id: 'soup', labelKey: 'recipesFilterSoup' }, { id: 'staple', labelKey: 'recipesFilterStaple' }, { id: 'spicy', labelKey: 'recipesFilterSpicy' },
 ];
 
 function matchesFilter(food: Food, filter: DishFilter, oilGrams: number): boolean {
@@ -33,11 +35,25 @@ function matchesFilter(food: Food, filter: DishFilter, oilGrams: number): boolea
   }
 }
 
+function displayRecipeName(recipe: Recipe, language: AppLanguage): string {
+  return language === 'en' ? (recipe.nameEn || recipe.nameZh) : recipe.nameZh;
+}
+
+function ingredientPreview(food: Food, foodIndex: Record<string, Food>, language: AppLanguage): string {
+  return food.composition?.ingredients.filter((item) => item.foodId !== 'cooking-oil').slice(0, 3).map((item) => {
+    const ingredient = foodIndex[item.foodId];
+    if (language === 'en') return ingredient ? displayFoodName(ingredient, language) : (item.label ?? item.foodId);
+    return item.label ?? (ingredient ? displayFoodName(ingredient, language) : '');
+  }).filter(Boolean).join(' · ') ?? '';
+}
+
 export default function RecipesScreen() {
   const { recipes } = useRecipes();
   const { customFoods } = usePersonalFoods();
   const { hydrated } = useSession();
-  const unit = useProfile().profile.energyUnit;
+  const { profile } = useProfile();
+  const unit = profile.energyUnit;
+  const { t, tn, language } = useI18n();
   const foods = useFoodRepository();
   const [segment, setSegment] = useState<Segment>('dish');
   const [filter, setFilter] = useState<DishFilter>('all');
@@ -55,23 +71,23 @@ export default function RecipesScreen() {
 
   return <Screen>
     <View style={styles.head}>
-      <Text style={styles.title}>菜谱</Text>
-      <Pill icon="plus" label="新建" onPress={() => router.push('/recipe-edit')} />
+      <Text style={styles.title}>{t('recipes')}</Text>
+      <Pill icon="plus" label={t('recipesNew')} onPress={() => router.push('/recipe-edit')} />
     </View>
 
     <View style={styles.tools}>
-      <Tile icon="calendar" label="本周菜单" hint="排餐 + 购物单" tint={sourceColors.official} onPress={() => router.push('/plan')} />
-      <Tile icon="pot" label="备餐分盒" hint="一锅分几盒" tint={sourceColors.estimate} onPress={() => router.push('/prep')} />
-      <Tile icon="sparkle" label="今晚做什么" hint="按冰箱出主意" tint={sourceColors.mine} onPress={() => router.push('/kitchen')} />
+      <Tile icon="calendar" label={t('plan')} hint={t('recipesPlanHint')} tint={sourceColors.official} onPress={() => router.push('/plan')} />
+      <Tile icon="pot" label={t('prep')} hint={t('recipesPrepHint')} tint={sourceColors.estimate} onPress={() => router.push('/prep')} />
+      <Tile icon="sparkle" label={t('stackKitchen')} hint={t('recipesKitchenHint')} tint={sourceColors.mine} onPress={() => router.push('/kitchen')} />
     </View>
 
-    <View style={styles.tabs}>{([['dish', `单道菜 ${dishes.length}`], ['set', `套餐 ${sets.length}`], ['mine', `我的 ${mine.length}`]] as const).map(([id, label]) => (
+    <View style={styles.tabs}>{([['dish', t('recipesTabDish', { count: dishes.length })], ['set', t('recipesTabSet', { count: sets.length })], ['mine', t('recipesTabMine', { count: mine.length })]] as const).map(([id, label]) => (
       <Pressable key={id} onPress={() => setSegment(id)} style={[styles.tab, segment === id && styles.tabActive]}><Text style={[styles.tabText, segment === id && styles.tabTextActive]}>{label}</Text></Pressable>
     ))}</View>
 
     {segment === 'dish' ? <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-        {FILTERS.map((item) => <Pill key={item.id} label={item.label} active={filter === item.id} onPress={() => setFilter(item.id)} />)}
+        {FILTERS.map((item) => <Pill key={item.id} label={t(item.labelKey)} active={filter === item.id} onPress={() => setFilter(item.id)} />)}
       </ScrollView>
       <View style={styles.grid}>
         {shownDishes.map((food) => {
@@ -79,38 +95,38 @@ export default function RecipesScreen() {
           const oil = compositionEstimate(food, foodIndex)?.oilGrams ?? 0;
           return <Pressable key={food.id} onPress={() => router.push({ pathname: '/food/[id]', params: { id: food.id } })} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
             <FoodThumb food={food} size={64} />
-            <Text style={styles.name} numberOfLines={1}>{displayFoodName(food)}</Text>
-            <Text style={styles.energy}>{formatEnergy(serving.energyKcal, unit)}</Text>
+            <Text style={styles.name} numberOfLines={1}>{displayFoodName(food, language)}</Text>
+            <Text style={styles.energy}>{formatEnergy(serving.energyKcal, unit, 0, language)}</Text>
             <MacroBar nutrients={serving} height={4} />
-            <Text style={styles.meta} numberOfLines={1}>{food.composition?.ingredients.filter((item) => item.foodId !== 'cooking-oil').slice(0, 3).map((item) => item.label).join(' · ')}{oil ? ` · 油 ${oil}g` : ''}</Text>
+            <Text style={styles.meta} numberOfLines={1}>{ingredientPreview(food, foodIndex, language)}{oil ? ` · ${t('recipesOil', { grams: oil })}` : ''}</Text>
           </Pressable>;
         })}
       </View>
     </> : null}
 
     {segment !== 'dish' ? <>
-      {(segment === 'set' ? sets : mine).map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} foodIndex={foodIndex} unit={unit} />)}
+      {(segment === 'set' ? sets : mine).map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} foodIndex={foodIndex} unit={unit} language={language} tn={tn} />)}
       {segment === 'mine' ? <Pressable onPress={() => router.push('/recipe-edit')} style={styles.empty}>
-        <Pill icon="plus" label="新建我的菜谱" tone={sourceColors.mine} onPress={() => router.push('/recipe-edit')} />
-        <Text style={styles.meta}>也可以在日志里把一顿饭「存成菜谱」，或打开任一套餐「复制改成我的」。</Text>
+        <Pill icon="plus" label={t('recipesNewMine')} tone={sourceColors.mine} onPress={() => router.push('/recipe-edit')} />
+        <Text style={styles.meta}>{t('recipesMineHint')}</Text>
       </Pressable> : null}
     </> : null}
   </Screen>;
 }
 
-function RecipeCard({ recipe, foodIndex, unit }: { recipe: Recipe; foodIndex: Record<string, Food>; unit: 'kj' | 'kcal' }) {
+function RecipeCard({ recipe, foodIndex, unit, language, tn }: { recipe: Recipe; foodIndex: Record<string, Food>; unit: 'kj' | 'kcal'; language: AppLanguage; tn: (one: MessageKey, other: MessageKey, count: number) => string }) {
   const items = recipe.items.map((item) => foodIndex[item.foodId]).filter(Boolean) as Food[];
   const total = totalForEntries(recipe.items.map((item, index) => ({ id: `${index}`, foodId: item.foodId, servings: item.servings, meal: 'dinner', recordedAt: '', oilLevel: item.oilLevel })), foodIndex);
   return <Pressable onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })} style={({ pressed }) => [styles.setCard, pressed && styles.pressed]}>
     <View style={styles.thumbs}>{items.slice(0, 3).map((food, index) => <View key={`${food.id}-${index}`} style={[styles.thumbWrap, { marginLeft: index ? -14 : 0 }]}><FoodThumb food={food} size={44} /></View>)}</View>
     <View style={styles.flex}>
-      <Text style={styles.name} numberOfLines={1}>{recipe.nameZh}</Text>
-      <Text style={styles.meta} numberOfLines={1}>{items.map((food) => displayFoodName(food)).join(' + ')}</Text>
+      <Text style={styles.name} numberOfLines={1}>{displayRecipeName(recipe, language)}</Text>
+      <Text style={styles.meta} numberOfLines={1}>{items.map((food) => displayFoodName(food, language)).join(' + ')}</Text>
       <MacroBar nutrients={total} height={4} style={styles.setBar} />
     </View>
     <View style={styles.setRight}>
-      <Text style={styles.energy}>{formatEnergy(recipeEnergyPerServe(recipe, foodIndex), unit)}</Text>
-      <Text style={styles.meta}>{recipe.prepMinutes ? `${recipe.prepMinutes} 分钟` : recipe.loggedCount ? `记过 ${recipe.loggedCount} 次` : ''}</Text>
+      <Text style={styles.energy}>{formatEnergy(recipeEnergyPerServe(recipe, foodIndex), unit, 0, language)}</Text>
+      <Text style={styles.meta}>{recipe.prepMinutes ? tn('recipesMinutesOne', 'recipesMinutesOther', recipe.prepMinutes) : recipe.loggedCount ? tn('recipesLoggedOne', 'recipesLoggedOther', recipe.loggedCount) : ''}</Text>
     </View>
   </Pressable>;
 }

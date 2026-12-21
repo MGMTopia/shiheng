@@ -7,11 +7,13 @@ import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import {
   dateKeyToRecordedAt, defaultPortionShare, displayFoodName, foodSupportsOilLevel, formatEnergyPair, localDateKey,
-  mealLabels, oilLevelLabels, portionChoices, shiftDateKey,
+  portionChoices, shiftDateKey,
 } from '@/domain/nutrition';
+import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods } from '@/store/nutrition-store';
 import type { MealType, OilLevel } from '@/types/nutrition';
 import { describeServing } from '@/domain/units';
+import type { MessageKey } from '@/i18n/messages';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const oilLevels: OilLevel[] = ['light', 'normal', 'restaurant'];
@@ -21,6 +23,38 @@ export default function LogEntryScreen() {
   const { entries, updateEntry, deleteEntry } = useDiary();
   const { customFoods } = usePersonalFoods();
   const foods = useFoodRepository();
+  const { t, language } = useI18n();
+  const copy = language === 'en' ? {
+    missing: 'This entry could not be found.',
+    date: 'Date',
+    prevDay: 'Previous day',
+    nextDay: 'Next day',
+    today: 'Today',
+    backfill: 'Backfill',
+    portion: 'Portion',
+    oil: 'Oil',
+    shared: 'Shared dish',
+    people: (count: number) => `${count} ${count === 1 ? 'person' : 'people'}`,
+    meal: 'Meal',
+    hint: (energy: string) => `${energy} / 100g. To change the food, go back to search, add it again, then delete this entry.`,
+    save: 'Save changes',
+    deleteThis: 'Delete this entry',
+  } : {
+    missing: '找不到这条记录。',
+    date: '日期',
+    prevDay: '前一天',
+    nextDay: '后一天',
+    today: '今天',
+    backfill: '补记',
+    portion: '份量',
+    oil: '用油',
+    shared: '合菜',
+    people: (count: number) => `${count} 人`,
+    meal: '餐次',
+    hint: (energy: string) => `${energy} / 100g。更换食物可返回搜索后重新添加，再删除这条。`,
+    save: '保存修改',
+    deleteThis: '删除这条',
+  };
   const entry = entries.find((item) => item.id === id);
   const foodIndex = foods.getByIds(entry ? [entry.foodId] : [], customFoods);
   const food = entry ? foodIndex[entry.foodId] : undefined;
@@ -47,39 +81,45 @@ export default function LogEntryScreen() {
   };
 
   if (!entry || !food) {
-    return <Screen><Card><Text style={styles.missing}>找不到这条记录。</Text></Card></Screen>;
+    return <Screen><Card><Text style={styles.missing}>{copy.missing}</Text></Card></Screen>;
   }
 
   return <Screen>
-    <View><Text style={styles.title}>修改记录</Text><Text style={styles.subtitle}>{displayFoodName(food)}</Text></View>
-    <View style={styles.section}><Text style={styles.label}>日期</Text>
+    <View><Text style={styles.title}>{t('stackLogEntry')}</Text><Text style={styles.subtitle}>{displayFoodName(food, language)}</Text></View>
+    <View style={styles.section}><Text style={styles.label}>{copy.date}</Text>
       <View style={styles.row}>
-        <Pressable onPress={() => setDateKey(shiftDateKey(dateKey, -1))} style={styles.step}><Text style={styles.stepText}>前一天</Text></Pressable>
-        <Text style={styles.date}>{dateKey}{dateKey === todayKey ? ' · 今天' : dateKey < todayKey ? ' · 补记' : ''}</Text>
-        <Pressable onPress={() => setDateKey(shiftDateKey(dateKey, 1))} style={styles.step}><Text style={styles.stepText}>后一天</Text></Pressable>
+        <Pressable onPress={() => setDateKey(shiftDateKey(dateKey, -1))} style={styles.step}><Text style={styles.stepText}>{t('logPrevDay')}</Text></Pressable>
+        <Text style={styles.date}>{dateKey}{dateKey === todayKey ? ` · ${t('today')}` : dateKey < todayKey ? ` · ${copy.backfill}` : ''}</Text>
+        <Pressable onPress={() => setDateKey(shiftDateKey(dateKey, 1))} style={styles.step}><Text style={styles.stepText}>{t('logNextDay')}</Text></Pressable>
       </View>
     </View>
-    <View style={styles.section}><Text style={styles.label}>份量</Text>
+    <View style={styles.section}><Text style={styles.label}>{copy.portion}</Text>
       <View style={styles.row}>
         <Pressable onPress={() => setServings((value) => Math.max(0.5, value - 0.5))} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
-        <Text style={styles.date}>{describeServing(food, servings).full}</Text>
+        <Text style={styles.date}>{describeServing(food, servings, language).full}</Text>
         <Pressable onPress={() => setServings((value) => Math.min(5, value + 0.5))} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
       </View>
     </View>
-    {showOil ? <View style={styles.section}><Text style={styles.label}>用油</Text><View style={styles.chips}>{oilLevels.map((level) => <Pressable key={level} onPress={() => setOilLevel(level)} style={[styles.chip, oilLevel === level && styles.chipActive]}><Text style={[styles.chipText, oilLevel === level && styles.chipTextActive]}>{oilLevelLabels[level]}</Text></Pressable>)}</View></View> : null}
-    <View style={styles.section}><Text style={styles.label}>合菜</Text>
+    {showOil ? <View style={styles.section}><Text style={styles.label}>{copy.oil}</Text><View style={styles.chips}>{oilLevels.map((level) => <Pressable key={level} onPress={() => setOilLevel(level)} style={[styles.chip, oilLevel === level && styles.chipActive]}><Text style={[styles.chipText, oilLevel === level && styles.chipTextActive]}>{oilLevelLabel(level, t)}</Text></Pressable>)}</View></View> : null}
+    <View style={styles.section}><Text style={styles.label}>{copy.shared}</Text>
       <View style={styles.row}>
         <Pressable onPress={() => { const people = Math.max(1, sharedWith - 1); setSharedWith(people); setPortionShare(defaultPortionShare(people)); }} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
-        <Text style={styles.date}>{sharedWith} 人</Text>
+        <Text style={styles.date}>{copy.people(sharedWith)}</Text>
         <Pressable onPress={() => { const people = Math.min(8, sharedWith + 1); setSharedWith(people); setPortionShare(defaultPortionShare(people)); }} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
       </View>
-      <View style={styles.chips}>{portionChoices.map((choice) => <Pressable key={choice.label} onPress={() => setPortionShare(choice.value)} style={[styles.chip, Math.abs(portionShare - choice.value) < 0.02 && styles.chipActive]}><Text style={[styles.chipText, Math.abs(portionShare - choice.value) < 0.02 && styles.chipTextActive]}>{choice.label}</Text></Pressable>)}</View>
+      <View style={styles.chips}>{portionChoices.map((choice) => <Pressable key={choice.label} onPress={() => setPortionShare(choice.value)} style={[styles.chip, Math.abs(portionShare - choice.value) < 0.02 && styles.chipActive]}><Text style={[styles.chipText, Math.abs(portionShare - choice.value) < 0.02 && styles.chipTextActive]}>{choice.value === 1 ? t('wholeServe') : choice.label}</Text></Pressable>)}</View>
     </View>
-    <View style={styles.section}><Text style={styles.label}>餐次</Text><View style={styles.chips}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.chip, meal === item && styles.chipActive]}><Text style={[styles.chipText, meal === item && styles.chipTextActive]}>{mealLabels[item]}</Text></Pressable>)}</View></View>
-    <Text style={styles.hint}>{formatEnergyPair(food.nutrientsPer100g.energyKcal)} / 100g。更换食物可返回搜索后重新添加，再删除这条。</Text>
-    <PrimaryButton label="保存修改" onPress={save} />
-    <TextButton label="删除这条" tone="danger" onPress={() => { deleteEntry(entry.id); router.back(); }} />
+    <View style={styles.section}><Text style={styles.label}>{copy.meal}</Text><View style={styles.chips}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.chip, meal === item && styles.chipActive]}><Text style={[styles.chipText, meal === item && styles.chipTextActive]}>{t(item)}</Text></Pressable>)}</View></View>
+    <Text style={styles.hint}>{copy.hint(formatEnergyPair(food.nutrientsPer100g.energyKcal, language))}</Text>
+    <PrimaryButton label={copy.save} onPress={save} />
+    <TextButton label={copy.deleteThis} tone="danger" onPress={() => { deleteEntry(entry.id); router.back(); }} />
   </Screen>;
+}
+
+function oilLevelLabel(level: OilLevel, t: (key: MessageKey) => string): string {
+  if (level === 'light') return t('oilLight');
+  if (level === 'restaurant') return t('oilRestaurant');
+  return t('oilNormal');
 }
 
 const styles = StyleSheet.create({

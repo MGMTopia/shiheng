@@ -2,6 +2,8 @@ import React, { ErrorInfo, PropsWithChildren } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BrandMarkTile } from '@/components/brand-mark';
 import { colors, radii, spacing } from '@/constants/theme';
+import { currentAppLanguage } from '@/i18n/locale';
+import { t } from '@/i18n/messages';
 
 type ErrorBoundaryState = { error: Error | null };
 
@@ -25,13 +27,14 @@ export class AppErrorBoundary extends React.Component<PropsWithChildren, ErrorBo
 
   render() {
     if (!this.state.error) return this.props.children;
+    const language = currentAppLanguage();
 
     return <View style={styles.screen}>
       <BrandMarkTile size={58} />
-      <Text style={styles.title}>页面暂时出错了</Text>
-      <Text style={styles.body}>你的本机饮食记录仍保留在设备上。可以先重试；如果问题持续，请通过“我的”页反馈。</Text>
+      <Text style={styles.title}>{t(language, 'errorTitle')}</Text>
+      <Text style={styles.body}>{t(language, 'errorBody')}</Text>
       <Pressable onPress={this.reset} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-        <Text style={styles.buttonText}>重新加载页面</Text>
+        <Text style={styles.buttonText}>{t(language, 'retry')}</Text>
       </Pressable>
     </View>;
   }

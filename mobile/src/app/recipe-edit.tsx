@@ -11,8 +11,9 @@ import { useFoodRepository } from '@/data/food-repository-context';
 import { findRecipe } from '@/data/recipes';
 import { describeServing } from '@/domain/units';
 import { displayFoodName, formatEnergy, totalForEntries } from '@/domain/nutrition';
+import { useI18n } from '@/i18n/use-i18n';
 import { usePersonalFoods, useProfile, useRecipes } from '@/store/nutrition-store';
-import type { RecipeItem } from '@/types/nutrition';
+import type { Recipe, RecipeItem } from '@/types/nutrition';
 
 const MINUTES = [10, 20, 30, 45, 60];
 
@@ -22,9 +23,37 @@ export default function RecipeEditScreen() {
   const { recipes, addRecipe } = useRecipes();
   const { customFoods } = usePersonalFoods();
   const { profile } = useProfile();
+  const { tn, language } = useI18n();
   const foods = useFoodRepository();
+  const copy = language === 'en' ? {
+    save: 'Save recipe',
+    editTitle: 'Make it my recipe',
+    newTitle: 'New recipe',
+    namePlaceholder: 'Recipe name, e.g. Wednesday training dinner',
+    whatsInside: 'What’s in it',
+    searchPlaceholder: 'Add a dish or food',
+    howLong: 'About how long',
+    minutes: (value: number) => `${value} min`,
+    method: 'Method (optional, one step per line)',
+    stepsPlaceholder: 'Chop the tomatoes\nScramble the eggs and set aside\nCook the tomatoes, then return the eggs',
+    sourceLabel: 'A recipe I put together. Nutrition is the sum of the chosen foods.',
+    myPrefix: (name: string) => `My ${name}`,
+  } : {
+    save: '保存菜谱',
+    editTitle: '改成我的菜谱',
+    newTitle: '新建菜谱',
+    namePlaceholder: '菜谱名，例如：周三健身晚餐',
+    whatsInside: '里面有什么',
+    searchPlaceholder: '加一样：搜菜名或食物',
+    howLong: '大概要多久',
+    minutes: (value: number) => `${value} 分钟`,
+    method: '做法（选填，一行一步）',
+    stepsPlaceholder: '番茄切块\n鸡蛋炒散盛出\n番茄炒软再回锅',
+    sourceLabel: '我自己搭的菜谱，营养按所选食物加总',
+    myPrefix: (name: string) => `我的${name}`,
+  };
   const base = useMemo(() => (from ? findRecipe(Array.isArray(from) ? from[0] : from, recipes) : undefined), [from, recipes]);
-  const [name, setName] = useState(base ? `我的${base.nameZh}` : '');
+  const [name, setName] = useState(base ? copy.myPrefix(displayRecipeName(base, language)) : '');
   const [items, setItems] = useState<RecipeItem[]>(base?.items ?? []);
   const [minutes, setMinutes] = useState<number | undefined>(base?.prepMinutes);
   const [steps, setSteps] = useState((base?.steps ?? []).join('\n'));
@@ -36,37 +65,37 @@ export default function RecipeEditScreen() {
   const change = (i: number, servings: number) => setItems((current) => current.map((item, n) => (n === i ? { ...item, servings: Math.max(0.25, Math.min(6, servings)) } : item)));
   const save = () => {
     const recipe = addRecipe({
-      nameZh: name.trim(), nameEn: base?.nameEn ?? name.trim(), items, prepMinutes: minutes,
+      nameZh: name.trim(), nameEn: language === 'en' ? name.trim() : (base?.nameEn ?? name.trim()), items, prepMinutes: minutes,
       steps: steps.split('\n').map((line) => line.trim()).filter(Boolean),
-      source: { type: 'recipe', label: '我自己搭的菜谱，营养按所选食物加总', region: 'AU/CN', confidence: 'estimate', updatedAt: new Date().toISOString().slice(0, 10), dataset: 'recipe-estimate' },
+      source: { type: 'recipe', label: copy.sourceLabel, region: 'AU/CN', confidence: 'estimate', updatedAt: new Date().toISOString().slice(0, 10), dataset: 'recipe-estimate' },
     });
     router.replace({ pathname: '/recipe/[id]', params: { id: recipe.id } });
   };
 
-  return <Screen footer={<PrimaryButton label="保存菜谱" disabled={!name.trim() || !items.length} onPress={save} />}>
-    <Text style={styles.title}>{base ? '改成我的菜谱' : '新建菜谱'}</Text>
-    <TextInput value={name} onChangeText={setName} placeholder="菜谱名，例如：周三健身晚餐" placeholderTextColor={colors.inkMuted} style={styles.nameInput} />
+  return <Screen footer={<PrimaryButton label={copy.save} disabled={!name.trim() || !items.length} onPress={save} />}>
+    <Text style={styles.title}>{base ? copy.editTitle : copy.newTitle}</Text>
+    <TextInput value={name} onChangeText={setName} placeholder={copy.namePlaceholder} placeholderTextColor={colors.inkMuted} style={styles.nameInput} />
 
     <Card style={styles.summary}>
       <Donut value={total.energyKcal} target={profile.targets.energyKcal} size={72} stroke={8}>
         <Text style={styles.donutText}>{Math.round((total.energyKcal / Math.max(1, profile.targets.energyKcal)) * 100)}%</Text>
       </Donut>
       <View style={styles.flex}>
-        <Text style={styles.energy}>{formatEnergy(total.energyKcal, profile.energyUnit)}</Text>
+        <Text style={styles.energy}>{formatEnergy(total.energyKcal, profile.energyUnit, 0, language)}</Text>
         <MacroBar nutrients={total} height={8} labelled />
       </View>
     </Card>
 
     <View style={styles.block}>
-      <Text style={styles.section}>里面有什么</Text>
+      <Text style={styles.section}>{copy.whatsInside}</Text>
       {items.map((item, i) => {
         const food = index[item.foodId];
         if (!food) return null;
         return <View key={`${item.foodId}-${i}`} style={styles.itemRow}>
           <FoodThumb food={food} size={40} />
           <View style={styles.flex}>
-            <Text style={styles.itemName} numberOfLines={1}>{displayFoodName(food)}</Text>
-            <Text style={styles.meta}>{describeServing(food, item.servings).full}</Text>
+            <Text style={styles.itemName} numberOfLines={1}>{displayFoodName(food, language)}</Text>
+            <Text style={styles.meta}>{describeServing(food, item.servings, language).full}</Text>
           </View>
           <Pressable onPress={() => change(i, item.servings - 0.5)} style={styles.step}><Icon name="minus" color={colors.brand} size={14} /></Pressable>
           <Text style={styles.stepValue}>{item.servings}</Text>
@@ -76,21 +105,25 @@ export default function RecipeEditScreen() {
       })}
       <View style={styles.search}>
         <Icon name="search" color={colors.brand} size={18} />
-        <TextInput value={query} onChangeText={setQuery} placeholder="加一样：搜菜名或食物" placeholderTextColor={colors.inkMuted} style={styles.flexInput} />
+        <TextInput value={query} onChangeText={setQuery} placeholder={copy.searchPlaceholder} placeholderTextColor={colors.inkMuted} style={styles.flexInput} />
       </View>
       {hits.length ? <Card style={styles.hits}>{hits.map((food) => <FoodRow key={food.id} food={food} dense onPress={() => { setItems((current) => [...current, { foodId: food.id, servings: 1 }]); setQuery(''); }} />)}</Card> : null}
     </View>
 
     <View style={styles.block}>
-      <Text style={styles.section}>大概要多久</Text>
-      <View style={styles.wrap}>{MINUTES.map((value) => <Pill key={value} label={`${value} 分钟`} active={minutes === value} onPress={() => setMinutes(minutes === value ? undefined : value)} />)}</View>
+      <Text style={styles.section}>{copy.howLong}</Text>
+      <View style={styles.wrap}>{MINUTES.map((value) => <Pill key={value} label={tn('recipesMinutesOne', 'recipesMinutesOther', value)} active={minutes === value} onPress={() => setMinutes(minutes === value ? undefined : value)} />)}</View>
     </View>
 
     <View style={styles.block}>
-      <Text style={styles.section}>做法（选填，一行一步）</Text>
-      <TextInput value={steps} onChangeText={setSteps} multiline placeholder={'番茄切块\n鸡蛋炒散盛出\n番茄炒软再回锅'} placeholderTextColor={colors.inkMuted} style={styles.steps} />
+      <Text style={styles.section}>{copy.method}</Text>
+      <TextInput value={steps} onChangeText={setSteps} multiline placeholder={copy.stepsPlaceholder} placeholderTextColor={colors.inkMuted} style={styles.steps} />
     </View>
   </Screen>;
+}
+
+function displayRecipeName(recipe: Recipe, language: 'zh' | 'en'): string {
+  return displayFoodName(recipe, language);
 }
 
 const styles = StyleSheet.create({

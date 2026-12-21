@@ -2,10 +2,25 @@ import type { AiMealItem, AiMealResult } from '@/domain/ai-schema';
 import type { FoodCategory, MealType, Nutrients } from '@/types/nutrition';
 
 const MEAL_HINTS: { meal: MealType; words: string[] }[] = [
-  { meal: 'breakfast', words: ['早餐', '早饭', '早上'] },
-  { meal: 'lunch', words: ['午餐', '午饭', '中午'] },
-  { meal: 'dinner', words: ['晚餐', '晚饭', '晚上'] },
-  { meal: 'snack', words: ['加餐', '夜宵', '零食'] },
+  { meal: 'breakfast', words: ['早餐', '早饭', '早上', 'breakfast'] },
+  { meal: 'lunch', words: ['午餐', '午饭', '中午', 'lunch'] },
+  { meal: 'dinner', words: ['晚餐', '晚饭', '晚上', 'dinner'] },
+  { meal: 'snack', words: ['加餐', '夜宵', '零食', 'snack', 'supper'] },
+];
+
+const UNIT_GRAMS_EN: { pattern: RegExp; grams: number; liquid?: boolean }[] = [
+  { pattern: /(\d+(?:\.\d+)?)\s*(g|grams?)\b/i, grams: 1 },
+  { pattern: /(\d+(?:\.\d+)?)\s*(ml|millilitres?)\b/i, grams: 1, liquid: true },
+  { pattern: /\bhalf\s+(a\s+)?bowl\b/i, grams: 100 },
+  { pattern: /\b(a|one|1)\s+bowl\b/i, grams: 200 },
+  { pattern: /\b(two|2)\s+bowls\b/i, grams: 400 },
+  { pattern: /\bhalf\s+(a\s+)?cup\b/i, grams: 150, liquid: true },
+  { pattern: /\b(a|one|1)\s+cup\b/i, grams: 250, liquid: true },
+  { pattern: /\b(a|one|1)\s+bottle\b/i, grams: 600, liquid: true },
+  { pattern: /\b(a|one|1)\s+(serve|serving|pack)\b/i, grams: 250 },
+  { pattern: /\b(two|2)\s+slices?\b/i, grams: 60 },
+  { pattern: /\b(a|one|1)\s+slice\b/i, grams: 30 },
+  { pattern: /\b(an|a|one|1)\s+egg\b/i, grams: 60 },
 ];
 
 const UNIT_GRAMS: { pattern: RegExp; grams: number; liquid?: boolean }[] = [
@@ -30,39 +45,52 @@ const FALLBACK_PER_100G: Nutrients = {
 };
 
 /** Split a spoken meal sentence into catalog-searchable items. No model required. */
-export function parseMealLocally(text: string): AiMealResult {
+export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh'): AiMealResult {
   const raw = text.trim();
-  const meal = MEAL_HINTS.find((item) => item.words.some((word) => raw.includes(word)))?.meal;
-  const cleaned = raw
-    .replace(/早餐|早饭|午餐|午饭|晚餐|晚饭|加餐|夜宵|早上|中午|晚上/g, ' ')
-    .replace(/我吃了|吃了|喝了|来了|加了/g, ' ')
-    .trim();
+  const meal = MEAL_HINTS.find((item) => item.words.some((word) => raw.toLowerCase().includes(word)))?.meal;
+  const cleaned = language === 'en'
+    ? raw
+      .replace(/\b(breakfast|lunch|dinner|snack|supper)\b:?/gi, ' ')
+      .replace(/\b(i had|i ate|had|ate|drank|plus)\b/gi, ' ')
+      .trim()
+    : raw
+      .replace(/早餐|早饭|午餐|午饭|晚餐|晚饭|加餐|夜宵|早上|中午|晚上/g, ' ')
+      .replace(/我吃了|吃了|喝了|来了|加了/g, ' ')
+      .trim();
   const parts = cleaned
-    .split(/[，,。；;、]|以及|还有|加上|加|和|配/)
-    .map((part) => part.replace(/^[的了\s]+|[的了\s]+$/g, ''))
+    .split(language === 'en' ? /[,.;]| and | with | plus /i : /[，,。；;、]|以及|还有|加上|加|和|配/)
+    .map((part) => part.replace(/^[的了\s]+|[的了\s]+$/g, '').trim())
     .filter((part) => part.length >= 1);
 
-  const items = parts.slice(0, 8).map((part) => toItem(part));
+  const items = parts.slice(0, 8).map((part) => toItem(part, language));
   return {
     meal,
-    summary: items.length ? `本机拆成 ${items.length} 项，营养只用食物库的数值。` : undefined,
+    summary: items.length
+      ? (language === 'en'
+        ? `Split on this device into ${items.length} items. Nutrition uses library values only.`
+        : `本机拆成 ${items.length} 项，营养只用食物库的数值。`)
+      : undefined,
     items,
   };
 }
 
-function toItem(part: string): AiMealItem {
-  const portion = readPortion(part);
-  const name = part
-    .replace(/(\d+(?:\.\d+)?)\s*(克|g|毫升|ml|碗|杯|瓶|份|个|片)/gi, ' ')
-    .replace(/半\s*(碗|杯|瓶)/g, ' ')
-    .replace(/[一二两三四五六七八九十]\s*(碗|杯|瓶|份|个|片)/g, ' ')
-    .replace(/\s+/g, '')
+function toItem(part: string, language: 'zh' | 'en'): AiMealItem {
+  const portion = readPortion(part, language);
+  const name = (language === 'en'
+    ? part
+      .replace(/\b(\d+(?:\.\d+)?)\s*(g|grams?|ml|millilitres?|bowls?|cups?|bottles?|serves?|servings?|packs?|slices?|eggs?)\b/gi, ' ')
+      .replace(/\b(half|a|an|one|two)\s+(bowl|cup|bottle|serve|serving|pack|slice|egg)s?\b/gi, ' ')
+    : part
+      .replace(/(\d+(?:\.\d+)?)\s*(克|g|毫升|ml|碗|杯|瓶|份|个|片)/gi, ' ')
+      .replace(/半\s*(碗|杯|瓶)/g, ' ')
+      .replace(/[一二两三四五六七八九十]\s*(碗|杯|瓶|份|个|片)/g, ' '))
+    .replace(/\s+/g, language === 'en' ? ' ' : '')
     .trim() || part;
   return {
     nameZh: name,
     nameEn: name,
     grams: portion.grams,
-    liquid: portion.liquid || /奶茶|咖啡|豆浆|可乐|果汁|牛奶|拿铁/.test(name),
+    liquid: portion.liquid || /奶茶|咖啡|豆浆|可乐|果汁|牛奶|拿铁|milk tea|coffee|latte|juice|cola|milk/i.test(name),
     category: guessCategory(name),
     searchTerms: [name],
     per100g: FALLBACK_PER_100G,
@@ -70,7 +98,22 @@ function toItem(part: string): AiMealItem {
   };
 }
 
-function readPortion(part: string): { grams: number; liquid: boolean } {
+function readPortion(part: string, language: 'zh' | 'en'): { grams: number; liquid: boolean } {
+  if (language === 'en') {
+    if (/\b(a|one|1)\s+cup\b/i.test(part) && /milk tea|pearl|bubble/i.test(part)) return { grams: 500, liquid: true };
+    if (/\b(a|one|1)\s+bowl\b/i.test(part) && /noodle|soup|congee|pho/i.test(part) && !/rice/i.test(part)) return { grams: 450, liquid: false };
+    for (const unit of UNIT_GRAMS_EN) {
+      const match = part.match(unit.pattern);
+      if (!match) continue;
+      const amount = match[1] && /^\d/.test(match[1]) ? Number(match[1]) : 1;
+      const grams = unit.grams === 1 ? amount : unit.grams * (Number.isFinite(amount) ? amount : 1);
+      return { grams: Math.max(5, Math.round(grams)), liquid: Boolean(unit.liquid) };
+    }
+    if (/\brice\b/i.test(part)) return { grams: 180, liquid: false };
+    if (/milk tea|bubble tea/i.test(part)) return { grams: 500, liquid: true };
+    if (/coffee|latte|soy milk|milk\b/i.test(part)) return { grams: 300, liquid: true };
+    return { grams: 150, liquid: false };
+  }
   if (/(?:一|1)\s*杯/.test(part) && /奶茶|果茶|珍珠/.test(part)) return { grams: 500, liquid: true };
   if (/(?:一|1)\s*碗/.test(part) && /面|粉|汤|粥/.test(part) && !/米饭/.test(part)) return { grams: 450, liquid: false };
   for (const unit of UNIT_GRAMS) {
@@ -87,10 +130,10 @@ function readPortion(part: string): { grams: number; liquid: boolean } {
 }
 
 function guessCategory(name: string): FoodCategory {
-  if (/奶茶|咖啡|豆浆|可乐|果汁|牛奶|拿铁|茶/.test(name)) return 'drink';
-  if (/饭|面|粥|粉|吐司|面包|饺/.test(name)) return 'staple';
-  if (/蛋|鸡|牛|鱼|豆腐|肉/.test(name)) return 'protein';
-  if (/菜|青菜|西兰花|白菜/.test(name)) return 'vegetable';
-  if (/苹果|香蕉|橙|莓/.test(name)) return 'fruit';
+  if (/奶茶|咖啡|豆浆|可乐|果汁|牛奶|拿铁|茶|milk tea|coffee|latte|juice|cola|milk|tea/i.test(name)) return 'drink';
+  if (/饭|面|粥|粉|吐司|面包|饺|rice|noodle|bread|toast|dumpling|oat/i.test(name)) return 'staple';
+  if (/蛋|鸡|牛|鱼|豆腐|肉|egg|chicken|beef|fish|tofu|pork/i.test(name)) return 'protein';
+  if (/菜|青菜|西兰花|白菜|vegetable|broccoli|cabbage|greens/i.test(name)) return 'vegetable';
+  if (/苹果|香蕉|橙|莓|apple|banana|orange|berry/i.test(name)) return 'fruit';
   return 'mixed';
 }

@@ -4,7 +4,8 @@ import Svg, { Circle, G, Rect, type CircleProps, type GProps, type RectProps, ty
 import { Icon, type IconName } from '@/components/icons';
 import { colors, nutrientColors, radii, sourceColors, spacing } from '@/constants/theme';
 import { formatNumber } from '@/domain/nutrition';
-import { sourceKindLabels, type SourceKind } from '@/domain/source-kind';
+import { useI18n } from '@/i18n/use-i18n';
+import type { SourceKind } from '@/domain/source-kind';
 import type { Nutrients } from '@/types/nutrition';
 
 const SvgView = Svg as unknown as ComponentType<SvgProps>;
@@ -35,14 +36,16 @@ export function Donut({ value, target, size = 96, stroke = 10, color = nutrientC
 
 /** Protein / carbs / fat as shares of energy. Thin in lists, labelled on detail pages. */
 export function MacroBar({ nutrients, height = 6, labelled = false, style }: { nutrients: Pick<Nutrients, 'proteinG' | 'carbsG' | 'fatG'>; height?: number; labelled?: boolean; style?: StyleProp<ViewStyle> }) {
+  const { t, language } = useI18n();
   const parts = macroEnergyShares(nutrients);
-  if (!parts) return labelled ? <Text style={styles.tiny}>暂无三大营养素数据</Text> : null;
+  const labels = { p: t('protein'), c: t('carbs'), f: t('fat') } as const;
+  if (!parts) return labelled ? <Text style={styles.tiny}>{t('macroMissing')}</Text> : null;
   return <View style={[styles.gapXs, style]}>
     <View style={[styles.macroTrack, { height, borderRadius: height / 2 }]}>
       {parts.map((part) => part.share > 0 ? <View key={part.key} style={{ flex: part.share, backgroundColor: part.color }} /> : null)}
     </View>
     {labelled ? <View style={styles.legendRow}>{parts.map((part) => (
-      <View key={part.key} style={styles.legend}><View style={[styles.dot, { backgroundColor: part.color }]} /><Text style={styles.legendText}>{part.label} {formatNumber(part.grams, 1)}g</Text><Text style={styles.legendShare}>{Math.round(part.share * 100)}%</Text></View>
+      <View key={part.key} style={styles.legend}><View style={[styles.dot, { backgroundColor: part.color }]} /><Text style={styles.legendText}>{labels[part.key as keyof typeof labels]} {formatNumber(part.grams, 1, language)}g</Text><Text style={styles.legendShare}>{Math.round(part.share * 100)}%</Text></View>
     ))}</View> : null}
   </View>;
 }
@@ -54,9 +57,9 @@ export function macroEnergyShares(nutrients: Pick<Nutrients, 'proteinG' | 'carbs
   const total = p * 4 + c * 4 + f * 9;
   if (total <= 0 || (nutrients.proteinG == null && nutrients.carbsG == null && nutrients.fatG == null)) return null;
   return [
-    { key: 'p', label: '蛋白质', grams: p, share: (p * 4) / total, color: nutrientColors.protein },
-    { key: 'c', label: '碳水', grams: c, share: (c * 4) / total, color: nutrientColors.carbs },
-    { key: 'f', label: '脂肪', grams: f, share: (f * 9) / total, color: nutrientColors.fat },
+    { key: 'p', grams: p, share: (p * 4) / total, color: nutrientColors.protein },
+    { key: 'c', grams: c, share: (c * 4) / total, color: nutrientColors.carbs },
+    { key: 'f', grams: f, share: (f * 9) / total, color: nutrientColors.fat },
   ];
 }
 
@@ -64,12 +67,13 @@ export function macroEnergyShares(nutrients: Pick<Nutrients, 'proteinG' | 'carbs
 export function Meter({ label, value, target, unit, color, limit = false, compact = false }: {
   label: string; value: number | null; target: number; unit: string; color: string; limit?: boolean; compact?: boolean;
 }) {
+  const { language } = useI18n();
   const share = value == null || target <= 0 ? 0 : value / target;
   const fillColor = limit && share > 1 ? nutrientColors.sodium : color;
   return <View style={compact ? styles.meterCompact : styles.meter}>
     <View style={styles.meterHead}>
       <Text style={styles.meterLabel}>{label}</Text>
-      <Text style={styles.meterValue}>{value == null ? '—' : formatNumber(value, unit === 'mg' ? 0 : 1)}<Text style={styles.meterTarget}> / {formatNumber(target, 0)}{unit}</Text></Text>
+      <Text style={styles.meterValue}>{value == null ? '—' : formatNumber(value, unit === 'mg' ? 0 : 1, language)}<Text style={styles.meterTarget}> / {formatNumber(target, 0, language)}{unit}</Text></Text>
     </View>
     <View style={styles.meterTrack}><View style={[styles.meterFill, { width: `${Math.min(100, share * 100)}%`, backgroundColor: fillColor }]} /></View>
   </View>;
@@ -100,20 +104,23 @@ export function Bars({ values, target, labels, highlight, height = 64, color = n
 
 /** Where the numbers come from, as a small mark. */
 export function SourceMark({ kind, showLabel = false }: { kind: SourceKind; showLabel?: boolean }) {
+  const { t } = useI18n();
   const tone = sourceColors[kind];
   const icon: IconName = kind === 'official' ? 'shield' : kind === 'packaged' ? 'barcode' : kind === 'mine' ? 'pen' : kind === 'restaurant' ? 'store' : 'sparkle';
-  return <View style={[styles.sourceMark, { backgroundColor: tone.bg }, showLabel && styles.sourceMarkWide]} accessibilityLabel={sourceKindLabels[kind]}>
+  const label = kind === 'official' ? t('sourceKindOfficial') : kind === 'packaged' ? t('sourceKindPackaged') : kind === 'mine' ? t('sourceUser') : kind === 'restaurant' ? t('sourceKindRestaurant') : t('sourceEstimate');
+  return <View style={[styles.sourceMark, { backgroundColor: tone.bg }, showLabel && styles.sourceMarkWide]} accessibilityLabel={label}>
     <Icon name={icon} color={tone.fg} size={12} />
-    {showLabel ? <Text style={[styles.sourceText, { color: tone.fg }]}>{sourceKindLabels[kind]}</Text> : null}
+    {showLabel ? <Text style={[styles.sourceText, { color: tone.fg }]}>{label}</Text> : null}
   </View>;
 }
 
 /** The explanation people may want, folded behind one tap. */
-export function Reveal({ label = '为什么？', children }: PropsWithChildren<{ label?: string }>) {
+export function Reveal({ label, children }: PropsWithChildren<{ label?: string }>) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return <View style={styles.gapXs}>
     <Pressable onPress={() => setOpen((value) => !value)} hitSlop={8} style={styles.revealButton}>
-      <Icon name="info" color={colors.brand} size={14} /><Text style={styles.revealLabel}>{open ? '收起' : label}</Text>
+      <Icon name="info" color={colors.brand} size={14} /><Text style={styles.revealLabel}>{open ? t('revealCollapse') : (label ?? t('revealWhy'))}</Text>
     </Pressable>
     {open ? <Text style={styles.revealText}>{children}</Text> : null}
   </View>;

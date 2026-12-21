@@ -1,5 +1,6 @@
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
+import { appAlert } from '@/components/app-alert';
 import { AndroidUpdateCard } from '@/components/android-update-card';
 import { Icon, type IconName } from '@/components/icons';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
@@ -8,14 +9,16 @@ import { colors, radii, spacing } from '@/constants/theme';
 import Constants from 'expo-constants';
 import { catalogMeta, loggedFoodIds } from '@/data/catalog-constants';
 import { formatEnergy } from '@/domain/nutrition';
+import { localeTag } from '@/i18n/locale';
+import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile, useSession } from '@/store/nutrition-store';
 import type { EnergyUnit, NutritionTargets } from '@/types/nutrition';
 
 const foodGroups = { vegetableServes: 5, grainServes: 6, proteinServes: 3 };
-const presets: { id: string; label: string; description: string; targets: NutritionTargets }[] = [
-  { id: 'balanced', label: '均衡日常', description: '一般成年人日常记录示例', targets: { energyKcal: 2000, proteinG: 90, fibreG: 30, sodiumMg: 2000, ...foodGroups } },
-  { id: 'active', label: '活跃增肌', description: '提高能量和蛋白质目标', targets: { energyKcal: 2400, proteinG: 130, fibreG: 32, sodiumMg: 2000, ...foodGroups } },
-  { id: 'lighter', label: '轻量管理', description: '温和降低能量目标的示例', targets: { energyKcal: 1700, proteinG: 95, fibreG: 30, sodiumMg: 2000, ...foodGroups } },
+const presets: { id: 'balanced' | 'active' | 'lighter'; targets: NutritionTargets }[] = [
+  { id: 'balanced', targets: { energyKcal: 2000, proteinG: 90, fibreG: 30, sodiumMg: 2000, ...foodGroups } },
+  { id: 'active', targets: { energyKcal: 2400, proteinG: 130, fibreG: 32, sodiumMg: 2000, ...foodGroups } },
+  { id: 'lighter', targets: { energyKcal: 1700, proteinG: 95, fibreG: 30, sodiumMg: 2000, ...foodGroups } },
 ];
 
 export default function ProfileScreen() {
@@ -23,39 +26,45 @@ export default function ProfileScreen() {
   const { hydrated, lastBackupAt, clearAllPersonalData } = useSession();
   const { entries, clearEntries } = useDiary();
   const { verifiedFoodIds } = usePersonalFoods();
+  const { t, language } = useI18n();
   if (!hydrated) return <LoadingScreen />;
   const activeId = presets.find((preset) => preset.targets.energyKcal === profile.targets.energyKcal && preset.targets.proteinG === profile.targets.proteinG)?.id;
-  const confirmClear = () => Alert.alert('清除饮食记录？', '建议先备份。该操作只清除饮食日志，无法撤销。', [
-    { text: '取消', style: 'cancel' },
-    { text: '先去备份', onPress: () => router.push('/data') },
-    { text: '清除日志', style: 'destructive', onPress: () => Alert.alert('再次确认', '确定清除全部饮食记录？自定义食品和菜谱会保留。', [
-      { text: '取消', style: 'cancel' },
-      { text: '清除', style: 'destructive', onPress: clearEntries },
+  const confirmClear = () => appAlert(t('clearLogTitle'), t('clearLogBody'), [
+    { text: t('cancel'), style: 'cancel' },
+    { text: t('backupFirst'), onPress: () => router.push('/data') },
+    { text: t('clearLogConfirm'), style: 'destructive', onPress: () => appAlert(t('clearLogAgainTitle'), t('clearLogAgainBody'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('delete'), style: 'destructive', onPress: clearEntries },
     ]) },
   ]);
-  const confirmClearAll = () => Alert.alert('清除全部本机数据？', '会删除记录、自定义食品、收藏和家庭菜谱。建议先备份。', [
-    { text: '取消', style: 'cancel' },
-    { text: '先去备份', onPress: () => router.push('/data') },
-    { text: '继续', style: 'destructive', onPress: () => Alert.alert('最后确认', '清除后无法撤销，除非你已有备份文件。', [
-      { text: '取消', style: 'cancel' },
-      { text: '全部清除', style: 'destructive', onPress: clearAllPersonalData },
+  const confirmClearAll = () => appAlert(t('clearAllTitle'), t('clearAllBody'), [
+    { text: t('cancel'), style: 'cancel' },
+    { text: t('backupFirst'), onPress: () => router.push('/data') },
+    { text: t('continue'), style: 'destructive', onPress: () => appAlert(t('clearAllAgainTitle'), t('clearAllAgainBody'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('profileClearAll'), style: 'destructive', onPress: () => { void clearAllPersonalData(); } },
     ]) },
   ]);
   const dexCount = loggedFoodIds(entries).length;
+  const presetCopy = {
+    balanced: [t('presetBalanced'), t('presetBalancedBody')],
+    active: [t('presetActive'), t('presetActiveBody')],
+    lighter: [t('presetLighter'), t('presetLighterBody')],
+  } as const;
 
   return <Screen>
     <StorageRecoveryBanner />
-    <View><Text style={styles.title}>我的</Text><Text style={styles.subtitle}>设置只保存在本机，没有账号。</Text></View>
+    <View><Text style={styles.title}>{t('profileTitle')}</Text><Text style={styles.subtitle}>{t('profileSubtitle')}</Text></View>
     <Card style={styles.notice}>
-      <Text style={styles.noticeTitle}>一般健康模式</Text><Text style={styles.noticeText}>当前功能不根据疾病、药物、孕期或化验结果提供治疗建议。特殊需求请咨询澳洲注册营养师（APD）或医生。</Text>
+      <Text style={styles.noticeTitle}>{t('profileHealthTitle')}</Text><Text style={styles.noticeText}>{t('profileHealthBody')}</Text>
     </Card>
 
-    <SectionTitle>称呼</SectionTitle>
+    <SectionTitle>{t('profileName')}</SectionTitle>
     <Card>
       <TextInput
         value={profile.firstName}
         onChangeText={(value) => updateProfile({ ...profile, firstName: value })}
-        placeholder="今天页问候用的名字"
+        placeholder={t('profileNamePlaceholder')}
         placeholderTextColor={colors.inkMuted}
         style={styles.nameInput}
         autoCapitalize="words"
@@ -63,21 +72,27 @@ export default function ProfileScreen() {
     </Card>
 
     <Card>
-      <Text style={styles.presetLabel}>个人图鉴</Text>
-      <Text style={styles.presetDescription}>已记录 {dexCount} 种。随包常用 {catalogMeta.counts.featured} 条，另有澳洲官方 {catalogMeta.counts.ausnut + catalogMeta.counts.afcdExtra} 条和 USDA 对照 {catalogMeta.counts.usda} 条可搜索。其中 {verifiedFoodIds.length} 种已本机核对，核对不是官方审核。</Text>
+      <Text style={styles.presetLabel}>{t('profileDexTitle')}</Text>
+      <Text style={styles.presetDescription}>{t('profileDexBody', {
+        logged: dexCount,
+        featured: catalogMeta.counts.featured,
+        official: catalogMeta.counts.ausnut + catalogMeta.counts.afcdExtra,
+        usda: catalogMeta.counts.usda,
+        verified: verifiedFoodIds.length,
+      })}</Text>
     </Card>
 
-    <SectionTitle>界面语言</SectionTitle>
+    <SectionTitle>{t('language')}</SectionTitle>
     <View style={styles.unitRow}>
-      {(['zh', 'en'] as const).map((language) => {
-        const active = profile.language === language;
-        return <Pressable key={language} onPress={() => updateProfile({ ...profile, language })} style={[styles.unitChip, active && styles.unitChipActive]}>
-          <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>{language === 'zh' ? '中文' : 'English'}</Text>
+      {(['zh', 'en'] as const).map((item) => {
+        const active = profile.language === item;
+        return <Pressable key={item} onPress={() => updateProfile({ ...profile, language: item })} style={[styles.unitChip, active && styles.unitChipActive]}>
+          <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>{item === 'zh' ? t('chinese') : t('english')}</Text>
         </Pressable>;
       })}
     </View>
 
-    <SectionTitle>显示单位</SectionTitle>
+    <SectionTitle>{t('profileUnit')}</SectionTitle>
     <View style={styles.unitRow}>
       {(['kj', 'kcal'] as EnergyUnit[]).map((unit) => {
         const active = profile.energyUnit === unit;
@@ -87,48 +102,49 @@ export default function ProfileScreen() {
       })}
     </View>
 
-    <SectionTitle>每日目标预设</SectionTitle>
+    <SectionTitle>{t('profilePresets')}</SectionTitle>
     <View style={styles.presetList}>{presets.map((preset) => {
       const active = activeId === preset.id;
+      const [label, description] = presetCopy[preset.id];
       return <Pressable key={preset.id} onPress={() => updateProfile({ ...profile, targets: preset.targets })} style={[styles.preset, active && styles.presetActive]}>
-        <View style={styles.presetMain}><Text style={[styles.presetLabel, active && styles.presetLabelActive]}>{preset.label}</Text><Text style={styles.presetDescription}>{preset.description}</Text></View>
-        <View style={styles.presetValues}><Text style={styles.presetEnergy}>{formatEnergy(preset.targets.energyKcal, profile.energyUnit)}</Text><Text style={styles.presetProtein}>蛋白质 {preset.targets.proteinG}g</Text></View>
+        <View style={styles.presetMain}><Text style={[styles.presetLabel, active && styles.presetLabelActive]}>{label}</Text><Text style={styles.presetDescription}>{description}</Text></View>
+        <View style={styles.presetValues}><Text style={styles.presetEnergy}>{formatEnergy(preset.targets.energyKcal, profile.energyUnit, 0, language)}</Text><Text style={styles.presetProtein}>{t('presetProtein', { grams: preset.targets.proteinG })}</Text></View>
       </Pressable>;
     })}</View>
 
-    <SectionTitle>设置</SectionTitle>
+    <SectionTitle>{t('profileSettings')}</SectionTitle>
     <View style={styles.actionList}>
-      <SettingsRow icon="sparkle" title="AI 助手与联网查询" description="填入免费 AI Key，开启一句话/拍照记餐、拍营养表建档和今晚做什么；扫码可联网查商品。" onPress={() => router.push('/ai-settings')} />
-      <SettingsRow icon="flame" title="奶茶和饮品" description="调糖度和配料，按一杯估算后直接记下。" onPress={() => router.push('/drink')} />
-      <SettingsRow icon="book" title="本周菜单和购物清单" description="给每餐排菜谱，自动按超市分区汇总食材。" onPress={() => router.push('/plan')} />
-      <SettingsRow icon="search" title="附近餐馆和超市" description="输入郊区后，交给谷歌地图或 Apple 地图打开餐馆、亚超和超市。" onPress={() => router.push('/nearby')} />
-      <SettingsRow icon="pot" title="备餐分盒" description="整锅均分成盒，之后吃一盒点一下就记。" onPress={() => router.push('/prep')} />
-      <SettingsRow icon="chart" title="比一比" description="对照两份食物的能量、蛋白质和钠。" onPress={() => router.push('/compare')} />
-      <SettingsRow icon="barcode" title="食品资料包" description="Wi‑Fi 下载或更新澳洲超市包装离线库；校验后启用，卸载不影响日记。" onPress={() => router.push('/food-packs')} />
-      <SettingsRow icon="chart" title="饮食趋势" description="查看 7/30 天平均、记录完整度和可执行建议。" onPress={() => router.push('/trends')} />
-      <SettingsRow icon="backup" title="备份、恢复和导出" description={lastBackupAt ? `最近备份 ${new Date(lastBackupAt).toLocaleString('zh-CN')}` : '导出 JSON 备份或 CSV 日志，也可从备份恢复。'} onPress={() => router.push('/data')} />
-      <SettingsRow icon="shield" title="隐私与数据说明" description="查看本机保存内容和你的控制方式。" onPress={() => router.push('/privacy')} />
-      <SettingsRow icon="info" title="重新查看使用指南" description="了解记录方式、数据来源和使用边界。" onPress={() => router.push('/onboarding')} />
-      <SettingsRow icon="chat" title="提交本地反馈" description="反馈先保存在本机，不会自动上传。" onPress={() => router.push('/feedback')} />
-      <SettingsRow icon="list" title="查看本地测试指标" description="只显示动作次数，不记录具体搜索或反馈内容。" onPress={() => router.push('/metrics')} />
+      <SettingsRow icon="sparkle" title={t('settingsAi')} description={t('settingsAiBody')} onPress={() => router.push('/ai-settings')} />
+      <SettingsRow icon="flame" title={t('settingsDrinks')} description={t('settingsDrinksBody')} onPress={() => router.push('/drink')} />
+      <SettingsRow icon="book" title={t('settingsPlan')} description={t('settingsPlanBody')} onPress={() => router.push('/plan')} />
+      <SettingsRow icon="search" title={t('settingsNearby')} description={t('settingsNearbyBody')} onPress={() => router.push('/nearby')} />
+      <SettingsRow icon="pot" title={t('settingsPrep')} description={t('settingsPrepBody')} onPress={() => router.push('/prep')} />
+      <SettingsRow icon="chart" title={t('settingsCompare')} description={t('settingsCompareBody')} onPress={() => router.push('/compare')} />
+      <SettingsRow icon="barcode" title={t('settingsPacks')} description={t('settingsPacksBody')} onPress={() => router.push('/food-packs')} />
+      <SettingsRow icon="chart" title={t('settingsTrends')} description={t('settingsTrendsBody')} onPress={() => router.push('/trends')} />
+      <SettingsRow icon="backup" title={t('settingsBackup')} description={lastBackupAt ? t('settingsBackupAt', { when: new Date(lastBackupAt).toLocaleString(localeTag(language)) }) : t('settingsBackupNone')} onPress={() => router.push('/data')} />
+      <SettingsRow icon="shield" title={t('settingsPrivacy')} description={t('settingsPrivacyBody')} onPress={() => router.push('/privacy')} />
+      <SettingsRow icon="info" title={t('settingsGuide')} description={t('settingsGuideBody')} onPress={() => router.push('/onboarding')} />
+      <SettingsRow icon="chat" title={t('settingsFeedback')} description={t('settingsFeedbackBody')} onPress={() => router.push('/feedback')} />
+      <SettingsRow icon="list" title={t('settingsMetrics')} description={t('settingsMetricsBody')} onPress={() => router.push('/metrics')} />
     </View>
 
-    <SectionTitle>数据原则</SectionTitle>
+    <SectionTitle>{t('profilePrinciples')}</SectionTitle>
     <Card style={styles.principles}>
-      {['显示每条食物的数据来源和可信等级', '复杂菜肴明确标记为配方估算', '用户记录仅保存在本机，未来接云服务前重新征求同意', '不把健康数据用于广告画像'].map((item) => <View key={item} style={styles.principleRow}><Icon name="check" color={colors.brand} size={16} /><Text style={styles.principleText}>{item}</Text></View>)}
+      {[t('profilePrinciple1'), t('profilePrinciple2'), t('profilePrinciple3'), t('profilePrinciple4')].map((item) => <View key={item} style={styles.principleRow}><Icon name="check" color={colors.brand} size={16} /><Text style={styles.principleText}>{item}</Text></View>)}
     </Card>
 
     <AndroidUpdateCard />
 
-    <Card style={styles.dataCard}><View style={styles.dataText}><Text style={styles.dataTitle}>本机数据</Text><Text style={styles.dataDescription}>卸载应用会删除记录。已关闭系统备份。清除前请先导出 JSON。</Text></View><View><TextButton label="清除日志" tone="danger" onPress={confirmClear} /><TextButton label="全部清除" tone="danger" onPress={confirmClearAll} /></View></Card>
+    <Card style={styles.dataCard}><View style={styles.dataText}><Text style={styles.dataTitle}>{t('profileLocalData')}</Text><Text style={styles.dataDescription}>{t('profileLocalDataBody')}</Text></View><View><TextButton label={t('profileClearLog')} tone="danger" onPress={confirmClear} /><TextButton label={t('profileClearAll')} tone="danger" onPress={confirmClearAll} /></View></Card>
 
-    <SectionTitle>关于</SectionTitle>
+    <SectionTitle>{t('profileAbout')}</SectionTitle>
     <Card>
-      <Text style={styles.presetLabel}>食衡封闭测试</Text>
-      <Text style={styles.presetDescription}>版本 {Constants.expoConfig?.version ?? '1.0.0'} · 底库 {catalogMeta.version}</Text>
-      <Text style={styles.aboutBody}>记录只留在这台设备，没有账号和云同步。食品数据来源见隐私说明；中餐家常菜为配方估算，不是实验室实测。</Text>
+      <Text style={styles.presetLabel}>{t('profileAboutTitle')}</Text>
+      <Text style={styles.presetDescription}>{t('profileAboutVersion', { version: Constants.expoConfig?.version ?? '1.1.5', catalog: catalogMeta.version })}</Text>
+      <Text style={styles.aboutBody}>{t('profileAboutBody')}</Text>
     </Card>
-    <Text style={styles.version}>食衡封闭测试 {Constants.expoConfig?.version ?? '1.0.0'} · {catalogMeta.version}</Text>
+    <Text style={styles.version}>{t('profileAboutTitle')} {Constants.expoConfig?.version ?? '1.1.5'} · {catalogMeta.version}</Text>
   </Screen>;
 }
 

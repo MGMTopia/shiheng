@@ -22,7 +22,9 @@ const keystoreName = 'shiheng-upload.keystore';
 const keystorePath = path.join(credentialsDir, keystoreName);
 const propertiesPath = path.join(credentialsDir, 'keystore.properties');
 const releaseDir = path.join(root, 'release');
-const apkName = 'shiheng-1.1.4-closed-trial.apk';
+const appJson = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
+const appVersion = appJson.expo?.version ?? '0.0.0';
+const apkName = `shiheng-${appVersion}-closed-trial.apk`;
 
 if (!javaHome) {
   throw new Error('Set JAVA_HOME to a JDK 17+ install before building the local APK.');

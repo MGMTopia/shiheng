@@ -1,19 +1,84 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { appAlert } from '@/components/app-alert';
 import { Card, PrimaryButton, Screen, TextButton } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
+import { useI18n } from '@/i18n/use-i18n';
 import { incrementLocalMetric } from '@/services/local-metrics';
 
 const FEEDBACK_KEY = '@shiheng/feedback/v1';
-const categories = [
-  { id: 'bug', label: '遇到问题' }, { id: 'food', label: '找不到食物' }, { id: 'idea', label: '功能建议' }, { id: 'other', label: '其他' },
-] as const;
 
-type FeedbackCategory = typeof categories[number]['id'];
+type FeedbackCategory = 'bug' | 'food' | 'idea' | 'other';
 type FeedbackItem = { id: string; category: FeedbackCategory; message: string; contact: string; createdAt: string };
 
 export default function FeedbackScreen() {
+  const { t, language } = useI18n();
+  const copy = language === 'en' ? {
+    title: 'Send feedback',
+    subtitle: 'Help us make everyday food logging in Australia better.',
+    localTitle: 'Saved on this device',
+    localBody: 'Feedback is stored here first and is not uploaded automatically. Please do not include medical records, ID numbers or other sensitive details.',
+    type: 'Feedback type',
+    bug: 'Something went wrong',
+    food: 'Could not find a food',
+    idea: 'Feature idea',
+    other: 'Other',
+    body: 'Details',
+    placeholder: 'e.g. searching for a food returned nothing, or a logging step felt awkward…',
+    contact: 'Contact (optional)',
+    contactPlaceholder: 'Email or another easy way to reach you',
+    saving: 'Saving…',
+    save: 'Save feedback',
+    needMore: 'Almost there',
+    needBody: 'Write your question or suggestion first.',
+    saved: 'Saved on this device. This version does not upload automatically.',
+    saveFail: 'Could not save',
+    saveFailBody: 'The feedback stayed on this device. Try again later.',
+    clearTitle: 'Clear on-device feedback?',
+    clearBody: 'This deletes {count} feedback items on this device and cannot be undone.',
+    clear: 'Clear',
+    cleared: 'On-device feedback cleared.',
+    clearFail: 'Could not clear',
+    tryLater: 'Try again later.',
+    savedCount: '{count} feedback items saved on this device',
+    clearSaved: 'Clear on-device feedback',
+    footer: 'This version does not send feedback to a third party. You can clear it here, or uninstall the app to remove all on-device data.',
+  } : {
+    title: '给我们反馈',
+    subtitle: '帮助我们把澳洲日常饮食记录做得更好。',
+    localTitle: '本地保存提示',
+    localBody: '反馈会先保存在本机，不会自动上传。请不要填写病历、身份证号或其他敏感信息。',
+    type: '反馈类型',
+    bug: '遇到问题',
+    food: '找不到食物',
+    idea: '功能建议',
+    other: '其他',
+    body: '具体内容',
+    placeholder: '例如：搜索某种食物时没有结果，或记录流程哪里不顺手…',
+    contact: '联系方式（可选）',
+    contactPlaceholder: '邮箱或其他方便联系的方式',
+    saving: '正在保存…',
+    save: '保存反馈',
+    needMore: '还差一点',
+    needBody: '请先写下你的问题或建议。',
+    saved: '已保存在本机，当前版本不会自动上传。',
+    saveFail: '保存失败',
+    saveFailBody: '反馈没有离开本机，请稍后再试。',
+    clearTitle: '清除本机反馈？',
+    clearBody: '将删除这台设备上的{count}条反馈，无法撤销。',
+    clear: '清除',
+    cleared: '本机反馈已清除。',
+    clearFail: '清除失败',
+    tryLater: '请稍后再试。',
+    savedCount: '本机已保存 {count} 条反馈',
+    clearSaved: '清除本机反馈',
+    footer: '当前版本不会把反馈发送给第三方；你可以在这里清除反馈，或卸载应用移除全部本机数据。',
+  };
+  const fill = (template: string, params: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
+  const categories = [
+    { id: 'bug' as const, label: copy.bug }, { id: 'food' as const, label: copy.food }, { id: 'idea' as const, label: copy.idea }, { id: 'other' as const, label: copy.other },
+  ];
   const [category, setCategory] = useState<FeedbackCategory>('bug');
   const [message, setMessage] = useState('');
   const [contact, setContact] = useState('');
@@ -32,7 +97,7 @@ export default function FeedbackScreen() {
   const submit = async () => {
     const trimmed = message.trim();
     if (!trimmed) {
-      Alert.alert('还差一点', '请先写下你的问题或建议。');
+      appAlert(copy.needMore, copy.needBody);
       return;
     }
     setSaving(true);
@@ -45,30 +110,30 @@ export default function FeedbackScreen() {
       setMessage('');
       setContact('');
       setSavedCount(previous.length + 1);
-      setSuccess('已保存在本机，当前版本不会自动上传。');
+      setSuccess(copy.saved);
     } catch {
-      Alert.alert('保存失败', '反馈没有离开本机，请稍后再试。');
+      appAlert(copy.saveFail, copy.saveFailBody);
     } finally {
       setSaving(false);
     }
   };
 
-  const clearSavedFeedback = () => Alert.alert('清除本机反馈？', `将删除这台设备上的${savedCount}条反馈，无法撤销。`, [
-    { text: '取消', style: 'cancel' },
-    { text: '清除', style: 'destructive', onPress: () => AsyncStorage.removeItem(FEEDBACK_KEY).then(() => { setSavedCount(0); setSuccess('本机反馈已清除。'); }).catch(() => Alert.alert('清除失败', '请稍后再试。')) },
+  const clearSavedFeedback = () => appAlert(copy.clearTitle, fill(copy.clearBody, { count: savedCount }), [
+    { text: t('cancel'), style: 'cancel' },
+    { text: copy.clear, style: 'destructive', onPress: () => AsyncStorage.removeItem(FEEDBACK_KEY).then(() => { setSavedCount(0); setSuccess(copy.cleared); }).catch(() => appAlert(copy.clearFail, copy.tryLater)) },
   ]);
 
   return <Screen>
-    <View style={styles.header}><Text style={styles.title}>给我们反馈</Text><Text style={styles.subtitle}>帮助我们把澳洲日常饮食记录做得更好。</Text></View>
-    <Card style={styles.localNotice}><Text style={styles.localTitle}>本地保存提示</Text><Text style={styles.localBody}>反馈会先保存在本机，不会自动上传。请不要填写病历、身份证号或其他敏感信息。</Text></Card>
+    <View style={styles.header}><Text style={styles.title}>{copy.title}</Text><Text style={styles.subtitle}>{copy.subtitle}</Text></View>
+    <Card style={styles.localNotice}><Text style={styles.localTitle}>{copy.localTitle}</Text><Text style={styles.localBody}>{copy.localBody}</Text></Card>
 
-    <View style={styles.field}><Text style={styles.label}>反馈类型</Text><View style={styles.categoryList}>{categories.map((item) => <Pressable key={item.id} onPress={() => setCategory(item.id)} style={[styles.category, category === item.id && styles.categoryActive]}><Text style={[styles.categoryText, category === item.id && styles.categoryTextActive]}>{item.label}</Text></Pressable>)}</View></View>
-    <View style={styles.field}><Text style={styles.label}>具体内容</Text><TextInput value={message} onChangeText={(value) => { setMessage(value); setSuccess(''); }} multiline numberOfLines={6} textAlignVertical="top" placeholder="例如：搜索某种食物时没有结果，或记录流程哪里不顺手…" placeholderTextColor={colors.inkMuted} style={[styles.input, styles.messageInput]} maxLength={1000} /><Text style={styles.counter}>{message.length}/1000</Text></View>
-    <View style={styles.field}><Text style={styles.label}>联系方式（可选）</Text><TextInput value={contact} onChangeText={setContact} placeholder="邮箱或其他方便联系的方式" placeholderTextColor={colors.inkMuted} style={styles.input} autoCapitalize="none" maxLength={120} /></View>
-    <PrimaryButton label={saving ? '正在保存…' : '保存反馈'} onPress={submit} disabled={saving} />
+    <View style={styles.field}><Text style={styles.label}>{copy.type}</Text><View style={styles.categoryList}>{categories.map((item) => <Pressable key={item.id} onPress={() => setCategory(item.id)} style={[styles.category, category === item.id && styles.categoryActive]}><Text style={[styles.categoryText, category === item.id && styles.categoryTextActive]}>{item.label}</Text></Pressable>)}</View></View>
+    <View style={styles.field}><Text style={styles.label}>{copy.body}</Text><TextInput value={message} onChangeText={(value) => { setMessage(value); setSuccess(''); }} multiline numberOfLines={6} textAlignVertical="top" placeholder={copy.placeholder} placeholderTextColor={colors.inkMuted} style={[styles.input, styles.messageInput]} maxLength={1000} /><Text style={styles.counter}>{message.length}/1000</Text></View>
+    <View style={styles.field}><Text style={styles.label}>{copy.contact}</Text><TextInput value={contact} onChangeText={setContact} placeholder={copy.contactPlaceholder} placeholderTextColor={colors.inkMuted} style={styles.input} autoCapitalize="none" maxLength={120} /></View>
+    <PrimaryButton label={saving ? copy.saving : copy.save} onPress={submit} disabled={saving} />
     {success ? <Card style={styles.successCard}><Text style={styles.successText}>{success}</Text></Card> : null}
-    <View style={styles.savedRow}><Text style={styles.savedText}>本机已保存 {savedCount} 条反馈</Text>{savedCount > 0 ? <TextButton label="清除本机反馈" tone="danger" onPress={clearSavedFeedback} /> : null}</View>
-    <Text style={styles.footer}>当前版本不会把反馈发送给第三方；你可以在这里清除反馈，或卸载应用移除全部本机数据。</Text>
+    <View style={styles.savedRow}><Text style={styles.savedText}>{fill(copy.savedCount, { count: savedCount })}</Text>{savedCount > 0 ? <TextButton label={copy.clearSaved} tone="danger" onPress={clearSavedFeedback} /> : null}</View>
+    <Text style={styles.footer}>{copy.footer}</Text>
   </Screen>;
 }
 

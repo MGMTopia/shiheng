@@ -2,6 +2,9 @@ import { PropsWithChildren, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radii, shadows, spacing } from '@/constants/theme';
+import { currentAppLanguage } from '@/i18n/locale';
+import { t } from '@/i18n/messages';
+import { useProfile } from '@/store/nutrition-store';
 import type { FoodSource } from '@/types/nutrition';
 
 export function Screen({ children, scroll = true, footer }: PropsWithChildren<{ scroll?: boolean; footer?: ReactNode }>) {
@@ -48,17 +51,19 @@ export function Notice({ children, tone = 'info' }: PropsWithChildren<{ tone?: '
 }
 
 export function LoadingScreen() {
-  return <SafeAreaView style={styles.loading}><ActivityIndicator color={colors.brand} size="large" /><Text style={styles.muted}>正在读取你的记录…</Text></SafeAreaView>;
+  const language = currentAppLanguage();
+  return <SafeAreaView style={styles.loading}><ActivityIndicator color={colors.brand} size="large" /><Text style={styles.muted}>{t(language, 'loadingRecords')}</Text></SafeAreaView>;
 }
 
 export function SourceBadge({ confidence, dataset }: { confidence: FoodSource['confidence']; dataset?: FoodSource['dataset'] }) {
-  const label = confidence === 'high' ? '高可信'
-    : confidence === 'medium' ? '参考数据'
-    : dataset === 'recipe-estimate' ? '配方估算'
-    : dataset === 'open-food-facts' ? '包装标签'
-    : dataset === 'user-entry' ? '我录入'
-    : dataset === 'ai-estimate' ? 'AI 估算'
-    : '估算';
+  const language = useProfile().profile.language;
+  const label = confidence === 'high' ? t(language, 'sourceHigh')
+    : confidence === 'medium' ? t(language, 'sourceMedium')
+    : dataset === 'recipe-estimate' ? t(language, 'sourceRecipe')
+    : dataset === 'open-food-facts' ? t(language, 'sourceLabel')
+    : dataset === 'user-entry' ? t(language, 'sourceUser')
+    : dataset === 'ai-estimate' ? t(language, 'sourceAi')
+    : t(language, 'sourceEstimate');
   return <View style={[styles.badge, confidence === 'estimate' && styles.badgeEstimate]}><Text style={styles.badgeText}>{label}</Text></View>;
 }
 
