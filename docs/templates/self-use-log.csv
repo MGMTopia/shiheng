@@ -1,0 +1,2 @@
+date,time,language,device,scenario,entry,seconds,completed,corrections,failure,oil_unsure,portion_unsure,notes
+2026-12-24,08:10,zh,Find X8 Ultra,favourite,quick,6,y,0,,n,n,示例行：统计前删除

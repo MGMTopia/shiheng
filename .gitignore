@@ -44,3 +44,6 @@ npm-debug.*
 yarn-debug.*
 yarn-error.*
 pnpm-debug.*
+
+# Real self-use timing logs stay local (docs/templates/self-use-log.md)
+self-use/
