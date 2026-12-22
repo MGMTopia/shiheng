@@ -29,7 +29,7 @@ export function roundCoord(value: number): number {
 
 export function overpassQuery(lat: number, lon: number, radiusM = 1200, limit = 80): string {
   const around = `around:${Math.round(radiusM)},${roundCoord(lat)},${roundCoord(lon)}`;
-  return `[out:json][timeout:5];nwr["amenity"~"^(restaurant|fast_food|cafe|food_court)$"]["name"](${around});out center tags ${limit};`;
+  return `[out:json][timeout:10];nwr["amenity"~"^(restaurant|fast_food|cafe|food_court)$"]["name"](${around});out center tags ${limit};`;
 }
 
 export function distanceMeters(aLat: number, aLon: number, bLat: number, bLon: number): number {
