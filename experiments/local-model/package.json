@@ -1,0 +1,9 @@
+{
+  "name": "shiheng-local-model-experiment",
+  "private": true,
+  "type": "module",
+  "description": "Offline parser vs small local models on the same gold set. Not part of the app build.",
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2"
+  }
+}
