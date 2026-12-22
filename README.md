@@ -6,6 +6,7 @@
 
 | 要解决的问题 | 去哪里看 |
 | --- | --- |
+| 找源码、设计、报告、安装包与本机构建记录 | [项目目录索引](docs/WORKSPACE.md) |
 | 服务谁、保留哪些体验、怎样衡量 | [产品目标](docs/PRODUCT.md) |
 | 本机启动、测试、工程目录 | [移动端开发说明](mobile/README.md) · [设计规范](mobile/DESIGN.md) |
 | 食品来源、单位、条码与更新 | [食品数据规范](docs/DATA.md) · [中文名称规范](mobile/assets/catalog/zh-names-guide.md) |

@@ -9,7 +9,7 @@ from docx.oxml.ns import qn
 from docx.enum.text import WD_BREAK
 from pathlib import Path
 
-OUT = Path(r"D:\health\澳洲饮食营养健康App可行性研究报告.docx")
+OUT = Path(__file__).resolve().with_name("澳洲饮食营养健康App可行性研究报告.docx")
 
 NAVY = "17365D"
 BLUE = "2E74B5"
