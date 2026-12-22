@@ -1,9 +1,9 @@
 import type { AiMealItem, AiMealResult } from '@/domain/ai-schema';
-import { findMealIngredient, splitMealIngredientList } from '@/domain/meal-ingredients';
+import { findMealIngredient, isFillerOnly, splitMealIngredientList } from '@/domain/meal-ingredients';
 import type { FoodCategory, MealType, Nutrients } from '@/types/nutrition';
 
 const MEAL_HINTS: { meal: MealType; words: string[] }[] = [
-  { meal: 'breakfast', words: ['早餐', '早饭', '早上', 'breakfast'] },
+  { meal: 'breakfast', words: ['早餐', '早饭', '早上', 'breakfast', 'brekkie'] },
   { meal: 'lunch', words: ['午餐', '午饭', '中午', 'lunch'] },
   { meal: 'dinner', words: ['晚餐', '晚饭', '晚上', 'dinner'] },
   { meal: 'snack', words: ['加餐', '夜宵', '零食', 'snack', 'supper'] },
@@ -36,6 +36,7 @@ const UNIT_GRAMS: { pattern: RegExp; grams: number; liquid?: boolean }[] = [
   { pattern: /(?:一|1)\s*杯/, grams: 250, liquid: true },
   { pattern: /半\s*瓶/, grams: 300, liquid: true },
   { pattern: /(?:一|1)\s*瓶/, grams: 600, liquid: true },
+  { pattern: /(?:一|1)\s*罐/, grams: 330, liquid: true },
   { pattern: /(?:一|1)\s*份/, grams: 250 },
   { pattern: /(?:一|1)\s*个/, grams: 60 },
   { pattern: /(?:两|2)\s*个/, grams: 120 },
@@ -58,7 +59,13 @@ export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh', cat
   const raw = text.normalize('NFKC').trim();
   const meal = MEAL_HINTS.find(({ words }) => words.some((word) => /[a-z]/.test(word)
     ? new RegExp(`\\b${word}\\b`, 'i').test(raw) : raw.includes(word)))?.meal;
-  const cleaned = raw
+  // Drop clauses that say a food was not eaten or was eaten by someone else. Only clause-level, so
+  // an unpunctuated sentence keeps everything (the confirm screen lets the user skip extras).
+  const eaten = raw
+    .split(/(?<=[，,。；;！!？?]|\.(?!\d))/)
+    .filter((clause) => !/没(?:吃|喝|动)|不吃|不喝|^\s*(?:孩子|小孩|朋友|老公|老婆|妈妈|爸爸|他们|她们|他|她)(?:吃|喝)|\b(?:skipped|didn'?t (?:eat|have|drink)|did not (?:eat|have|drink)|no)\b|\b(?:the kids?|my (?:son|daughter|partner|wife|husband|friend))\s+(?:had|ate|drank)\b/i.test(clause))
+    .join('');
+  const cleaned = eaten
     .replace(/今天|昨天|早餐|早饭|午餐|午饭|晚餐|晚饭|加餐|夜宵|早上|中午|晚上/g, ' ')
     .replace(/火锅(?:里面|里)?\s*(?:有|配|放了|加了|涮了|吃了)/g, '火锅，')
     .replace(/火锅(?:里面|里)\s*(?=\S)/g, '火锅，')
@@ -66,10 +73,11 @@ export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh', cat
     .replace(/\b(?:for\s+)?(?:breakfast|lunch|dinner|snack|supper)\b[:：]?/gi, ' ')
     .replace(/\b(?:(?:I\s+)?(?:had|ate|drank)|today|yesterday)\b/gi, ' ');
   const parts = cleaned
-    .split(/[\n,:;，。；：、!?！？]|\.(?!\d)|\s+(?:and|with|plus)\s+|以及|还有|加上|加|(?<=[^\s])和(?!牛(?:\s|\d|[，,。]|$))|\s+和\s+/i)
+    .split(/[\n,:;，。；：、!?！？]|\.(?!\d)|\s+(?:and|with|plus)\s+|以及|还有|外加|加上|加|(?<=[^\s])和(?!牛(?:\s|\d|[，,。]|$))|\s+和\s+/i)
     .map((part) => part.replace(/^[的了\s]+|[的了\s]+$/g, '')
-      .replace(/^(?:(?:some|a bit of|i (?:want to|would like to) (?:log|eat))\s+|(?:里面|里头)有\s*|(?:我\s*)?(?:想要|想|要)(?:吃|喝|记(?:一下)?)\s*)/i, ''))
-    .filter((part) => part && !/^(and|with|plus|for|我|和|的|了)$/i.test(part))
+      .replace(/^(?:(?:some|a bit of|i (?:want to|would like to) (?:log|eat))\s+|(?:里面|里头)有\s*|(?:please\s+)?(?:add|log|record|track)\s+|(?:我\s*)?(?:想要|想|要)(?:吃|喝|记(?:一下)?)\s*|我\s*(?:吃|喝)\s*|(?:我\s*)?点了\s*)/i, '')
+      .replace(/^(?:吃|喝)\s*(?=\S)/, (verb, offset, part: string) => (startsWithFoodName(part.slice(verb.length), catalogTerms) ? '' : verb)))
+    .filter((part) => part && !/^(and|with|plus|for|我|和|的|了)$/i.test(part) && !isFillerOnly(part))
     .flatMap((part) => splitMealIngredientList(part, catalogTerms));
 
   const items = parts.slice(0, 12).map((part) => toItem(part));
@@ -82,6 +90,14 @@ export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh', cat
       : undefined,
     items,
   };
+}
+
+/** A bare 吃/喝 is dropped only when a known food follows, so names such as 吃货套餐 stay whole. */
+function startsWithFoodName(rest: string, catalogTerms: readonly string[]): boolean {
+  const lower = rest.toLowerCase();
+  return catalogTerms.some((term) => term.length >= 2 && lower.startsWith(term.toLowerCase()))
+    || splitMealIngredientList(rest, catalogTerms).length > 1
+    || Boolean(findMealIngredient(rest.match(/^\S{2,4}/)?.[0] ?? ''));
 }
 
 function toItem(part: string): AiMealItem {
@@ -99,9 +115,9 @@ function toItem(part: string): AiMealItem {
       .replace(/\b(for|of)\b\s*$/gi, '')
       .replace(/^\s*(of|for|a|an|the)\s+/i, '')
     : foodText
-      .replace(/(\d+(?:\.\d+)?)\s*(克|g|毫升|ml|碗|杯|瓶|份|个|片)/gi, ' ')
+      .replace(/(\d+(?:\.\d+)?)\s*(克|g|毫升|ml|碗|杯|瓶|罐|盒|份|个|片|块|串|盘)/gi, ' ')
       .replace(/半\s*(碗|杯|瓶)/g, ' ')
-      .replace(/[一二两三四五六七八九十]\s*(碗|杯|瓶|份|个|片)/g, ' '))
+      .replace(/[一二两三四五六七八九十]\s*(碗|杯|瓶|罐|盒|份|个|片|块|串|盘)/g, ' '))
     .replace(/\s+/g, ' ')
     .trim() || part;
   const hotPotWithBeef = /^(?:火锅)?涮牛肉(?:片)?$/.test(spokenName)
