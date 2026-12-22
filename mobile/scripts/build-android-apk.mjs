@@ -208,6 +208,7 @@ function relocateNativeCmakePackages() {
     }
     mapping.push({
       name,
+      sourceAndroidDir: path.join(real, 'android').replace(/\\/g, '/'),
       androidDir: path.join(destination, 'android').replace(/\\/g, '/'),
       nodeModules: path.dirname(real),
     });
@@ -225,6 +226,25 @@ ${mapping.map(({ name, androidDir }) => `project(':${name}').projectDir = new Fi
     settings = `${settings.trimEnd()}\n${snippet}`;
   }
   fs.writeFileSync(settingsPath, settings);
+
+  // React Native autolinking still emits the original pnpm paths for JNI.
+  // Gradle generates those libraries' codegen in the relocated project directories.
+  const appBuildPath = path.join(root, 'android', 'app', 'build.gradle');
+  const appBuild = fs.readFileSync(appBuildPath, 'utf8');
+  const rewritePaths = `
+// shiheng-windows-autolink-dirs
+tasks.named("generateAutolinkingNewArchitectureFiles").configure {
+    doLast {
+        def cmakeFile = generatedOutputDirectory.file("Android-autolinking.cmake").get().asFile
+        def cmake = cmakeFile.getText("UTF-8")
+${mapping.map(({ sourceAndroidDir, androidDir }) =>
+    `        cmake = cmake.replace(${JSON.stringify(`${sourceAndroidDir}/`)}, ${JSON.stringify(`${androidDir}/`)})`).join('\n')}
+        cmakeFile.setText(cmake, "UTF-8")
+    }
+}
+`;
+  fs.writeFileSync(appBuildPath, appBuild.replace(/\n\/\/ shiheng-windows-autolink-dirs[\s\S]*$/, '').trimEnd() + '\n' + rewritePaths);
+
   process.env.NODE_PATH = [
     ...mapping.map((entry) => entry.nodeModules),
     process.env.NODE_PATH,

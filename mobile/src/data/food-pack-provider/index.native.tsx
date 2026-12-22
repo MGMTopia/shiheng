@@ -1,4 +1,4 @@
-import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 import { AVAILABLE_FOOD_PACKS } from '@/data/available-food-packs';
 import {
@@ -15,7 +15,7 @@ import {
   downloadAndInstallFoodPack,
   enableFoodPack,
   checkFoodPackRemoteUpdate,
-  packDatabaseName,
+  installedPackDatabaseName,
   packDbFile,
   safeFileExists,
   uninstallFoodPack,
@@ -49,10 +49,10 @@ function openEnabledPackRepositories(records: FoodPackInstallRecord[]) {
   const opened: { id: string; db: SQLiteDatabase }[] = [];
   const repositories = [];
   for (const record of records.filter((pack) => pack.enabled)) {
-    const file = packDbFile(record.id);
+    const file = packDbFile(record);
     if (!safeFileExists(file)) continue;
     try {
-      const db = openDatabaseSync(packDatabaseName(record.id), { useNewConnection: true });
+      const db = openDatabaseSync(installedPackDatabaseName(record), { useNewConnection: true });
       opened.push({ id: record.id, db });
       repositories.push(createSqliteFoodRepository(sqlFromDb(db)));
     } catch {
@@ -66,6 +66,7 @@ export function FoodPackProvider({ children }: PropsWithChildren) {
   const main = useFoodRepository();
   const state = useSyncExternalStore(subscribeFoodPackInstall, getFoodPackInstallSnapshot, getFoodPackInstallSnapshot);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [message, setMessage] = useState('');
   const [remote, setRemote] = useState<Record<string, FoodPackRemoteResult>>({});
 
@@ -91,9 +92,23 @@ export function FoodPackProvider({ children }: PropsWithChildren) {
     }
   }, [opened]);
 
-  const checkRemote = useCallback(async () => {
+  const runBusy = useCallback(async <T,>(run: () => Promise<T>, fallback: T): Promise<T> => {
+    if (busyRef.current) return fallback;
+    busyRef.current = true;
     setBusy(true);
     setMessage('');
+    try {
+      return await run();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '未能完成资料包操作。');
+      return fallback;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, []);
+
+  const checkRemote = useCallback(() => runBusy(async () => {
     const next: Record<string, FoodPackRemoteResult> = {};
     let updates = 0;
     for (const pack of AVAILABLE_FOOD_PACKS) {
@@ -105,15 +120,11 @@ export function FoodPackProvider({ children }: PropsWithChildren) {
       }
     }
     setRemote(next);
-    setBusy(false);
     setMessage(updates ? `发现 ${updates} 个可更新资料包。请连接 Wi‑Fi 后下载。` : '资料包已是远程清单中的版本。');
-  }, [state.packs]);
+  }, undefined), [runBusy, state.packs]);
 
-  const download = useCallback(async (packId: string) => {
-    setBusy(true);
-    setMessage('');
+  const download = useCallback((packId: string) => runBusy(async () => {
     const result = await downloadAndInstallFoodPack(packId);
-    setBusy(false);
     if (!result.ok) {
       setMessage(result.error);
       return false;
@@ -124,40 +135,28 @@ export function FoodPackProvider({ children }: PropsWithChildren) {
       delete next[packId];
       return next;
     });
-    await refresh();
     return true;
-  }, [refresh]);
+  }, false), [runBusy]);
 
-  const enable = useCallback(async (packId: string) => {
-    setBusy(true);
-    setMessage('');
+  const enable = useCallback((packId: string) => runBusy(async () => {
     const result = await enableFoodPack(packId);
-    setBusy(false);
     if (!result.ok) {
       setMessage(result.error);
-      await refresh();
       return false;
     }
     setMessage(`已启用「${result.record.title}」。`);
-    await refresh();
     return true;
-  }, [refresh]);
+  }, false), [runBusy]);
 
-  const disable = useCallback(async (packId: string) => {
-    setBusy(true);
+  const disable = useCallback((packId: string) => runBusy(async () => {
     await disableFoodPack(packId);
-    setBusy(false);
     setMessage('已停用资料包。日记记录仍保留。');
-    await refresh();
-  }, [refresh]);
+  }, undefined), [runBusy]);
 
-  const uninstall = useCallback(async (packId: string) => {
-    setBusy(true);
+  const uninstall = useCallback((packId: string) => runBusy(async () => {
     await uninstallFoodPack(packId);
-    setBusy(false);
     setMessage('已卸载资料包。日记记录不会删除。');
-    await refresh();
-  }, [refresh]);
+  }, undefined), [runBusy]);
 
   const value = useMemo<FoodPackContextValue>(() => ({
     state,

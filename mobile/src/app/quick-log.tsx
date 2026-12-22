@@ -5,16 +5,19 @@ import { Icon } from '@/components/icons';
 import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, SourceBadge } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
-import { aiSource, draftFromAiItem, matchCatalog, servingsForGrams } from '@/domain/ai-match';
+import { aiSource, draftFromAiItem, matchCatalog } from '@/domain/ai-match';
 import { mealParsePrompt, mealParseSystem, normalizeMealResult, type AiMealItem } from '@/domain/ai-schema';
 import { parseMealLocally } from '@/domain/local-meal';
-import { displayFoodName, formatEnergy, formatNumber, suggestedMealSlot } from '@/domain/nutrition';
+import { displayFoodName, entryIntake, foodSupportsOilLevel, formatEnergy, formatNumber, localDateKey, servingMassUnit, suggestedMealSlot } from '@/domain/nutrition';
+import { quickLogPortion } from '@/domain/quick-log';
+import { localizedShortSource } from '@/domain/source-copy';
 import { AiError, askAiJson } from '@/services/ai-client';
 import { aiConfigured, useAiSettings } from '@/services/ai-settings';
 import { pickPhoto, type PickedPhoto } from '@/services/photo';
 import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile } from '@/store/nutrition-store';
-import type { Food, MealType } from '@/types/nutrition';
+import { listenOnce } from '@/services/speech';
+import type { Food, MealType, OilLevel } from '@/types/nutrition';
 import type { MessageKey } from '@/i18n/messages';
 
 const EXAMPLES_ZH = [
@@ -35,7 +38,10 @@ function newGroupId(): string {
   return `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-type Row = { key: string; item: AiMealItem; grams: number; choice: 'ai' | string; candidates: Food[]; included: boolean };
+type Row = {
+  key: string; item: AiMealItem; grams: number; choice: string; candidates: Food[];
+  included: boolean; oilLevel: OilLevel; portionShare: number; amountScope?: AiMealItem['amountScope']; wholeConfirmed?: boolean;
+};
 
 export default function QuickLogScreen() {
   const params = useLocalSearchParams<{ mode?: string; dateKey?: string; text?: string }>();
@@ -46,7 +52,7 @@ export default function QuickLogScreen() {
   const { customFoods, createCustomFood } = usePersonalFoods();
   const { addEntry } = useDiary();
   const { profile } = useProfile();
-  const { t, language } = useI18n();
+  const { t, language, locale } = useI18n();
   const copy = language === 'en' ? {
     title: 'Log a meal',
     subtitleReady: 'Describe what you ate, or take a photo. Results are estimates and can be edited before logging.',
@@ -76,7 +82,7 @@ export default function QuickLogScreen() {
     carbs: 'Carbs',
     fat: 'Fat',
     aiChip: 'AI estimate',
-    mealTotal: 'Meal total',
+    mealTotal: 'My meal total',
     waiting: (count: number) => `${count} ${count === 1 ? 'item still needs' : 'items still need'} a matching food and will not be logged. Without a model, this device does not invent numbers.`,
     logMeal: (meal: string, count: number) => `Add to ${meal} (${count} ${count === 1 ? 'item' : 'items'})`,
     localSummary: (count: number) => `Split on this device into ${count} ${count === 1 ? 'item' : 'items'}. Nutrition uses catalog values only.`,
@@ -110,7 +116,7 @@ export default function QuickLogScreen() {
     carbs: '碳水',
     fat: '脂肪',
     aiChip: 'AI 估算',
-    mealTotal: '这一餐合计',
+    mealTotal: '我这一餐合计',
     waiting: (count: number) => `还有 ${count} 项没选对应的食物，不会记入。没接模型时本机不瞎估数。`,
     logMeal: (meal: string, count: number) => `记入${meal}（${count} 项）`,
     localSummary: (count: number) => `本机拆成 ${count} 项，营养只用食物库的数值。`,
@@ -123,8 +129,19 @@ export default function QuickLogScreen() {
   const [error, setError] = useState('');
   const [summary, setSummary] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
+  const [pickerKey, setPickerKey] = useState('');
+  const [pickerQuery, setPickerQuery] = useState('');
   const [meal, setMeal] = useState<MealType>(suggestedMealSlot());
+  const [mealDate, setMealDate] = useState(() => dateKey ?? localDateKey());
+  const [sharedWith, setSharedWith] = useState(1);
+  const [listening, setListening] = useState(false);
+  const listeningRef = useRef(false);
+  const saved = useRef(false);
   const autoPhoto = useRef(params.mode === 'photo');
+  const targetDateLabel = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', weekday: 'short' }).format(new Date(`${mealDate}T12:00:00`));
+  const amountLabel = (amountScope: Row['amountScope']) => amountScope === 'whole'
+    ? (language === 'en' ? 'Whole dish amount' : '整盘量')
+    : (language === 'en' ? 'My amount' : '我的量');
 
   const takePhoto = async (source: 'camera' | 'library') => {
     setError('');
@@ -146,12 +163,14 @@ export default function QuickLogScreen() {
   }, [ready]);
 
   const searchCatalog = useMemo(() => (query: string) => foods.search({ customFoods, query, source: 'all', limit: 4 }), [customFoods, foods]);
+  const pickerMatches = pickerKey && pickerQuery.trim() ? searchCatalog(pickerQuery.trim()) : [];
 
-  const applyResult = (result: ReturnType<typeof normalizeMealResult>) => {
+  const applyResult = (result: ReturnType<typeof normalizeMealResult>, targetDate: string) => {
     if (!result.items.length) {
       setError(copy.noItems);
       return;
     }
+    setMealDate(targetDate);
     if (result.meal) setMeal(result.meal);
     const localSummary = result.summary?.match(/^本机拆成 (\d+) 项/);
     setSummary(localSummary ? copy.localSummary(Number(localSummary[1])) : (result.summary ?? ''));
@@ -163,7 +182,7 @@ export default function QuickLogScreen() {
         ? match.candidates.find((food) => displayFoodName(food).includes(item.nameZh) || displayFoodName(food, language).includes(item.nameEn || item.nameZh))
         : undefined;
       const pick = match.best ?? close;
-      return { key: `${index}-${item.nameZh}`, item, grams: item.grams, choice: pick?.id ?? 'ai', candidates: match.candidates, included: Boolean(pick) || !item.placeholder };
+      return { key: `${index}-${item.nameZh}`, item, grams: item.grams, choice: pick?.id ?? 'ai', candidates: match.candidates, included: true, oilLevel: 'normal', portionShare: 1, amountScope: item.amountScope };
     }));
   };
 
@@ -175,17 +194,20 @@ export default function QuickLogScreen() {
     setBusy(true);
     setError('');
     setRows([]);
+    setPickerKey('');
+    setPickerQuery('');
+    const targetDate = dateKey ?? localDateKey();
     try {
       if (!photo && text.trim() && !ready) {
-        applyResult(parseMealLocally(text, language));
+        applyResult(parseMealLocally(text, language), targetDate);
         return;
       }
       const prompt = mealParsePrompt(text, Boolean(photo), language);
       const raw = await askAiJson({ system: mealParseSystem(language), user: prompt, imageBase64: photo?.base64, language });
-      applyResult(normalizeMealResult(raw));
+      applyResult(normalizeMealResult(raw), targetDate);
     } catch (problem) {
       if (!photo && text.trim()) {
-        applyResult(parseMealLocally(text, language));
+        applyResult(parseMealLocally(text, language), targetDate);
         setError(copy.localFallback);
         return;
       }
@@ -196,26 +218,51 @@ export default function QuickLogScreen() {
   };
 
   const update = (key: string, patch: Partial<Row>) => setRows((current) => current.map((row) => row.key === key ? { ...row, ...patch } : row));
-  const per100For = (row: Row) => row.choice === 'ai' ? row.item.per100g : row.candidates.find((food) => food.id === row.choice)?.nutrientsPer100g ?? row.item.per100g;
-  const needsPick = (row: Row) => Boolean(row.item.placeholder) && row.choice === 'ai';
-  const included = rows.filter((row) => row.included && !needsPick(row));
-  const waiting = rows.filter((row) => row.included && needsPick(row)).length;
-  const totalKcal = included.reduce((sum, row) => sum + per100For(row).energyKcal * row.grams / 100, 0);
-  const totalProtein = included.reduce((sum, row) => sum + (per100For(row).proteinG ?? 0) * row.grams / 100, 0);
+  const prepared = rows.map((row) => {
+    const chosen = row.candidates.find((food) => food.id === row.choice);
+    const pickFirst = !chosen && Boolean(row.item.placeholder);
+    const draft = chosen || pickFirst ? undefined : draftFromAiItem(row.item, row.grams);
+    const food = chosen ?? (draft ? { ...draft, id: row.key, source: aiSource() } : undefined);
+    const oilLevel = food && foodSupportsOilLevel(food) && chosen ? row.oilLevel : undefined;
+    const share = row.amountScope === 'whole' ? row.portionShare : 1;
+    const portion = food ? quickLogPortion(food, row.grams, share, sharedWith, oilLevel) : undefined;
+    const intake = food && portion ? entryIntake(food, { ...portion, id: row.key, meal, recordedAt: '' }) : undefined;
+    return { row, chosen, pickFirst, draft, food, portion, intake };
+  });
+  const included = prepared.filter(({ row, portion }) => row.included && portion);
+  const waiting = prepared.filter(({ row, pickFirst }) => row.included && pickFirst).length;
+  const needsShare = included.some(({ row }) => row.amountScope === 'whole' && !row.wholeConfirmed);
+  const totalKcal = included.reduce((sum, { intake }) => sum + (intake?.energyKcal ?? 0), 0);
+  const totalProtein = included.reduce((sum, { intake }) => sum + (intake?.proteinG ?? 0), 0);
+
+  const listen = async () => {
+    if (listeningRef.current) return;
+    listeningRef.current = true;
+    setListening(true);
+    setError('');
+    try {
+      const result = await listenOnce(language);
+      if (result.ok) setText((current) => current ? `${current} ${result.text}` : result.text);
+      else if (result.reason === 'denied') setError(t('voiceDenied'));
+      else if (result.reason === 'unavailable') setError(t('voiceUnavailable'));
+    } catch {
+      setError(t('voiceUnavailable'));
+    } finally {
+      listeningRef.current = false;
+      setListening(false);
+    }
+  };
 
   const save = () => {
+    if (saved.current || !included.length || needsShare) return;
+    saved.current = true;
     const groupId = newGroupId();
-    for (const row of included) {
-      if (row.choice === 'ai') {
-        const food = createCustomFood(draftFromAiItem(row.item, row.grams), aiSource());
-        addEntry({ foodId: food.id, servings: 1, meal, mealGroupId: groupId, dateKey });
-      } else {
-        const food = row.candidates.find((item) => item.id === row.choice);
-        if (!food) continue;
-        addEntry({ foodId: food.id, servings: servingsForGrams(food, row.grams), meal, mealGroupId: groupId, dateKey });
-      }
+    for (const { draft, food, portion } of included) {
+      if (!food || !portion) continue;
+      const foodId = draft ? createCustomFood(draft, food.source).id : food.id;
+      addEntry({ ...portion, foodId, meal, mealGroupId: groupId, dateKey: mealDate });
     }
-    router.replace(dateKey ? '/(tabs)/log' : '/(tabs)');
+    router.replace(dateKey || mealDate !== localDateKey() ? { pathname: '/(tabs)/log', params: { dateKey: mealDate } } : '/(tabs)');
   };
 
   return <Screen>
@@ -239,14 +286,15 @@ export default function QuickLogScreen() {
         <Pressable onPress={() => setPhoto(null)}><Text style={styles.link}>{copy.removePhoto}</Text></Pressable>
       </View> : null}
       <View style={styles.actions}>
+        <Pressable accessibilityRole="button" onPress={() => { void listen(); }} disabled={listening || busy} style={styles.iconButton}><Icon name="sparkle" color={colors.brand} size={20} /><Text style={styles.iconText}>{t('voiceListen')}</Text></Pressable>
         <Pressable onPress={() => { void takePhoto('camera'); }} style={styles.iconButton}><Icon name="camera" color={colors.brand} size={20} /><Text style={styles.iconText}>{copy.takePhoto}</Text></Pressable>
         <Pressable onPress={() => { void takePhoto('library'); }} style={styles.iconButton}><Icon name="book" color={colors.brand} size={20} /><Text style={styles.iconText}>{copy.library}</Text></Pressable>
-        <View style={styles.flex} />
-        <Pressable onPress={() => { void analyse(); }} disabled={busy} style={[styles.go, busy && styles.disabled]}>
+        <Pressable onPress={() => { void analyse(); }} disabled={busy || listening} style={[styles.go, busy && styles.disabled]}>
           {busy ? <ActivityIndicator color={colors.white} /> : <Icon name="sparkle" color={colors.white} size={18} />}
           <Text style={styles.goText}>{busy ? copy.analysing : copy.analyse}</Text>
         </Pressable>
       </View>
+      <Text style={styles.hint}>{t('voicePrivacy')}</Text>
       <Text style={styles.hint}>{ready ? copy.hintReady : copy.hintLocal}</Text>
       {!ready ? <SecondaryButton label={copy.setupModel} onPress={() => router.push('/ai-settings')} /> : null}
     </Card>
@@ -255,12 +303,18 @@ export default function QuickLogScreen() {
 
     {rows.length ? <>
       {summary ? <Text style={styles.summary}>{summary}</Text> : null}
+      <Text style={styles.hint}>{t('targetDateMeal', { date: mealDate === localDateKey() ? t('today') : targetDateLabel, meal: t(meal) })}</Text>
       <View style={styles.examples}>{MEALS.map((item) => <Chip key={item} label={t(item)} active={meal === item} onPress={() => setMeal(item)} />)}</View>
-      {rows.map((row) => {
-        const per100 = per100For(row);
-        const chosen = row.choice === 'ai' ? null : row.candidates.find((food) => food.id === row.choice) ?? null;
-        const unit = row.item.liquid ? 'ml' : 'g';
-        const pickFirst = needsPick(row);
+      <View style={styles.gramRow}>
+        <Text style={styles.hint}>{t('sharePeople')}</Text>
+        <Pressable onPress={() => setSharedWith((value) => Math.max(1, value - 1))} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
+        <Text style={styles.rowTitle}>{sharedWith}</Text>
+        <Pressable onPress={() => setSharedWith((value) => Math.min(12, value + 1))} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
+      </View>
+      {prepared.map(({ row, chosen, pickFirst, intake }) => {
+        const unit = chosen ? servingMassUnit(chosen) : row.item.liquid ? 'ml' : 'g';
+        const showSplit = sharedWith > 1 || row.amountScope === 'whole';
+        const splitChoices = [...new Set([1 / Math.max(2, sharedWith), 0.5, 0.25, row.portionShare])].filter((share) => share < 1);
         const rowName = language === 'en' ? (row.item.nameEn || row.item.nameZh) : row.item.nameZh;
         return <Card key={row.key} style={[styles.rowCard, !row.included && styles.excluded]}>
           <View style={styles.rowHead}>
@@ -269,26 +323,52 @@ export default function QuickLogScreen() {
               <Text style={styles.hint}>{chosen ? copy.catalogPick(displayFoodName(chosen, language)) : pickFirst ? (row.candidates.length ? copy.pickClosest : copy.notFound) : copy.aiEstimate}</Text>
             </View>
             {chosen ? <SourceBadge confidence={chosen.source.confidence} dataset={chosen.source.dataset} /> : pickFirst ? null : <SourceBadge confidence="estimate" dataset="ai-estimate" />}
-            {pickFirst ? null : <Pressable onPress={() => update(row.key, { included: !row.included })} hitSlop={8}><Text style={[styles.link, !row.included && styles.muted]}>{row.included ? copy.skip : copy.restore}</Text></Pressable>}
+            <Pressable onPress={() => update(row.key, { included: !row.included })} hitSlop={8}><Text style={[styles.link, !row.included && styles.muted]}>{row.included ? copy.skip : copy.restore}</Text></Pressable>
           </View>
+          <Text style={styles.hint}>{amountLabel(row.amountScope)}</Text>
           <View style={styles.gramRow}>
-            <Pressable onPress={() => update(row.key, { grams: Math.max(5, Math.round(row.grams * 0.8)) })} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
+            <Pressable onPress={() => update(row.key, { grams: Math.max(1, Math.min(row.grams - 1, Math.round(row.grams * 0.8))) })} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
             <TextInput
               value={String(row.grams)}
-              onChangeText={(value) => { const parsed = Number(value); if (Number.isFinite(parsed) && parsed > 0) update(row.key, { grams: Math.round(parsed) }); }}
+              accessibilityLabel={amountLabel(row.amountScope)}
+              onChangeText={(value) => { const parsed = Number(value); if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 3000) update(row.key, { grams: Math.round(parsed) }); }}
               keyboardType="number-pad"
               style={styles.gramInput}
             />
             <Text style={styles.unit}>{unit}</Text>
-            <Pressable onPress={() => update(row.key, { grams: Math.round(row.grams * 1.25) })} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
+            <Pressable onPress={() => update(row.key, { grams: Math.min(3000, Math.max(row.grams + 1, Math.round(row.grams * 1.25))) })} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
             <View style={styles.flex} />
-            <Text style={styles.energy}>{pickFirst ? '—' : formatEnergy(per100.energyKcal * row.grams / 100, profile.energyUnit, 0, language)}</Text>
+            <Text style={styles.energy}>{intake ? formatEnergy(intake.energyKcal, profile.energyUnit, 0, language) : '—'}</Text>
           </View>
-          {pickFirst ? null : <Text style={styles.hint}>{copy.protein} {formatNumber((per100.proteinG ?? 0) * row.grams / 100, 1, language)}g · {copy.carbs} {formatNumber((per100.carbsG ?? 0) * row.grams / 100, 1, language)}g · {copy.fat} {formatNumber((per100.fatG ?? 0) * row.grams / 100, 1, language)}g{row.item.note ? ` · ${row.item.note}` : ''}</Text>}
+          {intake ? <Text style={styles.hint}>{[[copy.protein, intake.proteinG], [copy.carbs, intake.carbsG], [copy.fat, intake.fatG]].map(([label, value]) => `${label} ${typeof value === 'number' ? `${formatNumber(value, 1, language)}g` : '—'}`).join(' · ')}{row.item.note ? ` · ${row.item.note}` : ''}</Text> : null}
+          {pickFirst ? null : <Text style={styles.hint}>{t('sourceLine')} · {chosen ? localizedShortSource(chosen, language) : copy.aiEstimate}</Text>}
+          {showSplit ? <View style={styles.examples}>
+            <Chip label={t('shareJustMine')} active={row.amountScope !== 'whole'} onPress={() => update(row.key, { amountScope: 'personal', portionShare: 1 })} />
+            <Chip label={`${t('shareMine')} 100%`} active={row.amountScope === 'whole' && row.wholeConfirmed && row.portionShare === 1} onPress={() => update(row.key, { amountScope: 'whole', portionShare: 1, wholeConfirmed: true })} />
+            {splitChoices.map((value) => (
+              <Chip key={value} label={`${t('shareMine')} ${Math.round(value * 100)}%`} active={row.amountScope === 'whole' && row.portionShare === value} onPress={() => update(row.key, { amountScope: 'whole', portionShare: value, wholeConfirmed: true })} />
+            ))}
+          </View> : null}
+          {row.amountScope === 'whole' ? <Text style={styles.hint}>{row.wholeConfirmed
+            ? `${amountLabel('personal')} · ${formatNumber(row.grams * row.portionShare, 1, language)} ${unit}`
+            : (language === 'en' ? 'Choose your share to confirm this dish.' : '请选择本人份额。')}</Text> : null}
+          {chosen && foodSupportsOilLevel(chosen) ? <View style={styles.examples}>
+            {(['light', 'normal', 'restaurant'] as OilLevel[]).map((level) => (
+              <Chip key={level} label={level === 'light' ? (language === 'en' ? 'Less oil' : '少油') : level === 'restaurant' ? (language === 'en' ? 'Restaurant oil' : '餐馆油') : (language === 'en' ? 'Usual oil' : '家常油')} active={row.oilLevel === level} onPress={() => update(row.key, { oilLevel: level })} />
+            ))}
+          </View> : null}
           {row.candidates.length ? <View style={styles.examples}>
             {row.item.placeholder ? null : <Chip label={copy.aiChip} active={row.choice === 'ai'} onPress={() => update(row.key, { choice: 'ai' })} tone="amber" />}
-            {row.candidates.map((food) => <Chip key={food.id} label={displayFoodName(food, language).slice(0, 14)} active={row.choice === food.id} onPress={() => update(row.key, { choice: food.id, included: true })} />)}
+            {row.candidates.map((food) => <Chip key={food.id} label={displayFoodName(food, language)} active={row.choice === food.id} onPress={() => update(row.key, { choice: food.id, included: true })} />)}
           </View> : null}
+          {pickFirst ? <SecondaryButton label={t('searchFoodPlaceholder')} onPress={() => { setPickerKey(row.key); setPickerQuery(row.item.nameZh); }} /> : null}
+          {pickerKey === row.key ? <>
+            <TextInput value={pickerQuery} onChangeText={setPickerQuery} accessibilityLabel={t('searchFoodPlaceholder')} style={styles.gramInput} />
+            <View style={styles.examples}>{pickerMatches.map((food) => <Chip key={food.id} label={displayFoodName(food, language)} onPress={() => {
+              update(row.key, { choice: food.id, candidates: [food, ...row.candidates.filter((candidate) => candidate.id !== food.id)], included: true });
+              setPickerKey('');
+            }} />)}</View>
+          </> : null}
         </Card>;
       })}
       <Card style={styles.totalCard}>
@@ -296,7 +376,8 @@ export default function QuickLogScreen() {
         <Text style={styles.total}>{formatEnergy(totalKcal, profile.energyUnit, 0, language)} · {copy.protein} {formatNumber(totalProtein, 0, language)}g</Text>
       </Card>
       {waiting ? <Notice>{copy.waiting(waiting)}</Notice> : null}
-      <PrimaryButton label={copy.logMeal(t(meal), included.length)} onPress={save} disabled={!included.length} />
+      <PrimaryButton label={copy.logMeal(t(meal), included.length)} onPress={save} disabled={!included.length || needsShare} />
+      <SecondaryButton label={t('cancel')} onPress={() => router.back()} />
     </> : null}
   </Screen>;
 }
@@ -326,7 +407,7 @@ const styles = StyleSheet.create({
   examples: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   photo: { width: 88, height: 88, borderRadius: radii.sm },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   iconButton: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 10, borderRadius: radii.pill, backgroundColor: colors.brandSoft },
   iconText: { color: colors.brandDark, fontSize: 13, fontWeight: '700' },
   go: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18, paddingVertical: 11, borderRadius: radii.pill, backgroundColor: colors.brand },

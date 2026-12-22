@@ -37,6 +37,7 @@ export type FoodPackInstallRecord = {
   enabled: boolean;
   installedAt: string;
   foodsDbSha256: string;
+  databaseByHash?: true;
   foodCount: number;
   attribution: string;
   licence: string;
@@ -203,6 +204,7 @@ export function parseFoodPackInstallState(raw: string | null | undefined): FoodP
         enabled: row.enabled === true,
         installedAt: typeof row.installedAt === 'string' ? row.installedAt : new Date(0).toISOString(),
         foodsDbSha256: row.foodsDbSha256,
+        databaseByHash: row.databaseByHash === true && /^[a-f0-9]{64}$/i.test(row.foodsDbSha256) ? true : undefined,
         foodCount: typeof row.foodCount === 'number' && Number.isFinite(row.foodCount) ? row.foodCount : 0,
         attribution: typeof row.attribution === 'string' ? row.attribution : '',
         licence: typeof row.licence === 'string' ? row.licence : 'ODbL-1.0',

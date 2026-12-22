@@ -100,6 +100,8 @@ assert.deepEqual(nutrition.frequentFoodIds([
 assert.equal(nutrition.servingMassUnit(foodsById['black-coffee']), 'ml');
 assert.equal(nutrition.servingsFromMass(foodsById.apple, 360), 2);
 assert.match(nutrition.nextMealSuggestion({ ...nutrition.emptyNutrients(), fibreG: 20, proteinG: 60 }, targets, { vegetableServes: 5, grainServes: 2, proteinServes: 2, fruitServes: 0 }), /水果/);
+assert.doesNotMatch(nutrition.nextMealSuggestion({ ...nutrition.emptyNutrients(), fibreG: null, proteinG: 60, sodiumMg: 400 }, targets, { vegetableServes: 5, grainServes: 4, proteinServes: 3, fruitServes: 2 }), /膳食纤维/);
+assert.match(nutrition.nextMealSuggestion({ ...nutrition.emptyNutrients(), fibreG: null, proteinG: 60, sodiumMg: 400 }, targets, { vegetableServes: 5, grainServes: 4, proteinServes: 3, fruitServes: 2 }), /缺失/);
 
 const invalid = validation.validateFoodDraft({
   nameZh: '', category: 'mixed', servingLabel: '', servingGrams: -1, nutrientsPer100g: { energyKcal: -2 },
@@ -619,6 +621,8 @@ assert.equal(units.describeServing({ ...base, servingLabel: 'Quantity not specif
 assert.equal(units.describeServing({ ...base, servingLabel: '1 碗', servingGrams: 180 }, 1.5).full, '1.5 碗（180 g）'.replace('180', '270'));
 assert.equal(units.describeServing({ ...base, servingLabel: '1 slice', servingGrams: 36 }, 2).label, '2 片');
 assert.equal(units.describeServing({ ...base, servingLabel: '1 杯', servingGrams: 250, category: 'drink' }, 0.5).label, '半 杯');
+assert.equal(units.describeServing({ ...base, servingLabel: '1 cup', servingGrams: 190 }, 0.5, 'en').label, '½ cup', '英文半杯不用复数');
+assert.equal(units.describeServing({ ...base, servingLabel: '1 cup', servingGrams: 190 }, 2, 'en').label, '2 cups', '英文两杯用复数');
 assert.equal(units.describeServing({ ...base, servingLabel: '100 g', servingGrams: 100 }).label, '1 份');
 
 assert.ok(gtin.sameGtin('012345678905', '0012345678905'), 'UPC-A 与带前导 0 的 EAN-13 是同一商品');
@@ -750,6 +754,16 @@ const parsedMeal = localMeal.parseMealLocally('午饭一碗米饭，番茄炒蛋
 const parsedMealEn = localMeal.parseMealLocally('Lunch: a bowl of rice, tomato egg, and a cup of pearl milk tea', 'en');
 assert.equal(parsedMealEn.meal, 'lunch', '英文无模型拆句应识别午餐');
 assert.ok(parsedMealEn.items.length >= 3, '英文无模型拆句应拆出多项');
+const eggsRice = localMeal.parseMealLocally('I had two eggs and a bowl of rice for lunch', 'en');
+assert.equal(eggsRice.meal, 'lunch');
+assert.equal(eggsRice.items.find((item) => /egg/i.test(item.nameEn))?.nameEn, 'eggs');
+assert.equal(eggsRice.items.find((item) => /egg/i.test(item.nameEn))?.grams, 120);
+assert.equal(eggsRice.items.find((item) => /rice/i.test(item.nameEn))?.nameEn, 'rice');
+assert.equal(eggsRice.items.find((item) => /rice/i.test(item.nameEn))?.grams, 200);
+const almonds = localMeal.parseMealLocally('a pack of almonds', 'en');
+assert.equal(almonds.items[0]?.nameEn, 'almonds');
+const yoghurt = localMeal.parseMealLocally('one serve of yoghurt', 'en');
+assert.equal(yoghurt.items[0]?.nameEn, 'yoghurt');
 assert.match(parsedMealEn.summary ?? '', /Split on this device/, '英文无模型拆句摘要应为英文');
 assert.equal(parsedMeal.meal, 'lunch');
 assert.ok(parsedMeal.items.every((item) => item.placeholder === true), 'local items are placeholders until matched to the catalog');
@@ -1011,4 +1025,100 @@ console.log('i18n, nutrient quality and migration checks passed.');
   const chains = await import('../src/data/chain-foods.ts');
   const bigMac = foods.find((food) => food.id === chains.chainFoodId('mcdonalds', 'Big Mac'));
   assert.equal(nutrition.foodSupportsOilLevel(bigMac), false, 'published chain data already includes the oil');
+}
+
+{
+  const repeat = await import('../src/domain/repeat-meal.ts');
+  const sourceCopy = await import('../src/domain/source-copy.ts');
+  const rice = foodsById['white-rice-cooked'];
+  assert.ok(rice, '复用样例需要白米饭');
+  const source = [
+    { id: 'src-egg', foodId: tomatoEgg.id, servings: 1, meal: 'dinner', recordedAt: '2026-12-21T12:00:00.000Z', sharedWith: 3, portionShare: 1 / 3, oilLevel: 'normal' },
+    { id: 'src-rice', foodId: rice.id, servings: 1, meal: 'dinner', recordedAt: '2026-12-21T12:10:00.000Z', portionShare: 1 },
+    { id: 'src-missing', foodId: 'missing-food', servings: 1, meal: 'dinner', recordedAt: '2026-12-21T12:20:00.000Z' },
+  ];
+  const foodIndex = { [tomatoEgg.id]: tomatoEgg, [rice.id]: rice };
+  const draft = repeat.draftRepeatMeal(source, foodIndex);
+  assert.equal(draft[0].portionShare, 1 / 3, '复用应保留上次个人份额');
+  assert.equal(draft[0].oilLevel, 'normal', '复用应保留已知用油');
+  assert.equal(draft[2].missing, true, '缺失食品应标出，不能静默替换');
+  assert.equal(draft[2].included, false, '缺失食品默认不记入');
+  const changed = draft.map((item) => item.foodId === rice.id ? { ...item, servings: 0.5 } : item);
+  assert.equal(repeat.writableRepeatItems(changed).length, 2, '改一点后只记入仍在库且未去掉的项');
+  assert.equal(changed.find((item) => item.foodId === rice.id)?.servings, 0.5, '米饭可改成半份');
+  assert.equal(repeat.sourceMealUnchanged(source, source), true, '改草稿不得改写来源餐次数组');
+  assert.match(sourceCopy.describeLoggedSource(tomatoEgg, source[0], 'zh'), /你选了约 33%/);
+  assert.match(sourceCopy.describeLoggedSource(tomatoEgg, source[0], 'en'), /your share 33%/);
+  assert.doesNotMatch(sourceCopy.localizedShortSource(tomatoEgg, 'en'), /[\u4e00-\u9fff]/, '英文来源说明不应留下中文');
+  assert.match(sourceCopy.describeLoggedSource(undefined, source[2], 'en'), /missing from the library/);
+  console.log('repeat meal and source copy checks passed.');
+}
+
+{
+  const { draftFromAiItem, aiSource } = await import('../src/domain/ai-match.ts');
+  const { normalizeMealResult } = await import('../src/domain/ai-schema.ts');
+  const { parseMealLocally } = await import('../src/domain/local-meal.ts');
+  const { quickLogPortion } = await import('../src/domain/quick-log.ts');
+  const repeat = await import('../src/domain/repeat-meal.ts');
+  const state = await import('../src/domain/persisted-state.ts');
+  const rice = foodsById['white-rice-cooked'];
+  const [aiItem] = normalizeMealResult({ items: [{
+    nameZh: '测试合菜', nameEn: 'Test dish', grams: 200, amountScope: 'whole', per100g: rice.nutrientsPer100g,
+  }] }).items;
+  const estimate = { ...draftFromAiItem(aiItem), id: 'custom-test-estimate', source: aiSource(), custom: true, createdAt: '2026-12-22T10:00:00.000Z' };
+  const meal = 'dinner';
+  const dateKey = '2026-12-22';
+  const justAfterMidnight = new Date(2026, 11, 23, 0, 3);
+  const recordedAt = nutrition.dateKeyToRecordedAt(dateKey, justAfterMidnight);
+
+  assert.equal(aiItem.amountScope, 'whole');
+  assert.equal(normalizeMealResult({ items: [{ nameEn: 'Rice', grams: 80, amountScope: 'personal' }] }).items[0].amountScope, 'personal');
+  assert.deepEqual(parseMealLocally('整盘200克番茄炒蛋，我吃了100克白米饭').items.map(({ nameZh, grams, amountScope }) => [nameZh, grams, amountScope]), [
+    ['番茄炒蛋', 200, 'whole'], ['白米饭', 100, undefined],
+  ]);
+  assert.equal(parseMealLocally('I ate 2.5 grams of salt', 'en').items.length, 1);
+
+  for (const food of [rice, estimate]) {
+    const foodIndex = { [food.id]: food };
+    for (const [grams, share, people, expected] of [
+      [200, 0.5, 2, 100], [200, 1, 1, 200], [200, 1 / 3, 3, 200 / 3], [80, 1, 3, 80],
+    ]) {
+      const portion = quickLogPortion(food, grams, share, people);
+      const entry = { ...portion, id: 'entry', meal, recordedAt };
+      const nutrientForMass = (mass) => food.nutrientsPer100g.energyKcal * mass / 100;
+      closeTo(portion.servings * food.servingGrams, grams, `${food.id}: ingredient amount is unscaled`);
+      closeTo(nutrition.entryIntake(food, entry).energyKcal, nutrientForMass(expected), 'preview uses personal intake once');
+      const saved = state.serializePersistedSlices({
+        ...state.emptySnapshot(), entries: [entry], customFoods: food.custom ? [food] : [],
+        portionMemory: { [food.id]: { ...portion, meal } },
+      });
+      const restored = state.parseSplitPersistedState({ ...saved, migrationComplete: true }).snapshot;
+      const day = nutrition.entriesForDate(restored.entries, dateKey);
+      assert.equal(day.length, 1, 'a draft saved after midnight stays on its confirmed date');
+      closeTo(nutrition.totalForEntries(day, foodIndex).energyKcal, nutrientForMass(expected), 'daily total survives storage reload');
+      const [copy] = repeat.writableRepeatItems(repeat.draftRepeatMeal(day, foodIndex));
+      closeTo(nutrition.entryIntake(food, { ...entry, ...copy }).energyKcal, nutrientForMass(expected), 'repeat keeps original share');
+      const memory = restored.portionMemory[food.id];
+      closeTo(nutrition.entryIntake(food, { ...entry, ...memory }).energyKcal, nutrientForMass(expected), 'remembered share uses the same amount');
+    }
+  }
+
+  const pork = foods.find((food) => food.nameZh === '红烧肉') ?? estimate;
+  const foodsForDinner = { [rice.id]: rice, [tomatoEgg.id]: tomatoEgg, [pork.id]: pork };
+  const dinner = [
+    quickLogPortion(tomatoEgg, 450, 1 / 3, 3, 'light'),
+    quickLogPortion(pork, 400, 0.25, 3),
+    quickLogPortion(rice, 200, 1, 3),
+  ].map((portion, index) => ({ ...portion, id: `dinner-${index}`, meal, recordedAt }));
+  const normalOil = nutrition.nutrientsForServing(tomatoEgg, 150 / tomatoEgg.servingGrams);
+  closeTo(nutrition.entryIntake(tomatoEgg, dinner[0]).energyKcal, nutrition.applyOilLevel(normalOil, 'light', true).energyKcal, '150 g personal share of the lower-oil dish');
+  closeTo(dinner[1].servings * pork.servingGrams * dinner[1].portionShare, 100, '100 g personal share of the second dish');
+  closeTo(dinner[2].servings * rice.servingGrams * dinner[2].portionShare, 200, 'rice remains a single personal bowl');
+  const dinnerCopy = repeat.draftRepeatMeal(dinner, foodsForDinner).map((item) => ({
+    ...item, id: item.key, meal, recordedAt, servings: item.foodId === rice.id ? item.servings / 2 : item.servings,
+  }));
+  closeTo(nutrition.totalForEntries(dinner, foodsForDinner).energyKcal - nutrition.totalForEntries(dinnerCopy, foodsForDinner).energyKcal,
+    rice.nutrientsPer100g.energyKcal, 'editing a repeat only reduces rice by 100 g');
+  assert.equal(dinner[2].servings, 200 / rice.servingGrams, 'source dinner remains unchanged');
+  console.log('Quick-log share, saved totals, reload, portion memory and dinner repeat checks passed.');
 }

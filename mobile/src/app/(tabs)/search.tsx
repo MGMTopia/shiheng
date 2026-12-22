@@ -5,18 +5,20 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { FoodRow } from '@/components/food-row';
 import { FoodThumb } from '@/components/food-thumb';
 import { Icon, type IconName } from '@/components/icons';
-import { PrimaryButton, Screen } from '@/components/ui';
+import { Chip, PrimaryButton, Screen } from '@/components/ui';
 import { Pill, SourceMark, Tile } from '@/components/viz';
-import { colors, radii, sourceColors, spacing } from '@/constants/theme';
+import { colors, overview, radii, sourceColors, spacing } from '@/constants/theme';
 import { SEARCH_MAX_RESULTS, statusForFood } from '@/data/catalog-constants';
 import { FEATURED_PHOTO_IDS } from '@/data/food-images';
 import { useFoodRepository } from '@/data/food-repository-context';
-import { displayFoodName, formatEnergy, nutrientsForServing } from '@/domain/nutrition';
+import { displayFoodName, formatEnergy, localDateKey, nutrientsForServing, suggestedMealSlot } from '@/domain/nutrition';
+import { describeServing } from '@/domain/units';
 import { openFoodFactsSearchUrl, supermarketSearchLinks } from '@/domain/external-links';
 import { sourceKind } from '@/domain/source-kind';
 import { useI18n } from '@/i18n/use-i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { useDiary, usePersonalFoods, useProfile } from '@/store/nutrition-store';
+import { removeEnglishDraft, setEnglishDraftMeal, upsertEnglishDraft, useEnglishDraft } from '@/services/english-draft';
 import { incrementLocalMetric } from '@/services/local-metrics';
 import type { CatalogSourceFilter, Food, FoodCategory } from '@/types/nutrition';
 
@@ -52,7 +54,14 @@ export default function SearchScreen() {
   const { entries } = useDiary();
   const { profile } = useProfile();
   const unit = profile.energyUnit;
-  const { t, language } = useI18n();
+  const { t, language, locale } = useI18n();
+  const zh = language === 'zh';
+  const draft = useEnglishDraft();
+  const draftIds = new Set(draft.map((item) => item.foodId));
+  const [pickedMeal, setPickedMeal] = useState(suggestedMealSlot());
+  const meal = draft[0]?.meal ?? pickedMeal;
+  const todayKey = localDateKey();
+  const backfillDate = dateKey && dateKey !== todayKey ? new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', weekday: 'short' }).format(new Date(`${dateKey}T12:00:00`)) : null;
   const foods = useFoodRepository();
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -95,8 +104,8 @@ export default function SearchScreen() {
   }, [dateKey]);
   const openFood = useCallback((foodId: string) => {
     incrementLocalMetric('food_opened').catch(() => undefined);
-    go('/food/[id]', { id: foodId });
-  }, [go]);
+    go('/food/[id]', language === 'en' ? { id: foodId, draft: '1' } : { id: foodId });
+  }, [go, language]);
 
   const recentFoods = recentIds.map((id) => foodIndex[id]).filter(Boolean) as Food[];
   const scanned = customFoods.filter((food) => food.barcode).slice(-8).reverse();
@@ -106,35 +115,52 @@ export default function SearchScreen() {
   const listRef = useRef<FlatList<Food>>(null);
 
   const renderItem = useCallback(({ item }: { item: Food }) => (
-    <View style={styles.itemWrap}><FoodRow food={item} catalogStatus={statusForFood(item.id, entries, verifiedFoodIds)} onPress={openFood} /></View>
-  ), [entries, openFood, verifiedFoodIds]);
+    <View style={[styles.itemWrap, zh && styles.itemWrapZh]}><FoodRow food={item} catalogStatus={statusForFood(item.id, entries, verifiedFoodIds)} onPress={openFood} /></View>
+  ), [entries, openFood, verifiedFoodIds, zh]);
 
   const header = <View style={styles.header}>
-    <Text style={styles.title}>{t('searchTitle')}</Text>
-    <View style={styles.searchBox}>
+    <View style={styles.enHead}>
+      <Text style={[styles.title, zh && styles.titleZh, !zh && styles.titleEn]}>{backfillDate ? t('searchBackfillTitle', { date: backfillDate }) : (zh ? t('searchTitle') : t('addFood'))}</Text>
+      {!zh ? <View style={styles.enMeals}>{([ 'breakfast', 'lunch', 'dinner', 'snack' ] as const).map((item) => <Chip key={item} label={t(item)} active={meal === item} onPress={() => { setPickedMeal(item); setEnglishDraftMeal(item); }} />)}</View> : null}
+    </View>
+    <View style={[styles.searchBox, styles.searchBoxZh]}>
       <Icon name="search" color={colors.brand} size={20} />
-      <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => incrementLocalMetric(results.length ? 'search_used' : 'search_empty').catch(() => undefined)} placeholder={t('searchFoodPlaceholder')} placeholderTextColor={colors.inkMuted} style={styles.input} autoCapitalize="none" returnKeyType="search" />
+      <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => incrementLocalMetric(results.length ? 'search_used' : 'search_empty').catch(() => undefined)} placeholder={zh ? t('searchFoodPlaceholder') : 'Search foods'} placeholderTextColor={colors.inkMuted} style={styles.input} autoCapitalize="none" returnKeyType="search" />
       {query ? <Pressable onPress={() => setQuery('')} hitSlop={8}><Icon name="close" color={colors.inkMuted} size={18} /></Pressable>
-        : <Pressable onPress={() => go('/scan')} hitSlop={8} accessibilityLabel={t('searchScanBarcode')}><Icon name="barcode" color={colors.brand} size={22} /></Pressable>}
+        : zh ? <Pressable onPress={() => go('/scan')} hitSlop={8} accessibilityLabel={t('searchScanBarcode')}><Icon name="barcode" color={colors.brand} size={22} /></Pressable> : null}
     </View>
 
     {!browsing ? <>
       <View style={styles.tools}>
-        <Tile icon="barcode" label={t('searchScan')} tint={sourceColors.packaged} onPress={() => go('/scan')} />
-        <Tile icon="sparkle" label={t('sayIt')} tint={sourceColors.official} onPress={() => go('/quick-log')} />
-        <Tile icon="camera" label={t('photo')} tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} />
-        <Tile icon="store" label={t('todayEatOut')} tint={sourceColors.restaurant} onPress={() => go('/restaurant')} />
+        <Tile icon="barcode" label={zh ? t('searchScan') : 'Scan'} tint={sourceColors.packaged} onPress={() => go('/scan')} />
+        {zh ? <Tile icon="sparkle" label={t('sayIt')} tint={sourceColors.official} onPress={() => go('/quick-log')} /> : <Tile icon="camera" label="Photo" tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} />}
+        {zh ? <Tile icon="camera" label={t('photo')} tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} /> : <Tile icon="sparkle" label="Voice" tint={sourceColors.official} onPress={() => go('/quick-log')} />}
+        {zh ? <Tile icon="store" label={t('todayEatOut')} tint={sourceColors.restaurant} onPress={() => go('/restaurant')} /> : null}
       </View>
 
       {quickFoods.length ? <View style={styles.block}>
-        <Text style={styles.section}>{t('searchRecent')}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
-          {quickFoods.map((food) => <Pressable key={food.id} onPress={() => openFood(food.id)} style={({ pressed }) => [styles.quick, pressed && styles.pressed]}>
+        <Text style={styles.section}>{zh ? t('searchRecent') : 'Recent'}</Text>
+        {zh ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
+          {quickFoods.map((food) => <Pressable key={food.id} onPress={() => openFood(food.id)} style={({ pressed }) => [styles.quick, zh && styles.quickZh, pressed && styles.pressed]}>
             <View><FoodThumb food={food} size={48} /><View style={styles.quickMark}><SourceMark kind={sourceKind(food as Food & { custom?: boolean })} /></View></View>
             <Text style={styles.quickName} numberOfLines={1}>{displayFoodName(food, language)}</Text>
             <Text style={styles.quickMeta} numberOfLines={1}>{formatEnergy(nutrientsForServing(food).energyKcal, unit, 0, language)}</Text>
           </Pressable>)}
-        </ScrollView>
+        </ScrollView> : quickFoods.map((food) => {
+          const selected = draftIds.has(food.id);
+          const draftItem = draft.find((item) => item.foodId === food.id);
+          const servings = draftItem?.servings ?? 1;
+          return <Pressable key={food.id} onPress={() => openFood(food.id)} style={styles.enRecent}>
+            <FoodThumb food={food} size={52} radius={26} />
+            <View style={styles.enRecentMain}>
+              <Text style={styles.enRecentName} numberOfLines={2}>{displayFoodName(food, language)}</Text>
+              <Text style={styles.quickMeta}>{describeServing(food, servings, language).label} · {formatEnergy(nutrientsForServing(food, servings).energyKcal, unit, 0, language)}</Text>
+            </View>
+            <Pressable onPress={() => selected ? removeEnglishDraft(food.id) : upsertEnglishDraft({ foodId: food.id, servings: 1, meal, dateKey })} style={[styles.enPick, selected && styles.enPickOn]}>
+              <Text style={[styles.enPickText, selected && styles.enPickTextOn]}>{selected ? '✓' : '+'}</Text>
+            </Pressable>
+          </Pressable>;
+        })}
       </View> : null}
 
       <View style={styles.block}>
@@ -192,7 +218,7 @@ export default function SearchScreen() {
     </> : null}
   </View> : null;
 
-  return <Screen scroll={false}>
+  return <Screen scroll={false} footer={!zh && draft.length ? <PrimaryButton label={t('reviewItems', { count: draft.length })} onPress={() => router.push('/review-draft')} /> : undefined}>
     <FlatList
       ref={listRef}
       style={styles.list}
@@ -216,13 +242,26 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   header: { gap: spacing.lg, paddingBottom: spacing.sm },
   title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
+  titleZh: { color: overview.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.4 },
+  titleEn: { color: overview.ink, fontSize: 34, fontWeight: '600', fontFamily: 'Georgia' },
+  enHead: { gap: spacing.sm },
+  enMeals: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  enRecent: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: overview.line },
+  enRecentMain: { flex: 1, gap: 3 },
+  enRecentName: { color: overview.ink, fontSize: 16, fontWeight: '700' },
+  enPick: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: overview.line, alignItems: 'center', justifyContent: 'center' },
+  enPickOn: { backgroundColor: overview.brand, borderColor: overview.brand },
+  enPickText: { color: overview.brand, fontSize: 18, fontWeight: '700' },
+  enPickTextOn: { color: colors.white },
   searchBox: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.lg, backgroundColor: colors.surface, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, gap: spacing.md },
+  searchBoxZh: { borderRadius: 16, borderColor: overview.line },
   input: { flex: 1, color: colors.ink, fontSize: 15 },
   tools: { flexDirection: 'row', gap: spacing.sm },
   block: { gap: spacing.sm },
   section: { color: colors.ink, fontSize: 17, fontWeight: '800' },
   hRow: { gap: spacing.sm, paddingRight: spacing.lg },
   quick: { width: 84, backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.sm, alignItems: 'center', gap: 4 },
+  quickZh: { borderRadius: 14, borderWidth: 1, borderColor: overview.line },
   quickMark: { position: 'absolute', right: -6, bottom: -4 },
   quickName: { color: colors.ink, fontSize: 12, fontWeight: '800', alignSelf: 'stretch', textAlign: 'center' },
   quickMeta: { color: colors.inkMuted, fontSize: 11 },
@@ -234,6 +273,7 @@ const styles = StyleSheet.create({
   mineCard: { backgroundColor: colors.surface, borderRadius: radii.md, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   groupLabel: { color: colors.inkMuted, fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
   itemWrap: { backgroundColor: colors.surface, paddingHorizontal: spacing.md },
+  itemWrapZh: { borderLeftWidth: 1, borderRightWidth: 1, borderColor: overview.line },
   footer: { gap: spacing.lg, paddingTop: spacing.md, paddingBottom: 120 },
   moreButton: { minHeight: 44, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
   moreText: { color: colors.brand, fontSize: 14, fontWeight: '700' },

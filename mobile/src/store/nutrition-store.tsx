@@ -4,7 +4,7 @@ import type { CustomFood, CustomFoodDraft, FoodLogEntry, FoodOverlay, FoodSource
 import { emptyWeekPlan, upsertPlanSlot } from '@/domain/shopping';
 import { recordVisit } from '@/domain/places';
 import { findRecipe } from '@/data/recipes';
-import { dateKeyToRecordedAt, localDateKey } from '@/domain/nutrition';
+import { dateKeyToRecordedAt, entryPortionShare, localDateKey } from '@/domain/nutrition';
 import {
   CORRUPT_STORAGE_KEY,
   DIARY_STORAGE_KEY,
@@ -75,7 +75,7 @@ export type DiaryStore = {
   deleteEntry: (id: string) => void;
   undoDelete: () => void;
   copyEntry: (id: string, dateKey?: string) => void;
-  copyMeal: (meal: MealType, fromDateKey?: string, toDateKey?: string) => void;
+  copyMeal: (meal: MealType, fromDateKey?: string, toDateKey?: string) => string[];
   clearEntries: () => void;
 };
 
@@ -460,9 +460,9 @@ export function NutritionProvider({ children }: PropsWithChildren) {
         mealGroupId: undefined,
       }];
     }),
-    copyMeal: (meal, fromDateKey = localDateKey(), toDateKey = localDateKey()) => setEntries((current) => {
-      const sourceEntries = current.filter((entry) => entry.meal === meal && localDateKey(new Date(entry.recordedAt)) === fromDateKey);
-      if (!sourceEntries.length) return current;
+    copyMeal: (meal, fromDateKey = localDateKey(), toDateKey = localDateKey()) => {
+      const sourceEntries = entries.filter((entry) => entry.meal === meal && localDateKey(new Date(entry.recordedAt)) === fromDateKey);
+      if (!sourceEntries.length) return [];
       const mealGroupId = newId('meal-');
       const recordedAt = dateKeyToRecordedAt(toDateKey);
       const copied = sourceEntries.map((source) => ({
@@ -472,8 +472,9 @@ export function NutritionProvider({ children }: PropsWithChildren) {
         mealGroupId,
       }));
       incrementLocalMetric('meal_copied', copied.length).catch(() => undefined);
-      return [...current, ...copied];
-    }),
+      setEntries((current) => [...current, ...copied]);
+      return copied.map((entry) => entry.id);
+    },
     clearEntries: () => setEntries([]),
   }), [entries, portionMemory, undoLabel]);
 
@@ -490,8 +491,15 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     favouriteFoodIds,
     verifiedFoodIds,
     createCustomFood: (draft, source) => {
-      const existing = customFoods.find((food) => (draft.barcode && food.barcode === draft.barcode)
-        || (source?.dataset === 'ai-estimate' && food.source.dataset === 'ai-estimate' && food.nameZh === draft.nameZh && food.servingGrams === draft.servingGrams));
+      if (source?.dataset === 'ai-estimate') {
+        const sameEstimate = customFoods.find((food) => food.source.dataset === 'ai-estimate'
+          && food.nameZh === draft.nameZh && food.nameEn === draft.nameEn
+          && food.servingGrams === draft.servingGrams && food.category === draft.category
+          && food.tags.join(',') === draft.tags.join(',')
+          && Object.entries(food.nutrientsPer100g).every(([key, value]) => draft.nutrientsPer100g[key as keyof typeof draft.nutrientsPer100g] === value));
+        if (sameEstimate) return sameEstimate;
+      }
+      const existing = customFoods.find((food) => draft.barcode && food.barcode === draft.barcode);
       const created: CustomFood = {
         ...draft,
         id: existing?.id ?? `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -560,16 +568,22 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     saveRecipeFromMeal: (meal, dateKey = localDateKey(), nameZh) => {
       const sourceEntries = snapshotRef.current.entries.filter((entry) => entry.meal === meal && localDateKey(new Date(entry.recordedAt)) === dateKey);
       if (!sourceEntries.length) return null;
+      const firstShare = entryPortionShare(sourceEntries[0]);
+      const sameShare = sourceEntries.every((entry) => entryPortionShare(entry) === firstShare);
       const recipe: Recipe = {
         id: newId('household-'),
         nameZh: nameZh?.trim() || `我家的${meal === 'breakfast' ? '早餐' : meal === 'lunch' ? '午餐' : meal === 'dinner' ? '晚餐' : '加餐'}`,
         nameEn: 'Our recipe',
-        items: sourceEntries.map((entry) => ({ foodId: entry.foodId, servings: entry.servings, oilLevel: entry.oilLevel })),
+        items: sourceEntries.map((entry) => ({
+          foodId: entry.foodId,
+          servings: sameShare ? entry.servings : entry.servings * entryPortionShare(entry),
+          oilLevel: entry.oilLevel,
+        })),
         createdAt: new Date().toISOString(),
         loggedCount: 1,
         kind: 'household',
-        defaultSharedWith: sourceEntries[0]?.sharedWith,
-        defaultPortionShare: sourceEntries[0]?.portionShare,
+        defaultSharedWith: sameShare ? sourceEntries[0].sharedWith : undefined,
+        defaultPortionShare: sameShare ? firstShare : 1,
         source: {
           type: 'recipe',
           label: '用户保存的家庭菜谱，来自本机记录',

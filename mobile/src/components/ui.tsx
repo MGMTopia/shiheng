@@ -1,21 +1,25 @@
 import { PropsWithChildren, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radii, shadows, spacing } from '@/constants/theme';
+import { colors, overview, radii, shadows, spacing } from '@/constants/theme';
 import { currentAppLanguage } from '@/i18n/locale';
 import { t } from '@/i18n/messages';
 import { useProfile } from '@/store/nutrition-store';
 import type { FoodSource } from '@/types/nutrition';
 
-export function Screen({ children, scroll = true, footer }: PropsWithChildren<{ scroll?: boolean; footer?: ReactNode }>) {
+export function Screen({ children, scroll = true, footer, backgroundColor }: PropsWithChildren<{ scroll?: boolean; footer?: ReactNode; backgroundColor?: string }>) {
+  const language = useProfile().profile.language;
+  const light = language === 'zh' || language === 'en';
+  const bg = backgroundColor ?? (light ? overview.background : colors.background);
   const content = <View style={[styles.screenContent, !scroll && styles.fill]}>{children}</View>;
-  return <SafeAreaView edges={footer ? ['top', 'bottom'] : ['top']} style={styles.safeArea}>{scroll
+  return <SafeAreaView edges={footer ? ['top', 'bottom'] : ['top']} style={[styles.safeArea, { backgroundColor: bg }]}>{scroll
     ? <ScrollView contentContainerStyle={footer ? styles.scrollContentWithFooter : styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{content}</ScrollView>
-    : content}{footer ? <View style={styles.footer}>{footer}</View> : null}</SafeAreaView>;
+    : content}{footer ? <View style={[styles.footer, { backgroundColor: bg, borderTopColor: light ? overview.line : colors.border }]}>{footer}</View> : null}</SafeAreaView>;
 }
 
 export function Card({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
-  return <View style={[styles.card, style]}>{children}</View>;
+  const language = useProfile().profile.language;
+  return <View style={[styles.card, (language === 'zh' || language === 'en') && styles.cardZh, style]}>{children}</View>;
 }
 
 export function SectionTitle({ children, action }: PropsWithChildren<{ action?: ReactNode }>) {
@@ -23,7 +27,8 @@ export function SectionTitle({ children, action }: PropsWithChildren<{ action?: 
 }
 
 export function PrimaryButton({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, disabled && styles.disabled]}>
+  const language = useProfile().profile.language;
+  return <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.primaryButton, (language === 'zh' || language === 'en') && styles.primaryButtonZh, pressed && styles.pressed, disabled && styles.disabled]}>
     <Text style={styles.primaryButtonText}>{label}</Text>
   </Pressable>;
 }
@@ -52,7 +57,7 @@ export function Notice({ children, tone = 'info' }: PropsWithChildren<{ tone?: '
 
 export function LoadingScreen() {
   const language = currentAppLanguage();
-  return <SafeAreaView style={styles.loading}><ActivityIndicator color={colors.brand} size="large" /><Text style={styles.muted}>{t(language, 'loadingRecords')}</Text></SafeAreaView>;
+  return <SafeAreaView style={[styles.loading, styles.loadingZh]}><ActivityIndicator color={overview.brand} size="large" /><Text style={styles.muted}>{t(language, 'loadingRecords')}</Text></SafeAreaView>;
 }
 
 export function SourceBadge({ confidence, dataset }: { confidence: FoodSource['confidence']; dataset?: FoodSource['dataset'] }) {
@@ -73,12 +78,15 @@ const styles = StyleSheet.create({
   screenContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.lg },
   fill: { flex: 1, minHeight: 0, paddingBottom: spacing.md },
   card: { backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 0, padding: spacing.lg, ...shadows.card },
+  cardZh: { borderRadius: 16, borderWidth: 1, borderColor: overview.line, shadowOpacity: 0, elevation: 0 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.ink, letterSpacing: -0.3 },
   primaryButton: { minHeight: 54, backgroundColor: colors.brand, borderRadius: radii.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl },
+  primaryButtonZh: { backgroundColor: overview.brand, borderRadius: 16 },
   primaryButtonText: { color: colors.white, fontSize: 16, fontWeight: '700' }, pressed: { opacity: 0.78, transform: [{ scale: 0.99 }] }, disabled: { opacity: 0.45 },
   textButton: { color: colors.brand, fontSize: 14, fontWeight: '700' }, textButtonDanger: { color: colors.red },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, gap: spacing.md }, muted: { color: colors.inkMuted, fontSize: 14 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, gap: spacing.md },
+  loadingZh: { backgroundColor: overview.background }, muted: { color: colors.inkMuted, fontSize: 14 },
   badge: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: radii.pill, backgroundColor: colors.brandSoft }, badgeEstimate: { backgroundColor: colors.amberSoft },
   badgeText: { color: colors.brandDark, fontSize: 11, fontWeight: '700' },
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },

@@ -41,21 +41,27 @@ function hasOwnPhoto(food: PhotoFood): boolean {
 export function FoodThumb({
   food,
   size = 64,
+  width,
+  height,
   radius,
   style,
 }: {
   food: PhotoFood;
   size?: number;
+  width?: number;
+  height?: number;
   radius?: number;
   style?: StyleProp<ImageStyle>;
 }) {
   const { source, onError } = usePhotoSource(food);
-  const corner = radius ?? Math.max(radii.sm, size * 0.22);
+  const boxWidth = width ?? size;
+  const boxHeight = height ?? size;
+  const corner = radius ?? Math.max(radii.sm, Math.min(boxWidth, boxHeight) * 0.22);
   if (!hasOwnPhoto(food)) {
     const tile = TILE[food.category] ?? TILE.mixed;
     return (
-      <View style={[styles.tile, { width: size, height: size, borderRadius: corner, backgroundColor: tile.bg }, style as object]}>
-        <Text style={[styles.tileText, { color: tile.fg, fontSize: Math.round(size * 0.42) }]}>{tileGlyph(food)}</Text>
+      <View style={[styles.tile, { width: boxWidth, height: boxHeight, borderRadius: corner, backgroundColor: tile.bg }, style as object]}>
+        <Text style={[styles.tileText, { color: tile.fg, fontSize: Math.round(Math.min(boxWidth, boxHeight) * 0.42) }]}>{tileGlyph(food)}</Text>
       </View>
     );
   }
@@ -63,14 +69,14 @@ export function FoodThumb({
     return createElement('img', {
       src: photoUri(source),
       alt: '',
-      style: webImgStyle(size, corner, style),
+      style: { ...webImgStyle(size, corner, style), width: boxWidth, height: boxHeight },
     });
   }
   return (
     <Image
       source={source}
       onError={onError}
-      style={[styles.image, { width: size, height: size, borderRadius: corner, backgroundColor: '#E8E2D2' }, style]}
+      style={[styles.image, { width: boxWidth, height: boxHeight, borderRadius: corner, backgroundColor: '#E8E2D2' }, style]}
     />
   );
 }

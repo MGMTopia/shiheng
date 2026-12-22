@@ -12,6 +12,7 @@ export type AiMealItem = {
   nameZh: string;
   nameEn: string;
   grams: number;
+  amountScope?: 'personal' | 'whole';
   liquid: boolean;
   category: FoodCategory;
   searchTerms: string[];
@@ -68,12 +69,12 @@ const SHARED_RULES_EN = [
 
 export const MEAL_PARSE_SYSTEM = `${SHARED_RULES}
 任务：把用户描述（文字或照片）拆成逐项食物。
-- 合菜/一桌菜：按用户说的人数或“我吃了多少”估算**用户本人**实际吃下的克数。
+- 合菜/一桌菜：用户给出本人实际吃的量时原样保留，amountScope 填 personal；描述或照片只给出整盘时保留整盘量，填 whole，不按人数除；不确定则填 null。
 - 奶茶/咖啡要体现糖度和配料（珍珠、奶盖）。
 - 带汤/油的家常菜，按家常用油估算。
 - searchTerms 给 2–4 个用于在食物库检索的短词（中文和英文各至少一个，如 "米饭","rice"）。
 - meal 用 breakfast/lunch/dinner/snack 之一，无法判断填 null。
-输出格式：{"meal":..., "summary":"一句话概括", "items":[{"nameZh":"","nameEn":"","grams":数字,"liquid":布尔,"category":"staple|protein|vegetable|fruit|dairy|mixed|snack|drink|condiment","searchTerms":[""],"per100g":${NUTRIENT_JSON},"note":"可选，说明估算依据"}]}`;
+输出格式：{"meal":..., "summary":"一句话概括", "items":[{"nameZh":"","nameEn":"","grams":数字,"amountScope":"personal|whole"|null,"liquid":布尔,"category":"staple|protein|vegetable|fruit|dairy|mixed|snack|drink|condiment","searchTerms":[""],"per100g":${NUTRIENT_JSON},"note":"可选，说明估算依据"}]}`;
 
 export const LABEL_READ_SYSTEM = `${SHARED_RULES}
 任务：读取包装食品照片上的营养成分表（Nutrition Information Panel）和包装名称。
@@ -95,12 +96,12 @@ export const DISHES_SYSTEM = `${SHARED_RULES}
 
 export const MEAL_PARSE_SYSTEM_EN = `${SHARED_RULES_EN}
 Task: split the user's description (text or photo) into foods.
-- Shared dishes: estimate the grams this person actually ate.
+- Preserve explicitly stated personal quantities and set amountScope to personal. If the description or photo only gives a whole dish, keep that amount and set amountScope to whole without dividing by the number of diners. If unclear, use null.
 - Milk tea/coffee should reflect sugar level and toppings.
 - Home dishes with soup or oil: use typical home oil.
 - searchTerms: 2–4 short lookup words, including at least one English term.
 - meal is breakfast/lunch/dinner/snack, or null.
-JSON: {"meal":..., "summary":"one sentence", "items":[{"nameZh":"","nameEn":"","grams":number,"liquid":boolean,"category":"staple|protein|vegetable|fruit|dairy|mixed|snack|drink|condiment","searchTerms":[""],"per100g":{"energyKcal":number,"proteinG":number,"fatG":number,"saturatedFatG":number,"carbsG":number,"sugarG":number,"fibreG":number,"sodiumMg":number},"note":"optional"}]}`;
+JSON: {"meal":..., "summary":"one sentence", "items":[{"nameZh":"","nameEn":"","grams":number,"amountScope":"personal|whole"|null,"liquid":boolean,"category":"staple|protein|vegetable|fruit|dairy|mixed|snack|drink|condiment","searchTerms":[""],"per100g":{"energyKcal":number,"proteinG":number,"fatG":number,"saturatedFatG":number,"carbsG":number,"sugarG":number,"fibreG":number,"sodiumMg":number},"note":"optional"}]}`;
 
 export const LABEL_READ_SYSTEM_EN = `${SHARED_RULES_EN}
 Task: read the Nutrition Information Panel and product name from the pack photo.
@@ -246,6 +247,7 @@ export function normalizeMealResult(value: unknown): AiMealResult {
       nameZh,
       nameEn: str(item.nameEn) || nameZh,
       grams,
+      amountScope: item.amountScope === 'whole' || item.amountScope === 'personal' ? item.amountScope : undefined,
       liquid: item.liquid === true,
       category: category(item.category),
       searchTerms: terms.length ? terms : [nameZh],

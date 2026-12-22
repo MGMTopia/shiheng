@@ -5,12 +5,13 @@ import { AndroidUpdateCard } from '@/components/android-update-card';
 import { Icon, type IconName } from '@/components/icons';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
 import { Card, LoadingScreen, Screen, SectionTitle, TextButton } from '@/components/ui';
-import { colors, radii, spacing } from '@/constants/theme';
+import { colors, overview, radii, spacing } from '@/constants/theme';
 import Constants from 'expo-constants';
 import { catalogMeta, loggedFoodIds } from '@/data/catalog-constants';
 import { formatEnergy } from '@/domain/nutrition';
 import { localeTag } from '@/i18n/locale';
 import { useI18n } from '@/i18n/use-i18n';
+import { saveEnglishNav, useEnglishNav } from '@/services/english-nav';
 import { useDiary, usePersonalFoods, useProfile, useSession } from '@/store/nutrition-store';
 import type { EnergyUnit, NutritionTargets } from '@/types/nutrition';
 
@@ -27,6 +28,8 @@ export default function ProfileScreen() {
   const { entries, clearEntries } = useDiary();
   const { verifiedFoodIds } = usePersonalFoods();
   const { t, language } = useI18n();
+  const zh = language === 'zh';
+  const englishNav = useEnglishNav();
   if (!hydrated) return <LoadingScreen />;
   const activeId = presets.find((preset) => preset.targets.energyKcal === profile.targets.energyKcal && preset.targets.proteinG === profile.targets.proteinG)?.id;
   const confirmClear = () => appAlert(t('clearLogTitle'), t('clearLogBody'), [
@@ -54,7 +57,7 @@ export default function ProfileScreen() {
 
   return <Screen>
     <StorageRecoveryBanner />
-    <View><Text style={styles.title}>{t('profileTitle')}</Text><Text style={styles.subtitle}>{t('profileSubtitle')}</Text></View>
+    <View><Text style={[styles.title, zh && styles.titleZh]}>{t('profileTitle')}</Text><Text style={styles.subtitle}>{t('profileSubtitle')}</Text></View>
     <Card style={styles.notice}>
       <Text style={styles.noticeTitle}>{t('profileHealthTitle')}</Text><Text style={styles.noticeText}>{t('profileHealthBody')}</Text>
     </Card>
@@ -81,6 +84,19 @@ export default function ProfileScreen() {
         verified: verifiedFoodIds.length,
       })}</Text>
     </Card>
+
+    {language === 'en' ? <>
+      <SectionTitle>{t('englishNavTitle')}</SectionTitle>
+      <Text style={styles.presetDescription}>{t('englishNavBody')}</Text>
+      <View style={styles.unitRow}>
+        {(['three', 'five'] as const).map((item) => {
+          const active = englishNav === item;
+          return <Pressable key={item} onPress={() => { void saveEnglishNav(item); }} style={[styles.unitChip, active && styles.unitChipActive]}>
+            <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>{item === 'three' ? t('englishNavThree') : t('englishNavFive')}</Text>
+          </Pressable>;
+        })}
+      </View>
+    </> : null}
 
     <SectionTitle>{t('language')}</SectionTitle>
     <View style={styles.unitRow}>
@@ -113,7 +129,7 @@ export default function ProfileScreen() {
     })}</View>
 
     <SectionTitle>{t('profileSettings')}</SectionTitle>
-    <View style={styles.actionList}>
+    <View style={[styles.actionList, zh && styles.actionListZh]}>
       <SettingsRow icon="sparkle" title={t('settingsAi')} description={t('settingsAiBody')} onPress={() => router.push('/ai-settings')} />
       <SettingsRow icon="flame" title={t('settingsDrinks')} description={t('settingsDrinksBody')} onPress={() => router.push('/drink')} />
       <SettingsRow icon="book" title={t('settingsPlan')} description={t('settingsPlanBody')} onPress={() => router.push('/plan')} />
@@ -157,7 +173,7 @@ function SettingsRow({ icon, title, description, onPress }: { icon: IconName; ti
 }
 
 const styles = StyleSheet.create({
-  title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5 },
+  title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, titleZh: { color: overview.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.4 }, subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5 },
   notice: { backgroundColor: colors.amberSoft, borderColor: '#E9CF9E' }, noticeTitle: { color: colors.amber, fontSize: 14, fontWeight: '800', marginBottom: spacing.sm }, noticeText: { color: colors.ink, fontSize: 13, lineHeight: 21 },
   nameInput: { minHeight: 44, color: colors.ink, fontSize: 16, fontWeight: '600', padding: 0 },
   aboutBody: { color: colors.inkMuted, fontSize: 13, lineHeight: 20, marginTop: spacing.sm },
@@ -167,7 +183,7 @@ const styles = StyleSheet.create({
   unitRow: { flexDirection: 'row', gap: spacing.sm }, unitChip: { flex: 1, paddingVertical: 12, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center' },
   unitChipActive: { backgroundColor: colors.brand, borderColor: colors.brand }, unitChipText: { color: colors.inkMuted, fontSize: 14, fontWeight: '700' }, unitChipTextActive: { color: colors.white },
   principles: { gap: spacing.md }, principleRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }, principleText: { flex: 1, color: colors.ink, fontSize: 13, lineHeight: 20 },
-  actionList: { overflow: 'hidden', backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border }, actionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }, actionIcon: { width: 28, alignItems: 'center' }, actionMain: { flex: 1, gap: 3 }, actionTitle: { color: colors.ink, fontSize: 14, fontWeight: '700' }, actionDescription: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
+  actionList: { overflow: 'hidden', backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border }, actionListZh: { borderRadius: 16, borderColor: overview.line }, actionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }, actionIcon: { width: 28, alignItems: 'center' }, actionMain: { flex: 1, gap: 3 }, actionTitle: { color: colors.ink, fontSize: 14, fontWeight: '700' }, actionDescription: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
   dataCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md }, dataText: { flex: 1, gap: 3 }, dataTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' }, dataDescription: { color: colors.inkMuted, fontSize: 12 },
   version: { color: colors.inkMuted, fontSize: 11, textAlign: 'center', marginTop: spacing.sm },
 });

@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FoodThumb } from '@/components/food-thumb';
 import { LoadingScreen, Screen } from '@/components/ui';
 import { MacroBar, Pill, Tile } from '@/components/viz';
-import { colors, radii, sourceColors, spacing } from '@/constants/theme';
+import { colors, overview, radii, sourceColors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { mergedRecipes } from '@/data/recipes';
 import { compositionEstimate, displayFoodName, formatEnergy, nutrientsForServing, recipeEnergyPerServe, totalForEntries } from '@/domain/nutrition';
@@ -54,6 +54,7 @@ export default function RecipesScreen() {
   const { profile } = useProfile();
   const unit = profile.energyUnit;
   const { t, tn, language } = useI18n();
+  const zh = language === 'zh';
   const foods = useFoodRepository();
   const [segment, setSegment] = useState<Segment>('dish');
   const [filter, setFilter] = useState<DishFilter>('all');
@@ -71,7 +72,7 @@ export default function RecipesScreen() {
 
   return <Screen>
     <View style={styles.head}>
-      <Text style={styles.title}>{t('recipes')}</Text>
+      <Text style={[styles.title, zh && styles.titleZh]}>{t('recipes')}</Text>
       <Pill icon="plus" label={t('recipesNew')} onPress={() => router.push('/recipe-edit')} />
     </View>
 
@@ -81,8 +82,8 @@ export default function RecipesScreen() {
       <Tile icon="sparkle" label={t('stackKitchen')} hint={t('recipesKitchenHint')} tint={sourceColors.mine} onPress={() => router.push('/kitchen')} />
     </View>
 
-    <View style={styles.tabs}>{([['dish', t('recipesTabDish', { count: dishes.length })], ['set', t('recipesTabSet', { count: sets.length })], ['mine', t('recipesTabMine', { count: mine.length })]] as const).map(([id, label]) => (
-      <Pressable key={id} onPress={() => setSegment(id)} style={[styles.tab, segment === id && styles.tabActive]}><Text style={[styles.tabText, segment === id && styles.tabTextActive]}>{label}</Text></Pressable>
+    <View style={[styles.tabs, zh && styles.tabsZh]}>{([['dish', t('recipesTabDish', { count: dishes.length })], ['set', t('recipesTabSet', { count: sets.length })], ['mine', t('recipesTabMine', { count: mine.length })]] as const).map(([id, label]) => (
+      <Pressable key={id} onPress={() => setSegment(id)} style={[styles.tab, segment === id && styles.tabActive, segment === id && zh && styles.tabActiveZh]}><Text style={[styles.tabText, segment === id && styles.tabTextActive]}>{label}</Text></Pressable>
     ))}</View>
 
     {segment === 'dish' ? <>
@@ -93,7 +94,7 @@ export default function RecipesScreen() {
         {shownDishes.map((food) => {
           const serving = nutrientsForServing(food);
           const oil = compositionEstimate(food, foodIndex)?.oilGrams ?? 0;
-          return <Pressable key={food.id} onPress={() => router.push({ pathname: '/food/[id]', params: { id: food.id } })} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+          return <Pressable key={food.id} onPress={() => router.push({ pathname: '/food/[id]', params: { id: food.id } })} style={({ pressed }) => [styles.card, zh && styles.cardZh, pressed && styles.pressed]}>
             <FoodThumb food={food} size={64} />
             <Text style={styles.name} numberOfLines={1}>{displayFoodName(food, language)}</Text>
             <Text style={styles.energy}>{formatEnergy(serving.energyKcal, unit, 0, language)}</Text>
@@ -117,7 +118,7 @@ export default function RecipesScreen() {
 function RecipeCard({ recipe, foodIndex, unit, language, tn }: { recipe: Recipe; foodIndex: Record<string, Food>; unit: 'kj' | 'kcal'; language: AppLanguage; tn: (one: MessageKey, other: MessageKey, count: number) => string }) {
   const items = recipe.items.map((item) => foodIndex[item.foodId]).filter(Boolean) as Food[];
   const total = totalForEntries(recipe.items.map((item, index) => ({ id: `${index}`, foodId: item.foodId, servings: item.servings, meal: 'dinner', recordedAt: '', oilLevel: item.oilLevel })), foodIndex);
-  return <Pressable onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })} style={({ pressed }) => [styles.setCard, pressed && styles.pressed]}>
+  return <Pressable onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })} style={({ pressed }) => [styles.setCard, language === 'zh' && styles.cardZh, pressed && styles.pressed]}>
     <View style={styles.thumbs}>{items.slice(0, 3).map((food, index) => <View key={`${food.id}-${index}`} style={[styles.thumbWrap, { marginLeft: index ? -14 : 0 }]}><FoodThumb food={food} size={44} /></View>)}</View>
     <View style={styles.flex}>
       <Text style={styles.name} numberOfLines={1}>{displayRecipeName(recipe, language)}</Text>
@@ -135,15 +136,19 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0, gap: 4 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
+  titleZh: { color: overview.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.4 },
   tools: { flexDirection: 'row', gap: spacing.sm },
   tabs: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radii.pill, padding: 4 },
+  tabsZh: { borderRadius: 16, borderWidth: 1, borderColor: overview.line },
   tab: { flex: 1, paddingVertical: 9, borderRadius: radii.pill, alignItems: 'center' },
   tabActive: { backgroundColor: colors.brand },
+  tabActiveZh: { backgroundColor: overview.brand },
   tabText: { color: colors.inkMuted, fontSize: 13, fontWeight: '700' },
   tabTextActive: { color: colors.white },
   filters: { gap: spacing.sm, paddingRight: spacing.lg },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   card: { width: '48.5%', flexGrow: 1, backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.md, gap: 5 },
+  cardZh: { borderRadius: 16, borderWidth: 1, borderColor: overview.line },
   pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
   name: { color: colors.ink, fontSize: 15, fontWeight: '800', marginTop: 2 },
   energy: { color: colors.brandDark, fontSize: 13, fontWeight: '800' },

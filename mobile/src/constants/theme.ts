@@ -4,6 +4,11 @@ export const colors = {
   red: '#B6463A', redSoft: '#FBE6E3', blue: '#2E668C', blueSoft: '#E3EFF7', border: '#E4E4D4', white: '#FFFFFF',
 } as const;
 
+/** Chinese overview chrome from the confirmed homepage. English keeps the original beige theme. */
+export const overview = {
+  background: '#FAFBF9', ink: '#192D27', line: '#E6EBE7', brand: '#104F40',
+} as const;
+
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radii = { sm: 12, md: 20, lg: 28, pill: 999 } as const;
 export const shadows = {

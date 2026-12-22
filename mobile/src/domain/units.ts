@@ -77,7 +77,7 @@ export function describeServing(food: Pick<Food, 'servingLabel' | 'servingGrams'
   const household = householdUnit(food.servingLabel, language);
   const qty = Math.round(count * servings * 100) / 100;
   const serveWord = language === 'en' ? (Math.abs(servings - 1) < 0.001 ? 'serve' : 'serves') : '份';
-  const householdWord = language === 'en' && household && Math.abs(qty - 1) >= 0.001 && !household.endsWith('s')
+  const householdWord = language === 'en' && household && qty > 1 && !household.endsWith('s')
     ? `${household}s`
     : household;
   const label = householdWord ? `${formatQty(qty, language)} ${householdWord}` : `${formatQty(servings, language)} ${serveWord}`;

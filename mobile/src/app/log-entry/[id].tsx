@@ -13,6 +13,7 @@ import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods } from '@/store/nutrition-store';
 import type { MealType, OilLevel } from '@/types/nutrition';
 import { describeServing } from '@/domain/units';
+import { describeLoggedSource } from '@/domain/source-copy';
 import type { MessageKey } from '@/i18n/messages';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -85,7 +86,7 @@ export default function LogEntryScreen() {
   }
 
   return <Screen>
-    <View><Text style={styles.title}>{t('stackLogEntry')}</Text><Text style={styles.subtitle}>{displayFoodName(food, language)}</Text></View>
+    <View><Text style={styles.title}>{t('stackLogEntry')}</Text><Text style={styles.subtitle}>{displayFoodName(food, language)}</Text><Text style={styles.hint}>{describeLoggedSource(food, entry, language)}</Text></View>
     <View style={styles.section}><Text style={styles.label}>{copy.date}</Text>
       <View style={styles.row}>
         <Pressable onPress={() => setDateKey(shiftDateKey(dateKey, -1))} style={styles.step}><Text style={styles.stepText}>{t('logPrevDay')}</Text></Pressable>

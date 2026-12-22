@@ -10,7 +10,7 @@ import { Icon } from '@/components/icons';
 import { Card, PrimaryButton, Screen, TextButton } from '@/components/ui';
 import { BarcodeView, Donut, MacroBar, PartsBar, Pill, Reveal, ShareBar, SourceMark } from '@/components/viz';
 import { sourceKind } from '@/domain/source-kind';
-import { colors, nutrientColors, radii, spacing } from '@/constants/theme';
+import { colors, nutrientColors, overview, radii, spacing } from '@/constants/theme';
 import { packagedFoods } from '@/data/packaged-foods';
 import { foods as seedFoods } from '@/data/seed-foods';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -23,6 +23,7 @@ import {
 } from '@/domain/nutrition';
 import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, useKitchen, usePersonalFoods, useProfile } from '@/store/nutrition-store';
+import { upsertEnglishDraft, useEnglishDraft } from '@/services/english-draft';
 import { describeServing } from '@/domain/units';
 import { officialSourceLinks, supermarketSearchLinks } from '@/domain/external-links';
 import type { AppLanguage, CatalogStatus, Food, FoodSource, MealType, OilLevel } from '@/types/nutrition';
@@ -64,14 +65,16 @@ export function generateStaticParams() {
 }
 
 export default function FoodDetailScreen() {
-  const { id, dateKey, replaceEntryId, servings: servingsParam, restaurant: restaurantParam, place: placeParam } = useLocalSearchParams<{ id: string; dateKey?: string; replaceEntryId?: string; servings?: string; restaurant?: string; place?: string }>();
+  const { id, dateKey, replaceEntryId, servings: servingsParam, restaurant: restaurantParam, place: placeParam } = useLocalSearchParams<{ id: string; dateKey?: string; replaceEntryId?: string; servings?: string; restaurant?: string; place?: string; draft?: string }>();
   const presetServings = Number(Array.isArray(servingsParam) ? servingsParam[0] : servingsParam);
   const fromRestaurant = restaurantParam === '1';
   const { addEntry, updateEntry, portionMemory, entries } = useDiary();
   const { customFoods, favouriteFoodIds, verifiedFoodIds, toggleFavourite, toggleVerified } = usePersonalFoods();
   const { overlays, recordPlaceVisit } = useKitchen();
   const foods = useFoodRepository();
-  const { t, language } = useI18n();
+  const { t, language, locale } = useI18n();
+  const draftItems = useEnglishDraft();
+  const targetDateKey = Array.isArray(dateKey) ? dateKey[0] : dateKey;
   const copy = language === 'en' ? {
     notFound: 'This food record could not be found.',
     unfavourite: 'Remove from frequent foods',
@@ -220,6 +223,17 @@ export default function FoodDetailScreen() {
   const [showSources, setShowSources] = useState(false);
   const { profile } = useProfile();
   const [massText, setMassText] = useState<string | null>(null);
+  const [showNutrition, setShowNutrition] = useState(false);
+  const draftItem = food ? draftItems.find((item) => item.foodId === food.id) : undefined;
+  const [draftReady, setDraftReady] = useState(false);
+  if (language === 'en' && draftItem && !draftReady) {
+    setDraftReady(true);
+    setServings(draftItem.servings);
+    setMeal(draftItem.meal);
+    if (draftItem.oilLevel) setOilLevel(draftItem.oilLevel);
+    if (draftItem.sharedWith) setSharedWith(draftItem.sharedWith);
+    if (draftItem.portionShare) setPortionShare(draftItem.portionShare);
+  }
   const showOil = food ? foodSupportsOilLevel(food) : false;
   const massUnit = food ? servingMassUnit(food) : 'g';
   const titleFood = language === 'en'
@@ -253,14 +267,27 @@ export default function FoodDetailScreen() {
       oilLevel: showOil ? oilLevel : undefined,
       sharedWith,
       portionShare,
-      recordedAt: dateKey ? dateKeyToRecordedAt(Array.isArray(dateKey) ? dateKey[0] : dateKey) : undefined,
+      recordedAt: targetDateKey ? dateKeyToRecordedAt(targetDateKey) : undefined,
     };
     const replaceId = Array.isArray(replaceEntryId) ? replaceEntryId[0] : replaceEntryId;
+    const draftMode = language === 'en' && !replaceId;
     if (replaceId) updateEntry(replaceId, payload);
-    else addEntry({ ...payload, dateKey: Array.isArray(dateKey) ? dateKey[0] : dateKey });
+    else if (draftMode) {
+      upsertEnglishDraft({
+        foodId: food.id,
+        servings,
+        meal,
+        dateKey: targetDateKey,
+        oilLevel: showOil ? oilLevel : undefined,
+        sharedWith,
+        portionShare,
+      });
+      router.back();
+      return;
+    } else addEntry({ ...payload, dateKey: targetDateKey });
     const place = placeParam === '1' ? getCurrentPlace() : null;
     if (place && !replaceId) recordPlaceVisit(place, food.id, servings);
-    router.replace(dateKey ? '/(tabs)/log' : '/(tabs)');
+    router.replace(targetDateKey ? { pathname: '/(tabs)/log', params: { dateKey: targetDateKey } } : '/(tabs)');
   };
   const changePeople = (next: number) => {
     const people = Math.min(8, Math.max(1, next));
@@ -280,10 +307,76 @@ export default function FoodDetailScreen() {
   const mealName = t(meal);
   const footerLabel = replaceEntryId
     ? t('foodReplace', { meal: mealName })
-    : `${t('foodAdd', { meal: mealName })} · ${formatEnergy(nutrients.energyKcal, profile.energyUnit, 0, language)}`;
+    : language === 'en'
+      ? `${t('savePortion')} · ${formatEnergy(nutrients.energyKcal, profile.energyUnit, 0, language)}`
+      : `${t('foodAdd', { meal: mealName })} · ${formatEnergy(nutrients.energyKcal, profile.energyUnit, 0, language)}`;
   const estimateNote = estimate?.note
     ? ` ${language === 'en' ? (COMPOSITION_NOTES_EN[estimate.note] ?? estimate.note) : estimate.note}${language === 'en' ? '.' : '。'}`
     : '';
+
+  if (language === 'en') {
+    return <Screen footer={<PrimaryButton label={footerLabel} onPress={save} />}>
+      <FoodHero food={food} />
+      <View style={styles.enHead}>
+        <View style={styles.flex}>
+          <Text style={styles.enTitle}>{shownName}</Text>
+          <Text style={styles.enSource}>{localizedShortSource(food, language, copy)}</Text>
+        </View>
+        <Pressable onPress={() => toggleFavourite(food.id)} style={styles.favoriteButton} hitSlop={6} accessibilityLabel={favouriteFoodIds.includes(food.id) ? copy.unfavourite : copy.favourite}><Icon name="star" color={colors.amber} size={18} filled={favouriteFoodIds.includes(food.id)} /></Pressable>
+      </View>
+      <View style={styles.enStepper}>
+        <Pressable onPress={() => { setMassText(null); setServings((value) => Math.max(0.25, Math.round((value - 0.5) * 4) / 4 || 0.25)); }} style={styles.enStep}><Icon name="minus" color={overview.brand} size={18} /></Pressable>
+        <View style={styles.enStepCopy}>
+          <Text style={styles.enServe}>{servingText.label}</Text>
+          <Text style={styles.enMetric}>{servingText.metric}</Text>
+        </View>
+        <Pressable onPress={() => { setMassText(null); setServings((value) => Math.min(10, value + 0.5)); }} style={styles.enStep}><Icon name="plus" color={overview.brand} size={18} /></Pressable>
+      </View>
+      <View style={styles.enEnergy}><Text style={styles.enEnergyLabel}>Energy</Text><Text style={styles.enEnergyValue}>{formatEnergy(nutrients.energyKcal, profile.energyUnit, 0, language)}</Text></View>
+      {showOil ? <View style={styles.section}><Text style={styles.sectionLabel}>{copy.oil}</Text><View style={styles.chips}>{oilLevels.map((level) => <Pressable key={level} onPress={() => setOilLevel(level)} style={[styles.chip, oilLevel === level && styles.chipActive]}><Text style={[styles.chipText, oilLevel === level && styles.chipTextActive]}>{oilLevelLabel(level, t)}</Text></Pressable>)}</View></View> : null}
+      {sharedDish ? <View style={styles.section}><Text style={styles.sectionLabel}>{copy.shareDish}</Text>
+        <View style={styles.enStepper}>
+          <Pressable onPress={() => changePeople(sharedWith - 1)} style={styles.enStep}><Icon name="minus" color={overview.brand} size={18} /></Pressable>
+          <Text style={styles.enServe}>{copy.howManyPeople}: {sharedWith}</Text>
+          <Pressable onPress={() => changePeople(sharedWith + 1)} style={styles.enStep}><Icon name="plus" color={overview.brand} size={18} /></Pressable>
+        </View>
+        {sharedWith > 1 ? <View style={styles.chips}>{portionChoices.map((choice) => <Pressable key={choice.label} onPress={() => setPortionShare(choice.value)} style={[styles.chip, Math.abs(portionShare - choice.value) < 0.02 && styles.chipActive]}><Text style={[styles.chipText, Math.abs(portionShare - choice.value) < 0.02 && styles.chipTextActive]}>{choice.value === 1 ? t('wholeServe') : choice.label}</Text></Pressable>)}</View> : null}
+      </View> : <Pressable onPress={() => setShowShare(true)}><Text style={styles.linkText}>{copy.sharePrompt}</Text></Pressable>}
+      <View style={styles.chips}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.chip, meal === item && styles.chipActive]}><Text style={[styles.chipText, meal === item && styles.chipTextActive]}>{t(item)}</Text></Pressable>)}</View>
+      <Pressable onPress={() => setShowNutrition((value) => !value)} style={styles.enFold}>
+        <Text style={styles.sectionLabel}>{t('nutritionAndSource')}</Text>
+        <Icon name="chevronDown" color={colors.inkMuted} size={18} />
+      </Pressable>
+      {showNutrition ? <>
+        <Card style={styles.summary}>
+          <Text style={styles.summaryLabel}>{servingText.full}</Text>
+          <MacroBar nutrients={nutrients} height={10} labelled />
+          <Text style={styles.sourceDate}>{localizedSourceLabel(food.source, t, language)}</Text>
+        </Card>
+        {estimate ? <Card style={styles.estimateCard}>
+          <Text style={styles.sectionLabel}>{copy.whatsInside}</Text>
+          <Text style={styles.sourceDate}>{copy.yieldAbout(estimate.yieldGrams)}</Text>
+        </Card> : null}
+        <View style={styles.massRow}>
+          <Text style={styles.shareHint}>{copy.orType}</Text>
+          <TextInput
+            value={massText ?? String(massFromServings(food, servings))}
+            onFocus={() => setMassText(String(massFromServings(food, servings)))}
+            onBlur={() => setMassText(null)}
+            onChangeText={(value) => {
+              setMassText(value);
+              const parsed = Number(value.replace(',', '.'));
+              if (Number.isFinite(parsed) && parsed > 0) setServings(servingsFromMass(food, parsed));
+            }}
+            keyboardType="decimal-pad"
+            style={styles.massInput}
+            accessibilityLabel={massUnit === 'ml' ? copy.millilitres : copy.gramsAmount}
+          />
+          <Text style={styles.massUnit}>{massUnit}</Text>
+        </View>
+      </> : null}
+    </Screen>;
+  }
 
   return <Screen footer={<PrimaryButton label={footerLabel} onPress={save} />}>
     <View style={styles.heading}>
@@ -366,7 +459,7 @@ export default function FoodDetailScreen() {
       </> : <Text style={styles.shareHint}>{copy.shareHint}</Text>}
     </Card></View> : <Pressable onPress={() => setShowShare(true)}><Text style={styles.linkText}>{copy.sharePrompt}</Text></Pressable>}
 
-    <View style={styles.section}><Text style={styles.sectionLabel}>{copy.logTo}</Text><View style={styles.meals}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.meal, meal === item && styles.mealActive]}><Text style={[styles.mealText, meal === item && styles.mealTextActive]}>{t(item)}</Text></Pressable>)}</View></View>
+    <View style={styles.section}><Text style={styles.sectionLabel}>{copy.logTo}</Text>{targetDateKey ? <Text style={styles.sourceDate}>{t('targetDateMeal', { date: new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', weekday: 'short' }).format(new Date(`${targetDateKey}T12:00:00`)), meal: t(meal) })}</Text> : null}<View style={styles.meals}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.meal, meal === item && styles.mealActive]}><Text style={[styles.mealText, meal === item && styles.mealTextActive]}>{t(item)}</Text></Pressable>)}</View></View>
 
     {estimate ? <Card style={styles.estimateCard}>
       <View style={styles.between}><Text style={styles.sectionLabel}>{copy.whatsInside}</Text><Text style={styles.sourceDate}>{copy.yieldAbout(estimate.yieldGrams)}</Text></View>
@@ -560,6 +653,18 @@ const styles = StyleSheet.create({
   macroValue: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   linkText: { color: colors.brand, fontSize: 13, fontWeight: '800' }, sourceToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   heading: { gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6, flexShrink: 1 }, subtitle: { color: colors.inkMuted, fontSize: 12, lineHeight: 17 }, stateTag: { color: colors.inkMuted, fontSize: 12, fontWeight: '600', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: radii.pill, paddingHorizontal: 7, paddingVertical: 1 }, favoriteButton: { marginLeft: 'auto', width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.amberSoft }, favoriteText: { color: colors.amber, fontSize: 12, fontWeight: '700' },
+  enHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  enTitle: { color: overview.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.4 },
+  enSource: { color: colors.inkMuted, fontSize: 14, marginTop: 4 },
+  enStepper: { minHeight: 64, borderRadius: 16, borderWidth: 1, borderColor: overview.line, backgroundColor: colors.white, paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  enStep: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  enStepCopy: { flex: 1, alignItems: 'center' },
+  enServe: { color: overview.ink, fontSize: 22, fontWeight: '700' },
+  enMetric: { color: colors.inkMuted, fontSize: 13, marginTop: 2 },
+  enEnergy: { minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: overview.line, backgroundColor: colors.white, paddingHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  enEnergyLabel: { color: overview.ink, fontSize: 16, fontWeight: '600' },
+  enEnergyValue: { color: overview.ink, fontSize: 16, fontWeight: '800' },
+  enFold: { minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: overview.line, backgroundColor: colors.white, paddingHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sourceChoice: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.lg, gap: 4, borderWidth: 1, borderColor: colors.border },
   sourceChoiceActive: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
   estimateCard: { backgroundColor: colors.surface, gap: 6 }, estimateEnergy: { color: colors.brandDark, fontSize: 13, fontWeight: '700', marginTop: 2 }, sourceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.sm }, sourceLabel: { color: colors.brandDark, fontSize: 12, fontWeight: '800', flex: 1 },

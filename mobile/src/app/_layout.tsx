@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { colors } from '@/constants/theme';
+import { colors, overview } from '@/constants/theme';
 import { AndroidUpdateGate } from '@/components/android-update-gate';
 import { AppAlertHost } from '@/components/app-alert';
 import { AppErrorBoundary } from '@/components/error-boundary';
@@ -43,7 +43,8 @@ function AppOpenMetric() {
 
 function AppStack() {
   const language = useProfile().profile.language;
-  return <Stack screenOptions={{ headerTintColor: colors.ink, headerStyle: { backgroundColor: colors.background }, headerShadowVisible: false, contentStyle: { backgroundColor: colors.background } }}>
+  const background = overview.background;
+  return <Stack screenOptions={{ headerTintColor: overview.ink, headerStyle: { backgroundColor: background }, headerShadowVisible: false, contentStyle: { backgroundColor: background } }}>
     <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
     <Stack.Screen name="custom-food" options={{ title: t(language, 'stackCustomFood'), presentation: 'modal' }} />
     <Stack.Screen name="data" options={{ title: t(language, 'stackData') }} />
@@ -59,6 +60,8 @@ function AppStack() {
     <Stack.Screen name="food/[id]" options={{ title: '' }} />
     <Stack.Screen name="ai-settings" options={{ title: t(language, 'stackAi') }} />
     <Stack.Screen name="quick-log" options={{ title: t(language, 'stackQuickLog') }} />
+    <Stack.Screen name="repeat-meal" options={{ title: t(language, 'repeatTitle') }} />
+    <Stack.Screen name="review-draft" options={{ title: t(language, 'reviewDraftTitle') }} />
     <Stack.Screen name="kitchen" options={{ title: t(language, 'stackKitchen') }} />
     <Stack.Screen name="weekly" options={{ title: t(language, 'stackWeekly') }} />
     <Stack.Screen name="drink" options={{ title: t(language, 'stackDrink') }} />

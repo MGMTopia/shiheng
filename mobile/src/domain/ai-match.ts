@@ -32,7 +32,7 @@ export function matchCatalog(item: AiMealItem, search: (query: string) => Food[]
     const names = [displayFoodName(food), food.nameZh, food.nameEn, ...food.aliases].map(norm);
     return names.some((name) => name.length > 0 && targets.has(name));
   });
-  return { best, candidates: candidates.slice(0, 5) };
+  return { best, candidates: best ? [best, ...candidates.filter((food) => food.id !== best.id)].slice(0, 5) : candidates.slice(0, 5) };
 }
 
 export function aiSource(label = 'AI 按描述或照片估算'): FoodSource {

@@ -21,11 +21,13 @@ const UNIT_GRAMS_EN: { pattern: RegExp; grams: number; liquid?: boolean }[] = [
   { pattern: /\b(two|2)\s+slices?\b/i, grams: 60 },
   { pattern: /\b(a|one|1)\s+slice\b/i, grams: 30 },
   { pattern: /\b(an|a|one|1)\s+egg\b/i, grams: 60 },
+  { pattern: /\b(two|2)\s+eggs\b/i, grams: 120 },
+  { pattern: /\b(three|3)\s+eggs\b/i, grams: 180 },
 ];
 
 const UNIT_GRAMS: { pattern: RegExp; grams: number; liquid?: boolean }[] = [
-  { pattern: /(\d+(?:\.\d+)?)\s*(克|g)\b/i, grams: 1 },
-  { pattern: /(\d+(?:\.\d+)?)\s*(毫升|ml)\b/i, grams: 1, liquid: true },
+  { pattern: /(\d+(?:\.\d+)?)\s*(克|g\b)/i, grams: 1 },
+  { pattern: /(\d+(?:\.\d+)?)\s*(毫升|ml\b)/i, grams: 1, liquid: true },
   { pattern: /半\s*碗/, grams: 100 },
   { pattern: /(?:一|1)\s*碗/, grams: 200 },
   { pattern: /(?:两|2)\s*碗/, grams: 400 },
@@ -51,14 +53,14 @@ export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh'): Ai
   const cleaned = language === 'en'
     ? raw
       .replace(/\b(breakfast|lunch|dinner|snack|supper)\b:?/gi, ' ')
-      .replace(/\b(i had|i ate|had|ate|drank|plus)\b/gi, ' ')
+      .replace(/\b(i had|i ate|had|ate|drank|plus|for)\b/gi, ' ')
       .trim()
     : raw
       .replace(/早餐|早饭|午餐|午饭|晚餐|晚饭|加餐|夜宵|早上|中午|晚上/g, ' ')
       .replace(/我吃了|吃了|喝了|来了|加了/g, ' ')
       .trim();
   const parts = cleaned
-    .split(language === 'en' ? /[,.;]| and | with | plus /i : /[，,。；;、]|以及|还有|加上|加|和|配/)
+    .split(language === 'en' ? /[,;]|\.(?!\d)| and | with | plus /i : /[，,。；;、]|以及|还有|加上|加|和/)
     .map((part) => part.replace(/^[的了\s]+|[的了\s]+$/g, '').trim())
     .filter((part) => part.length >= 1);
 
@@ -76,11 +78,18 @@ export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh'): Ai
 
 function toItem(part: string, language: 'zh' | 'en'): AiMealItem {
   const portion = readPortion(part, language);
+  const wholeMarker = language === 'en' ? /\b(?:whole dish|whole plate|in total)\b/gi : /整盘|整道菜|总共/g;
+  const amountScope = part.search(wholeMarker) >= 0 ? 'whole' : undefined;
+  const foodText = part.replace(wholeMarker, ' ').trim();
   const name = (language === 'en'
-    ? part
-      .replace(/\b(\d+(?:\.\d+)?)\s*(g|grams?|ml|millilitres?|bowls?|cups?|bottles?|serves?|servings?|packs?|slices?|eggs?)\b/gi, ' ')
-      .replace(/\b(half|a|an|one|two)\s+(bowl|cup|bottle|serve|serving|pack|slice|egg)s?\b/gi, ' ')
-    : part
+    ? foodText
+      .replace(/\b(two|2|three|3)\s+eggs\b/gi, 'eggs')
+      .replace(/\b(an|a|one|1)\s+egg\b/gi, 'egg')
+      .replace(/\b(\d+(?:\.\d+)?)\s*(g|grams?|ml|millilitres?|bowls?|cups?|bottles?|serves?|servings?|packs?|slices?)\b(?:\s+of)?/gi, ' ')
+      .replace(/\b(half|a|an|one|two|three)\s+(bowl|cup|bottle|serve|serving|pack|slice)s?\b(?:\s+of)?/gi, ' ')
+      .replace(/\b(for|of)\b\s*$/gi, '')
+      .replace(/^\s*(of|for)\s+/i, '')
+    : foodText
       .replace(/(\d+(?:\.\d+)?)\s*(克|g|毫升|ml|碗|杯|瓶|份|个|片)/gi, ' ')
       .replace(/半\s*(碗|杯|瓶)/g, ' ')
       .replace(/[一二两三四五六七八九十]\s*(碗|杯|瓶|份|个|片)/g, ' '))
@@ -90,6 +99,7 @@ function toItem(part: string, language: 'zh' | 'en'): AiMealItem {
     nameZh: name,
     nameEn: name,
     grams: portion.grams,
+    amountScope,
     liquid: portion.liquid || /奶茶|咖啡|豆浆|可乐|果汁|牛奶|拿铁|milk tea|coffee|latte|juice|cola|milk/i.test(name),
     category: guessCategory(name),
     searchTerms: [name],

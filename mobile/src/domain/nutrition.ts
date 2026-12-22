@@ -65,7 +65,7 @@ export function displaySourceLabel(source: FoodSource, language: 'zh' | 'en' = '
     case 'open-food-facts':
       return en ? 'Supermarket pack extract. Prefer the label when you buy.' : '超市包装摘录，购买时请以标签为准。';
     case 'chain-official':
-      return en ? `${source.label}, based on the standard serve. The served dish may differ slightly.` : `${source.label}，按标准做法和份量；实际出餐可能略有不同。`;
+      return en ? 'Restaurant official values for the standard serve. The served dish may differ slightly.' : `${source.label}，按标准做法和份量；实际出餐可能略有不同。`;
     case 'user-entry':
       return en ? 'You entered this. Use it as a reference only.' : '你自己录入的，仅供参考。';
     case 'recipe-estimate':
@@ -75,7 +75,7 @@ export function displaySourceLabel(source: FoodSource, language: 'zh' | 'en' = '
     case 'seed-pending-afcd':
       return en ? 'Reference values for a common food.' : '常见食物参考值。';
     default:
-      return source.label;
+      return en && /[\u4e00-\u9fff]/.test(source.label) ? 'Source listed with this food.' : source.label;
   }
 }
 export const portionChoices: { label: string; value: number }[] = [
@@ -356,10 +356,13 @@ export function nextMealSuggestion(total: Nutrients, targets: NutritionTargets, 
   const en = language === 'en';
   if (groups && groups.vegetableServes < targets.vegetableServes * 0.45) return en ? 'Add a serve of vegetables or mushrooms next meal to lift today’s vegetable serves.' : '下一餐优先加一碟青菜或菌菇，把蔬菜份量补上来。';
   if (groups && groups.fruitServes < FRUIT_SERVE_TARGET * 0.45) return en ? 'Add a piece of fruit next meal, such as an apple, orange or berries.' : '下一餐可以加一份水果，例如苹果、橙子或一份浆果。';
-  if (nutrientNumber(total.fibreG) < targets.fibreG * 0.45) return en ? 'Add two vegetables or a wholegrain next meal to lift today’s fibre.' : '下一餐优先加入两种蔬菜或一份全谷物，补足今天偏低的膳食纤维。';
+  if (hasNutrientValue(total.fibreG) && total.fibreG < targets.fibreG * 0.45) return en ? 'Add two vegetables or a wholegrain next meal to lift today’s fibre.' : '下一餐优先加入两种蔬菜或一份全谷物，补足今天偏低的膳食纤维。';
   if (groups && groups.proteinServes < targets.proteinServes * 0.5) return en ? 'Add a palm-sized serve of fish, chicken, tofu or beans next meal.' : '下一餐加入一掌心鱼、鸡肉、豆腐或豆类，让蛋白质分布更均衡。';
-  if (nutrientNumber(total.proteinG) < targets.proteinG * 0.5) return en ? 'Add a palm-sized serve of fish, chicken, tofu or beans next meal.' : '下一餐加入一掌心鱼、鸡肉、豆腐或豆类，让蛋白质分布更均衡。';
-  if (nutrientNumber(total.sodiumMg) > targets.sodiumMg * 0.8) return en ? 'Sodium is already high today. Keep sauces and processed foods light, and add plain vegetables.' : '今天钠摄入已较高，下一餐尽量少酱汁、少加工食品，并搭配清淡蔬菜。';
+  if (hasNutrientValue(total.proteinG) && total.proteinG < targets.proteinG * 0.5) return en ? 'Add a palm-sized serve of fish, chicken, tofu or beans next meal.' : '下一餐加入一掌心鱼、鸡肉、豆腐或豆类，让蛋白质分布更均衡。';
+  if (hasNutrientValue(total.sodiumMg) && total.sodiumMg > targets.sodiumMg * 0.8) return en ? 'Sodium is already high today. Keep sauces and processed foods light, and add plain vegetables.' : '今天钠摄入已较高，下一餐尽量少酱汁、少加工食品，并搭配清淡蔬菜。';
+  if (!hasNutrientValue(total.fibreG) || !hasNutrientValue(total.proteinG) || !hasNutrientValue(total.sodiumMg)) {
+    return en ? 'Some nutrient values are missing, so they are not treated as zero.' : '有的营养值缺失，先不按零来判断。';
+  }
   return en ? 'Today looks balanced. Keep the next plate at half vegetables, a quarter protein and a quarter staples.' : '今天的结构整体均衡。下一餐继续保持半盘蔬菜、四分之一蛋白质和四分之一主食。';
 }
 

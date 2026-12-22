@@ -6,7 +6,6 @@ import * as Network from 'expo-network';
 import { defaultDatabaseDirectory, deleteDatabaseAsync } from 'expo-sqlite';
 import {
   FOOD_PACKS_STATE_KEY,
-  emptyFoodPackInstallState,
   parseFoodPackInstallState,
   parseFoodPackManifest,
   packManifestLookupUrls,
@@ -26,8 +25,8 @@ import {
 import { findAvailableFoodPack } from '@/data/available-food-packs';
 import { replaceFoodPackInstallSnapshot } from '@/data/food-pack-install-store';
 
-export function packDatabaseName(packId: string): string {
-  return `food-pack-${packId}.db`;
+function packDatabaseName(packId: string, sha256?: string): string {
+  return `food-pack-${packId}${sha256 ? `-${sha256}` : ''}.db`;
 }
 
 function packsMetaRoot(): Directory {
@@ -47,12 +46,12 @@ export function packDbDirectory(): Directory {
   return new Directory(Paths.document, 'SQLite');
 }
 
-export function packManifestFile(packId: string): File {
-  return new File(packsMetaRoot(), packId, 'manifest.json');
+export function installedPackDatabaseName(record: FoodPackInstallRecord): string {
+  return packDatabaseName(record.id, record.databaseByHash ? record.foodsDbSha256 : undefined);
 }
 
-export function packDbFile(packId: string): File {
-  return new File(packDbDirectory(), packDatabaseName(packId));
+export function packDbFile(record: FoodPackInstallRecord): File {
+  return new File(packDbDirectory(), installedPackDatabaseName(record));
 }
 
 /** `.exists` on a non-absolute File URI throws on Android; never let that crash UI. */
@@ -64,13 +63,8 @@ export function safeFileExists(file: File | Directory): boolean {
   }
 }
 
-export async function loadFoodPackInstallState(): Promise<FoodPackInstallState> {
-  try {
-    const raw = await AsyncStorage.getItem(FOOD_PACKS_STATE_KEY);
-    return parseFoodPackInstallState(raw);
-  } catch {
-    return emptyFoodPackInstallState();
-  }
+async function loadFoodPackInstallState(): Promise<FoodPackInstallState> {
+  return parseFoodPackInstallState(await AsyncStorage.getItem(FOOD_PACKS_STATE_KEY));
 }
 
 async function saveFoodPackInstallState(state: FoodPackInstallState): Promise<void> {
@@ -164,6 +158,7 @@ export type DownloadPackResult =
   | { ok: false; error: string };
 
 export async function downloadAndInstallFoodPack(packId: string): Promise<DownloadPackResult> {
+  const temp = new File(packDbDirectory(), `${packDatabaseName(packId)}.download`);
   try {
     await assertWifiForPackDownload();
     const available = findAvailableFoodPack(packId);
@@ -174,14 +169,12 @@ export async function downloadAndInstallFoodPack(packId: string): Promise<Downlo
     const manifest = remote ?? localHint;
 
     const expected = manifest.sha256['foods.db'];
-    const dest = packDbFile(packId);
-    await downloadFirstAvailable(candidateUrls(manifest, manifest.assets.foodsDb || 'foods.db'), dest);
-    if (!safeFileExists(dest)) return { ok: false, error: '下载后未找到 foods.db。' };
+    await downloadFirstAvailable(candidateUrls(manifest, manifest.assets.foodsDb || 'foods.db'), temp);
+    if (!safeFileExists(temp)) return { ok: false, error: '下载后未找到 foods.db。' };
 
-    const actual = await sha256OfFile(dest);
+    const actual = await sha256OfFile(temp);
     const verified = acceptPackEnable(actual, expected);
     if (!verified.ok) {
-      try { dest.delete(); } catch { /* ignore */ }
       return {
         ok: false,
         error: verified.reason === 'sha256-mismatch'
@@ -190,32 +183,38 @@ export async function downloadAndInstallFoodPack(packId: string): Promise<Downlo
       };
     }
 
-    const metaDir = new Directory(packsMetaRoot(), packId);
-    metaDir.create({ intermediates: true, idempotent: true });
-    const manifestFile = packManifestFile(packId);
-    if (safeFileExists(manifestFile)) {
-      try { manifestFile.delete(); } catch { /* ignore */ }
-    }
-    manifestFile.create();
-    manifestFile.write(JSON.stringify(manifest, null, 2));
-
     const record: FoodPackInstallRecord = {
       id: packId,
       version: manifest.version,
       enabled: true,
       installedAt: new Date().toISOString(),
       foodsDbSha256: actual,
+      databaseByHash: true,
       foodCount: manifest.foodCount,
       attribution: manifest.attribution,
       licence: manifest.licence,
       title: manifest.title,
       titleEn: manifest.titleEn,
     };
-    const state = upsertPackRecord(await loadFoodPackInstallState(), record);
-    await saveFoodPackInstallState(state);
+    const state = await loadFoodPackInstallState();
+    const dest = packDbFile(record);
+    // Only the persisted record selects the active database. Keep the old file
+    // in place until the new file is verified and the record has been written.
+    if (!safeFileExists(dest) || await sha256OfFile(dest) !== actual) {
+      await new File(temp.uri).move(dest, { overwrite: true });
+    }
+    await saveFoodPackInstallState(upsertPackRecord(state, record));
+    const previous = state.packs.find((pack) => pack.id === packId);
+    if (previous && installedPackDatabaseName(previous) !== installedPackDatabaseName(record)) {
+      await removePackDatabase(installedPackDatabaseName(previous));
+    }
     return { ok: true, record, manifest };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '下载失败。' };
+  } finally {
+    if (safeFileExists(temp)) {
+      try { temp.delete(); } catch { /* retried on the next download */ }
+    }
   }
 }
 
@@ -225,7 +224,7 @@ export async function enableFoodPack(packId: string): Promise<DownloadPackResult
     const state = await loadFoodPackInstallState();
     const record = state.packs.find((pack) => pack.id === packId);
     if (!record) return { ok: false, error: '尚未安装该资料包。' };
-    const db = packDbFile(packId);
+    const db = packDbFile(record);
     if (!safeFileExists(db)) return { ok: false, error: '本地 foods.db 已丢失，请重新下载。' };
     const actual = await sha256OfFile(db);
     const verified = acceptPackEnable(actual, record.foodsDbSha256);
@@ -251,20 +250,29 @@ export async function disableFoodPack(packId: string): Promise<void> {
 export async function uninstallFoodPack(packId: string): Promise<void> {
   const state = await loadFoodPackInstallState();
   await saveFoodPackInstallState(removePackRecord(state, packId));
-  try {
-    await deleteDatabaseAsync(packDatabaseName(packId));
-  } catch {
-    const db = packDbFile(packId);
-    if (safeFileExists(db)) {
-      try { db.delete(); } catch { /* ignore */ }
+  const directory = packDbDirectory();
+  const legacyName = packDatabaseName(packId);
+  const prefix = legacyName.slice(0, -3) + '-';
+  if (safeFileExists(directory)) {
+    for (const entry of directory.list()) {
+      if (entry.name === legacyName || (entry.name.startsWith(prefix) && /^[a-f0-9]{64}\.db$/.test(entry.name.slice(prefix.length)))) {
+        await removePackDatabase(entry.name);
+      }
     }
-  }
-  const manifest = packManifestFile(packId);
-  if (safeFileExists(manifest)) {
-    try { manifest.delete(); } catch { /* ignore */ }
   }
   const metaDir = new Directory(packsMetaRoot(), packId);
   if (safeFileExists(metaDir)) {
     try { metaDir.delete(); } catch { /* ignore */ }
+  }
+}
+
+async function removePackDatabase(databaseName: string): Promise<void> {
+  try {
+    await deleteDatabaseAsync(databaseName);
+  } catch {
+    const db = new File(packDbDirectory(), databaseName);
+    if (safeFileExists(db)) {
+      try { db.delete(); } catch { /* ignore */ }
+    }
   }
 }

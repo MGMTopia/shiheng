@@ -2,7 +2,8 @@ import { type ComponentType, type PropsWithChildren, type ReactNode, useState } 
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, G, Rect, type CircleProps, type GProps, type RectProps, type SvgProps } from 'react-native-svg';
 import { Icon, type IconName } from '@/components/icons';
-import { colors, nutrientColors, radii, sourceColors, spacing } from '@/constants/theme';
+import { colors, nutrientColors, overview, radii, sourceColors, spacing } from '@/constants/theme';
+import { useProfile } from '@/store/nutrition-store';
 import { formatNumber } from '@/domain/nutrition';
 import { useI18n } from '@/i18n/use-i18n';
 import type { SourceKind } from '@/domain/source-kind';
@@ -128,9 +129,11 @@ export function Reveal({ label, children }: PropsWithChildren<{ label?: string }
 
 /** Square entry with an icon on a coloured ground: categories, tools, cuisines. */
 export function Tile({ icon, label, hint, tint, onPress, style }: { icon: IconName; label: string; hint?: string; tint: { fg: string; bg: string }; onPress: () => void; style?: StyleProp<ViewStyle> }) {
-  return <Pressable onPress={onPress} style={({ pressed }) => [styles.tile, pressed && styles.pressed, style]}>
-    <View style={[styles.tileIcon, { backgroundColor: tint.bg }]}><Icon name={icon} color={tint.fg} size={22} /></View>
-    <Text style={styles.tileLabel} numberOfLines={1}>{label}</Text>
+  const language = useProfile().profile.language;
+  const light = language === 'zh' || language === 'en';
+  return <Pressable onPress={onPress} style={({ pressed }) => [styles.tile, light && styles.tileZh, pressed && styles.pressed, style]}>
+    <View style={[styles.tileIcon, { backgroundColor: light ? 'transparent' : tint.bg }]}><Icon name={icon} color={light ? overview.brand : tint.fg} size={22} /></View>
+    <Text style={[styles.tileLabel, light && styles.tileLabelZh]} numberOfLines={2}>{label}</Text>
     {hint ? <Text style={styles.tileHint} numberOfLines={1}>{hint}</Text> : null}
   </Pressable>;
 }
@@ -223,6 +226,8 @@ const styles = StyleSheet.create({
   revealLabel: { color: colors.brand, fontSize: 12, fontWeight: '700' },
   revealText: { color: colors.inkMuted, fontSize: 13, lineHeight: 20 },
   tile: { flex: 1, minWidth: 0, backgroundColor: colors.surface, borderRadius: radii.md, paddingVertical: spacing.md, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
+  tileZh: { borderRadius: 14, borderWidth: 1, borderColor: overview.line },
+  tileLabelZh: { color: overview.ink, fontWeight: '700' },
   tileIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tileLabel: { color: colors.ink, fontSize: 13, fontWeight: '800' },
   tileHint: { color: colors.inkMuted, fontSize: 10 },
