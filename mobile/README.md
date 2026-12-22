@@ -20,6 +20,8 @@ pnpm start
 | `pnpm android` / `pnpm ios` | Android SDK 与设备或模拟器 / macOS 与 Xcode |
 | `pnpm typecheck` / `pnpm lint` | 类型与静态检查 |
 | `pnpm test:domain` | 领域逻辑、备份、迁移、数据质量与边界条件 |
+| `pnpm test:ui` | 渲染真实存储层与恢复横幅：记餐入账、重启后仍在、分区损坏恢复、全部清除（`tests/`） |
+| `pnpm self-use:summary <csv>` | 汇总自用计时记录，见 [自用记录表](../docs/templates/self-use-log.md) |
 | `pnpm i18n:check` / `node scripts/i18n-check.mjs --self-test` | 翻译与硬编码检查 / 检查器反例 |
 | `pnpm catalog:check` | 主库与生成来源一致性及资料包异常检查 |
 | `pnpm export:web` | 静态导出到 dist/。托管需支持子路径直接刷新 |
