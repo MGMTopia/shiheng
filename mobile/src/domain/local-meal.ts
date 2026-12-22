@@ -54,7 +54,7 @@ export function isUnspecifiedHotPot(name: string): boolean {
 }
 
 /** Split a spoken meal sentence into catalog-searchable items. No model required. */
-export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh'): AiMealResult {
+export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh', catalogTerms: readonly string[] = []): AiMealResult {
   const raw = text.normalize('NFKC').trim();
   const meal = MEAL_HINTS.find(({ words }) => words.some((word) => /[a-z]/.test(word)
     ? new RegExp(`\\b${word}\\b`, 'i').test(raw) : raw.includes(word)))?.meal;
@@ -67,9 +67,10 @@ export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh'): Ai
     .replace(/\b(?:(?:I\s+)?(?:had|ate|drank)|today|yesterday)\b/gi, ' ');
   const parts = cleaned
     .split(/[\n,:;，。；：、!?！？]|\.(?!\d)|\s+(?:and|with|plus)\s+|以及|还有|加上|加|(?<=[^\s])和(?!牛(?:\s|\d|[，,。]|$))|\s+和\s+/i)
-    .map((part) => part.replace(/^[的了\s]+|[的了\s]+$/g, '').replace(/^(?:(?:some|a bit of)\s+|(?:里面|里头)有\s*)/i, ''))
+    .map((part) => part.replace(/^[的了\s]+|[的了\s]+$/g, '')
+      .replace(/^(?:(?:some|a bit of|i (?:want to|would like to) (?:log|eat))\s+|(?:里面|里头)有\s*|(?:我\s*)?(?:想要|想|要)(?:吃|喝|记(?:一下)?)\s*)/i, ''))
     .filter((part) => part && !/^(and|with|plus|for|我|和|的|了)$/i.test(part))
-    .flatMap(splitMealIngredientList);
+    .flatMap((part) => splitMealIngredientList(part, catalogTerms));
 
   const items = parts.slice(0, 12).map((part) => toItem(part));
   return {
@@ -106,12 +107,13 @@ function toItem(part: string): AiMealItem {
   const hotPotWithBeef = /^(?:火锅)?涮牛肉(?:片)?$/.test(spokenName)
     || new RegExp(`^(?:${HOT_POT}) beef slices$`, 'i').test(spokenName);
   const ingredient = findMealIngredient(hotPotWithBeef ? '牛肉' : spokenName);
+  const canonical = ingredient?.references && !ingredient.keepSpokenName ? ingredient : undefined;
   const unspecifiedHotPot = isUnspecifiedHotPot(spokenName)
     || /^(?:牛肉火锅|火锅牛肉)$/.test(spokenName)
     || new RegExp(`^(?:beef (?:${HOT_POT})|(?:${HOT_POT}) beef)$`, 'i').test(spokenName);
   return {
-    nameZh: unspecifiedHotPot ? '火锅' : ingredient?.references ? ingredient.zh : spokenName,
-    nameEn: unspecifiedHotPot ? 'Hot pot' : ingredient?.references ? ingredient.en : spokenName,
+    nameZh: unspecifiedHotPot ? '火锅' : canonical?.zh ?? spokenName,
+    nameEn: unspecifiedHotPot ? 'Hot pot' : canonical?.en ?? spokenName,
     grams: portion.grams,
     estimatedAmount: portion.estimated,
     amountScope,

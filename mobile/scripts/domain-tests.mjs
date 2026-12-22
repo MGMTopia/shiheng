@@ -421,6 +421,53 @@ assert.ok(sqliteFoods.listCompositeDishes().some((food) => food.id === 'prawn-fr
   console.log('System meal regression: 10 new Chinese and English transcripts passed with simulated model responses and the bundled SQLite catalog');
 }
 
+{
+  const { createMemoryFoodRepository } = await import('../src/data/memory-food-repository.ts');
+  const { readMealText } = await import('../src/domain/system-meal.ts');
+  const { matchQuickLogFood } = await import('../src/domain/ai-match.ts');
+  const cases = [
+    ['zh', '我想吃牛排鸡蛋泡面麦当劳巨无霸奶茶', ['牛排', '鸡蛋', '泡面', '麦当劳巨无霸', '奶茶']],
+    ['zh', '早餐白米饭西兰花水煮蛋', ['白米饭', '西兰花', '水煮蛋']],
+    ['zh', '晚饭牛排120克白米饭85克', ['牛排', '白米饭'], [120, 85]],
+    ['zh', '午餐番茄炒蛋白米饭', ['番茄炒蛋', '白米饭']],
+    ['zh', '午餐星云莓冻牛排', ['星云莓冻牛排']],
+    ['en', 'Dinner steak instant noodles boiled egg bubble milk tea Big Mac', ['牛排', 'instant noodles', 'boiled egg', 'bubble milk tea', 'Big Mac']],
+    ['en', 'Lunch 90 g steak 80 g white rice', ['牛排', '白米饭'], [90, 80]],
+    ['en', 'I want to log steak bubble milk tea Big Mac', ['牛排', 'bubble milk tea', 'Big Mac']],
+    ['en', 'Lunch chicken fried rice', ['chicken fried rice']],
+    ['en', 'I had a chicken sandwich', ['chicken sandwich']],
+  ];
+  for (const repository of [sqliteFoods, createMemoryFoodRepository()]) {
+    for (const [language, text, names, grams] of cases) {
+      const draft = await readMealText(text, language, async () => ({ status: 'unavailable' }), repository.mealTerms);
+      assert.equal(draft.source, 'offline', text);
+      assert.deepEqual(draft.result.items.map((item) => item.nameZh), names, text);
+      if (grams) assert.deepEqual(draft.result.items.map((item) => item.grams), grams, text);
+      const match = (food) => matchQuickLogFood(food, (query) => repository.search({ query, source: 'all', limit: 4 }),
+        (id) => repository.getById(id));
+      if (text.includes('星云')) assert.equal(match(draft.result.items[0]).best, undefined);
+      if (names.length === 5) {
+        const matches = draft.result.items.map(match);
+        assert.ok(matches.every((result) => result.best || (result.ambiguous && result.candidates.length > 1)), text);
+        const ambiguous = match(draft.result.items.find((food) => ['奶茶', 'instant noodles'].includes(food.nameZh)));
+        assert.equal(ambiguous.best, undefined);
+        assert.ok(ambiguous.candidates.length >= 2, '歧义项需要给出多个候选');
+        assert.equal(match(draft.result.items.find((food) => /巨无霸|Big Mac/.test(food.nameZh))).best?.id, 'chain-mcdonalds-big-mac');
+      }
+      if (text.includes('sandwich')) {
+        const uncertain = match(draft.result.items[0]);
+        assert.equal(uncertain.best, undefined, '只包含部分菜名的候选不能自动入账');
+        assert.ok(uncertain.candidates.length >= 2);
+      }
+    }
+    const breakfast = 'Breakfast: 80 g apple and 150 ml full cream milk';
+    const draft = await readMealText(breakfast, 'en', undefined, repository.mealTerms);
+    assert.deepEqual(draft.result.items.map((food) => [food.nameEn, food.grams]), [['apple', 80], ['full cream milk', 150]],
+      'A catalog alias for cream or milk must not add a second drink');
+  }
+  console.log('Offline meal regression: 10 Chinese and English cases and a compound-name guard passed against SQLite and the Web catalog');
+}
+
 const customMilk = {
   ...foodsById['milk-full-cream'],
   id: 'custom-test-milk',

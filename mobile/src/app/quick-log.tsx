@@ -11,7 +11,7 @@ import { parseMealLocally } from '@/domain/local-meal';
 import { displayFoodName, entryIntake, foodSupportsOilLevel, formatEnergy, formatNumber, localDateKey, servingMassUnit, suggestedMealSlot } from '@/domain/nutrition';
 import { quickLogPortion } from '@/domain/quick-log';
 import { localizedShortSource } from '@/domain/source-copy';
-import { readMealText } from '@/domain/system-meal';
+import { readMealText, type SystemStatus } from '@/domain/system-meal';
 import { AiError, askAiJson } from '@/services/ai-client';
 import { aiConfigured, useAiSettings } from '@/services/ai-settings';
 import { pickPhoto, type PickedPhoto } from '@/services/photo';
@@ -43,7 +43,7 @@ function newGroupId(): string {
 type Row = {
   key: string; item: AiMealItem; grams: number; choice: string; candidates: Food[];
   included: boolean; oilLevel: OilLevel; portionShare: number; amountScope?: AiMealItem['amountScope']; wholeConfirmed?: boolean;
-  reference?: true; ingredientsNeeded?: true; uncertainTranscript?: true;
+  reference?: true; ingredientsNeeded?: true; uncertainTranscript?: true; ambiguous?: true;
 };
 
 export default function QuickLogScreen() {
@@ -71,7 +71,7 @@ export default function QuickLogScreen() {
     useCustomModel: 'Read with my custom model',
     customDisclosure: 'This button sends the current text and any attached photo to your configured provider.',
     systemSummary: 'Read by the Android system model. Nutrition comes from your food library.',
-    systemFallback: 'System model unavailable for this meal. The offline reader was used.',
+    offlineReasons: { unavailable: 'No Android system model is available on this phone right now.', downloadable: 'The Android system model still needs to be downloaded.', downloading: 'The Android system model is downloading.', busy: 'The Android system model is busy.', failed: 'The Android system model could not read this text.' },
     enableSystem: 'Download Android meal model',
     downloadDisclosure: 'Android downloads the model. Meal text stays on this device.',
     downloading: 'Android model downloading. You can keep logging offline.',
@@ -85,6 +85,7 @@ export default function QuickLogScreen() {
     readFail: 'Could not read this meal.',
     catalogPick: (name: string) => `Using catalog: ${name}`,
     pickClosest: 'Nothing in the library is an exact match. Tap the closest food below.',
+    pickAmbiguous: 'Several foods match. Choose the one you ate.',
     hotPotIngredients: 'Log the hot pot ingredients you ate. Add broth or dipping sauce if you had any.',
     hotPotSearch: 'Find a hot pot ingredient',
     hotPotPlaceholder: 'e.g. tofu, bok choy or broth',
@@ -121,7 +122,7 @@ export default function QuickLogScreen() {
     useCustomModel: '用我的自定义模型识别',
     customDisclosure: '点击此按钮会把当前文字和所选照片发给你配置的服务商。',
     systemSummary: '已用 Android 系统模型识别。营养数值来自食物库。',
-    systemFallback: '这次未能使用安卓系统模型，已用离线识别。',
+    offlineReasons: { unavailable: '这台手机目前没有可用的安卓系统模型。', downloadable: '安卓系统模型还需下载。', downloading: '安卓系统模型正在下载。', busy: '安卓系统模型正忙。', failed: '安卓系统模型这次没能解析这段文字。' },
     enableSystem: '下载安卓记餐模型',
     downloadDisclosure: '安卓系统负责下载模型，记餐文字留在手机上。',
     downloading: '安卓模型下载中，可以继续离线记餐。',
@@ -135,6 +136,7 @@ export default function QuickLogScreen() {
     readFail: '识别失败。',
     catalogPick: (name: string) => `用库里的：${name}`,
     pickClosest: '库里没有完全对上的，点下面选一个最接近的',
+    pickAmbiguous: '有几个可能的食物，选你实际吃的那一个。',
     hotPotIngredients: '火锅按你吃的食材记。如果喝了汤或吃了蘸料，可以单独加。',
     hotPotSearch: '查找火锅食材',
     hotPotPlaceholder: '例如：豆腐、小白菜或汤',
@@ -164,6 +166,7 @@ export default function QuickLogScreen() {
   const [error, setError] = useState('');
   const [systemStatus, setSystemStatus] = useState<'downloadable' | 'downloading' | 'downloaded' | 'download-failed'>();
   const [summary, setSummary] = useState('');
+  const [offlineReason, setOfflineReason] = useState<SystemStatus>();
   const [rows, setRows] = useState<Row[]>([]);
   const [pickerKey, setPickerKey] = useState('');
   const [pickerQuery, setPickerQuery] = useState('');
@@ -202,6 +205,13 @@ export default function QuickLogScreen() {
   }, [ready]);
 
   const searchCatalog = useMemo(() => (query: string) => foods.search({ customFoods, query, source: 'all', limit: 4 }), [customFoods, foods]);
+  const mealTerms = (transcript: string) => {
+    const normalized = transcript.normalize('NFKC');
+    if (normalized.length > 700) return [];
+    const fromCustom = customFoods.flatMap((food) => [food.nameZh, food.nameEn, ...food.aliases])
+      .filter((term) => term.length >= 2 && normalized.toLowerCase().includes(term.toLowerCase()));
+    return [...foods.mealTerms(normalized), ...fromCustom];
+  };
   const changeText = (next: string) => {
     setText(next);
     setRows([]);
@@ -219,15 +229,12 @@ export default function QuickLogScreen() {
     setSummary(source === 'system' ? copy.systemSummary : source === 'offline' ? copy.localSummary(result.items.length) : (result.summary ?? ''));
     setRows(result.items.map((item, index) => {
       const match = matchQuickLogFood(item, searchCatalog, (id) => foods.getById(id, customFoods));
-      const close = source === 'offline' && !match.best && !match.uncertainTranscript
-        ? match.candidates.find((food) => displayFoodName(food).includes(item.nameZh) || displayFoodName(food, language).includes(item.nameEn || item.nameZh))
-        : undefined;
-      const pick = match.best ?? close;
+      const pick = match.best;
       return {
         key: `${index}-${item.nameZh}`, item, grams: source === 'system' && item.estimatedAmount && pick ? pick.servingGrams : item.grams,
         choice: pick?.id ?? 'ai', candidates: match.candidates,
         included: true, oilLevel: 'normal', portionShare: 1, amountScope: item.amountScope,
-        reference: match.reference, ingredientsNeeded: match.ingredientsNeeded, uncertainTranscript: match.uncertainTranscript,
+        reference: match.reference, ingredientsNeeded: match.ingredientsNeeded, uncertainTranscript: match.uncertainTranscript, ambiguous: match.ambiguous,
       };
     }));
   };
@@ -243,6 +250,7 @@ export default function QuickLogScreen() {
     readingRef.current = true;
     setBusy(true);
     setError('');
+    setOfflineReason(undefined);
     setRows([]);
     setPickerKey('');
     setPickerQuery('');
@@ -250,24 +258,26 @@ export default function QuickLogScreen() {
     try {
       if (source === 'default') {
         const model = systemMealModel;
-        const draft = await readMealText(transcript, language, model ? (prompt) => model.read(prompt) : undefined);
+        const draft = await readMealText(transcript, language, model ? (prompt) => model.read(prompt) : undefined, mealTerms);
         applyResult(draft.result, targetDate, draft.source);
         if (draft.source === 'system') setSystemStatus(undefined);
-        else if (draft.status === 'downloadable' || draft.status === 'downloading') setSystemStatus(draft.status);
-        else if (draft.status === 'failed') setError(copy.systemFallback);
+        else {
+          if (Platform.OS === 'android') setOfflineReason(draft.status);
+          if (draft.status === 'downloadable' || draft.status === 'downloading') setSystemStatus(draft.status);
+        }
         return;
       }
       const prompt = mealParsePrompt(transcript, Boolean(photo), language);
       const raw = await askAiJson({ system: mealParseSystem(language), user: prompt, imageBase64: photo?.base64, language });
       const result = normalizeMealResult(raw);
       if (!result.items.length && transcript && !photo) {
-        applyResult(parseMealLocally(transcript, language), targetDate, 'offline');
+        applyResult(parseMealLocally(transcript, language, mealTerms(transcript)), targetDate, 'offline');
       } else {
         applyResult(result, targetDate, 'custom');
       }
     } catch (problem) {
       if (source === 'custom' && transcript && !photo) {
-        applyResult(parseMealLocally(transcript, language), targetDate, 'offline');
+        applyResult(parseMealLocally(transcript, language, mealTerms(transcript)), targetDate, 'offline');
         setError(copy.localFallback);
         return;
       }
@@ -399,6 +409,7 @@ export default function QuickLogScreen() {
 
     {rows.length ? <>
       {summary ? <Text style={styles.summary}>{summary}</Text> : null}
+      {offlineReason ? <Text style={styles.hint}>{copy.offlineReasons[offlineReason]}</Text> : null}
       <Text style={styles.hint}>{t('targetDateMeal', { date: mealDate === localDateKey() ? t('today') : targetDateLabel, meal: t(meal) })}</Text>
       <View style={styles.examples}>{MEALS.map((item) => <Chip key={item} label={t(item)} active={meal === item} onPress={() => setMeal(item)} />)}</View>
       <View style={styles.gramRow}>
@@ -412,6 +423,7 @@ export default function QuickLogScreen() {
         const showSplit = sharedWith > 1 || row.amountScope === 'whole';
         const splitChoices = [...new Set([1 / Math.max(2, sharedWith), 0.5, 0.25, row.portionShare])].filter((share) => share < 1);
         const rowName = language === 'en' ? (row.item.nameEn || row.item.nameZh) : row.item.nameZh;
+        const candidateLabels = row.candidates.map((food) => displayFoodName(food, language));
         return <Card key={row.key} style={[styles.rowCard, !row.included && styles.excluded]}>
           <View style={styles.rowHead}>
             <View style={styles.flex}>
@@ -419,7 +431,7 @@ export default function QuickLogScreen() {
               <Text style={styles.hint}>{chosen ? copy.catalogPick(displayFoodName(chosen, language))
                 : row.ingredientsNeeded ? copy.hotPotIngredients
                   : row.uncertainTranscript ? copy.uncertainPrawn
-                  : pickFirst ? (row.candidates.length ? copy.pickClosest : copy.notFound) : copy.aiEstimate}</Text>
+                  : pickFirst ? (row.ambiguous ? copy.pickAmbiguous : row.candidates.length ? copy.pickClosest : copy.notFound) : copy.aiEstimate}</Text>
               {chosen && row.reference ? <Text style={styles.hint}>{copy.cookedReference}</Text> : null}
             </View>
             {chosen ? <SourceBadge confidence={chosen.source.confidence} dataset={chosen.source.dataset} /> : pickFirst ? null : <SourceBadge confidence="estimate" dataset="ai-estimate" />}
@@ -461,7 +473,12 @@ export default function QuickLogScreen() {
           </View> : null}
           {row.candidates.length ? <View style={styles.examples}>
             {row.item.placeholder ? null : <Chip label={copy.aiChip} active={row.choice === 'ai'} onPress={() => update(row.key, { choice: 'ai' })} tone="amber" />}
-            {row.candidates.map((food) => <Chip key={food.id} label={displayFoodName(food, language)} active={row.choice === food.id} onPress={() => update(row.key, { choice: food.id, included: true })} />)}
+            {row.candidates.map((food, index) => {
+              const name = candidateLabels[index];
+              const duplicate = candidateLabels.some((other, otherIndex) => otherIndex !== index && other === name);
+              const label = duplicate ? `${name} · ${language === 'zh' && food.nameEn !== name ? food.nameEn : localizedShortSource(food, language)}` : name;
+              return <Chip key={food.id} label={label} active={row.choice === food.id} onPress={() => update(row.key, { choice: food.id, included: true })} />;
+            })}
           </View> : null}
           {pickFirst || row.reference ? <SecondaryButton label={row.ingredientsNeeded ? copy.hotPotSearch : t('searchFoodPlaceholder')} onPress={() => { setPickerKey(row.key); setPickerQuery(row.ingredientsNeeded ? '' : rowName); }} /> : null}
           {pickerKey === row.key ? <>

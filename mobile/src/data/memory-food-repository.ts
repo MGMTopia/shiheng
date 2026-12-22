@@ -1,4 +1,4 @@
-import { compositeDishes } from '@/data/foods';
+import { compositeDishes, foods } from '@/data/foods';
 import { createFoodIndex, findByBarcode, foodCluster, searchCatalog } from '@/data/catalog';
 import type { FoodRepository, FoodSearchQuery } from '@/data/food-repository-types';
 
@@ -6,6 +6,11 @@ export function createMemoryFoodRepository(): FoodRepository {
   return {
     search(query: FoodSearchQuery) {
       return searchCatalog(query);
+    },
+    mealTerms(text) {
+      const query = text.toLowerCase();
+      return [...new Set(foods.flatMap((food) => [food.nameZh, food.nameEn, ...(food.source.dataset === 'chain-official' ? [] : food.aliases)]
+        .filter((term) => term.length >= 2 && term.length <= 64 && query.includes(term.toLowerCase()))))];
     },
     getById(id, customFoods = []) {
       return createFoodIndex(customFoods)[id];

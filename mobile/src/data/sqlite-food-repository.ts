@@ -63,6 +63,17 @@ export function createSqliteFoodRepository(sql: SqlQuery): FoodRepository {
   };
 
   return {
+    mealTerms(text) {
+      return sql.all<{ term: string }>(`
+        WITH terms(term) AS (
+          SELECT name_zh FROM foods
+          UNION ALL SELECT name_en FROM foods
+          UNION ALL SELECT alias.value FROM foods, json_each(foods.json, '$.aliases') AS alias
+            WHERE alias.type = 'text' AND json_extract(foods.json, '$.source.dataset') IS NOT 'chain-official'
+        )
+        SELECT DISTINCT term FROM terms WHERE length(term) BETWEEN 2 AND 64 AND instr(?, lower(term)) > 0`,
+      [text.toLowerCase()]).map(({ term }) => term);
+    },
     search(options: FoodSearchQuery) {
       const {
         customFoods = [], query = '', category = 'all', favouriteFoodIds = [],

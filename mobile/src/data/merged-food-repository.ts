@@ -24,6 +24,9 @@ export function createMergedFoodRepository(
   };
 
   return {
+    mealTerms(text) {
+      return [...new Set(catalogs.flatMap((repo) => repo.mealTerms(text)))];
+    },
     search(query: FoodSearchQuery) {
       const seen = new Set<string>();
       const merged: Food[] = [];

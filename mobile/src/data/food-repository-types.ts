@@ -17,6 +17,7 @@ export type FoodSearchQuery = {
 
 export type FoodRepository = {
   search(query: FoodSearchQuery): Food[];
+  mealTerms(text: string): string[];
   getById(id: string, customFoods?: Food[]): Food | undefined;
   getByIds(ids: string[], customFoods?: Food[]): Record<string, Food>;
   getByBarcode(barcode: string, customFoods?: Food[]): Food | undefined;

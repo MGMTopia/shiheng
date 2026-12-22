@@ -8,6 +8,7 @@ export function wrapRepositoryWithOverlays(base: FoodRepository, overlays: FoodO
   const paintMany = (foods: Food[]) => foods.map((food) => applyOverlay(food, map[food.id]));
 
   return {
+    mealTerms: base.mealTerms,
     search(query) {
       return paintMany(base.search(query));
     },

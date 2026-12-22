@@ -27,13 +27,16 @@ pnpm start
 
 [移动端 CI](../.github/workflows/mobile.yml) 对 mobile/ 变更执行检查。签名 APK 另按 [发包流程](../docs/RELEASE.md) 构建和验签，切勿用 Web 构建结果代替设备验证。
 
+快速记餐优先在领域测试里分别覆盖拆句、随包库匹配、歧义候选、模型回退和份量计算。再走用户实际操作的短流程，验证确认、入账和重启留存。发布前区分模拟模型响应、无 AICore 设备的离线回退，以及支持 AICore 的真机推理。测试环境和缺项记录在 [状态页](../docs/STATUS.md)。
+
 ## 工程入口
 
 | 关注点 | 代码与说明 |
 | --- | --- |
 | 界面 | src/app/ 路由及五个标签、src/components/、src/constants/theme.ts、src/i18n/。遵循 [设计规范](DESIGN.md) |
 | 食品 | src/data/ 仓库层、src/data/generated/、assets/catalog/、packs/。来源、许可、主库与资料包再生成见 [数据规范](../docs/DATA.md) |
-| 记餐 | src/app/quick-log.tsx 对接 src/domain/local-meal.ts 与可选 AI。普通扫码先查本机，用户同意后可按条码查询 Open Food Facts |
+| 快速记餐 | src/app/quick-log.tsx 负责确认。src/services/speech.ts 接收系统或浏览器转写，src/domain/system-meal.ts 决定系统模型或离线回退，src/domain/local-meal.ts 拆句，src/domain/ai-match.ts 匹配食物库。安卓 AICore 桥接在 modules/shiheng-meal-model/ |
+| 扫码 | 普通扫码先查本机，用户同意后可按条码查询 Open Food Facts |
 | 附近 | src/app/nearby.tsx 支持外部地图入口。src/services/nearby-places.ts 在用户选择附近餐馆后使用前台粗略定位和 Overpass |
 | 本机数据 | src/store/nutrition-store.tsx、src/domain/persisted-state.ts 与 backup.ts 负责分区存储、迁移和恢复。JSON 用于恢复，CSV 用于分析 |
 | 权限与更新 | [隐私与权限](../docs/PRIVACY.md) 说明原生与 Web 的差异。app.json 与 app.config.js 控制原生配置和可选 EAS Update，食品资料包独立更新 |

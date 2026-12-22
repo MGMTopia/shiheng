@@ -10,7 +10,7 @@ function norm(text: string): string {
   return text.toLowerCase().replace(/[\s,，。.、()（）\-_/]+/g, '');
 }
 
-export type CatalogMatch = { best?: Food; candidates: Food[] };
+export type CatalogMatch = { best?: Food; candidates: Food[]; ambiguous?: true };
 
 export function matchQuickLogFood(
   item: AiMealItem,
@@ -34,8 +34,8 @@ export function matchQuickLogFood(
 export function matchCatalog(item: AiMealItem, search: (query: string) => Food[]): CatalogMatch {
   const seen = new Set<string>();
   const candidates: Food[] = [];
-  for (const term of [item.nameZh, ...item.searchTerms, item.nameEn]) {
-    if (!term) continue;
+  const queries = new Set([item.nameZh, ...item.searchTerms, item.nameEn].map((term) => term.trim()).filter(Boolean));
+  for (const term of queries) {
     for (const food of search(term).slice(0, 4)) {
       if (seen.has(food.id)) continue;
       seen.add(food.id);
@@ -43,7 +43,20 @@ export function matchCatalog(item: AiMealItem, search: (query: string) => Food[]
     }
     if (candidates.length >= 6) break;
   }
-  const targets = new Set([item.nameZh, item.nameEn, ...item.searchTerms].filter(Boolean).map(norm));
+  const names = new Set([item.nameZh, item.nameEn].map(norm).filter(Boolean));
+  if (item.placeholder) {
+    const primary = candidates.filter((food) => [food.nameZh, food.nameEn].some((name) => names.has(norm(name))));
+    const exact = primary.length ? primary : candidates.filter((food) => food.aliases.some((alias) => names.has(norm(alias))));
+    const ordered = [...exact, ...candidates.filter((food) => !exact.includes(food))].slice(0, 5);
+    const menus = primary.filter((food) => food.source.dataset === 'chain-official');
+    // The chain's menu takes precedence over overseas references for the same named product.
+    if (menus.length === 1 && primary.every((food) => norm(food.nameZh) === norm(menus[0].nameZh))) {
+      return { best: menus[0], candidates: ordered };
+    }
+    return exact.length > 1 ? { candidates: ordered, ambiguous: true } : { best: exact[0], candidates: ordered };
+  }
+
+  const targets = new Set([...names, ...item.searchTerms.filter(Boolean).map(norm)]);
   const best = candidates.find((food) => {
     const names = [displayFoodName(food), food.nameZh, food.nameEn, ...food.aliases].map(norm);
     return names.some((name) => name.length > 0 && targets.has(name));
