@@ -21,6 +21,7 @@ import {
   defaultProfile,
   emptySnapshot,
   parseSplitPersistedState,
+  planFreshStart,
   serializePersistedSlices,
   type PersistedSnapshot,
   type RestoreError,
@@ -63,7 +64,8 @@ export type SessionStore = {
   startFreshAfterFailure: () => Promise<void>;
   retryLoad: () => void;
   retryPersist: () => void;
-  clearAllPersonalData: () => Promise<void>;
+  /** Resolves false when any stored item could not be deleted, so the UI can tell the user. */
+  clearAllPersonalData: () => Promise<boolean>;
 };
 
 export type DiaryStore = {
@@ -135,6 +137,30 @@ function recordedAtFor(input: { recordedAt?: string; dateKey?: string }): string
   return new Date().toISOString();
 }
 
+// Read failures reject on purpose: an unreadable key must never be treated as empty.
+async function readStoredState() {
+  const [legacy, diary, profile, personalFoods, recipes, kitchen, backupAt, migrationComplete] = await Promise.all([
+    AsyncStorage.getItem(STORAGE_KEY),
+    AsyncStorage.getItem(DIARY_STORAGE_KEY),
+    AsyncStorage.getItem(PROFILE_STORAGE_KEY),
+    AsyncStorage.getItem(PERSONAL_FOODS_STORAGE_KEY),
+    AsyncStorage.getItem(RECIPES_STORAGE_KEY),
+    AsyncStorage.getItem(KITCHEN_STORAGE_KEY),
+    AsyncStorage.getItem(LAST_BACKUP_KEY),
+    AsyncStorage.getItem(MIGRATION_COMPLETE_KEY),
+  ]);
+  const restored = parseSplitPersistedState({
+    legacy, diary, profile, personalFoods, recipes, kitchen,
+    migrationComplete: migrationComplete === 'done',
+  });
+  return { restored, backupAt };
+}
+
+function withDeviceLanguage(snapshot: PersistedSnapshot): PersistedSnapshot {
+  const language = deviceAppLanguage();
+  return { ...snapshot, profile: { ...snapshot.profile, language, firstName: defaultFirstName(language) } };
+}
+
 function requireStore<T>(value: T | null, name: string): T {
   if (!value) throw new Error(`${name} must be used within NutritionProvider`);
   return value;
@@ -166,7 +192,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
   const legacyCleared = useRef(false);
   const writtenSlices = useRef(new Set<string>());
 
-  const applySnapshot = (snapshot: PersistedSnapshot) => {
+  const applySnapshot = useCallback((snapshot: PersistedSnapshot) => {
     rememberAppLanguage(snapshot.profile.language);
     setEntries(snapshot.entries);
     setProfile(snapshot.profile);
@@ -179,7 +205,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     setWeekPlan(snapshot.weekPlan ?? emptyWeekPlan());
     setMealPreps(snapshot.mealPreps ?? []);
     setPlaceVisits(snapshot.placeVisits ?? []);
-  };
+  }, []);
 
   useEffect(() => {
     snapshotRef.current = {
@@ -198,57 +224,43 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     };
   }, [entries, profile, customFoods, favouriteFoodIds, verifiedFoodIds, recipes, portionMemory, overlays, weekPlan, mealPreps, placeVisits]);
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      AsyncStorage.getItem(STORAGE_KEY),
-      AsyncStorage.getItem(DIARY_STORAGE_KEY),
-      AsyncStorage.getItem(PROFILE_STORAGE_KEY),
-      AsyncStorage.getItem(PERSONAL_FOODS_STORAGE_KEY),
-      AsyncStorage.getItem(RECIPES_STORAGE_KEY),
-      AsyncStorage.getItem(KITCHEN_STORAGE_KEY),
-      AsyncStorage.getItem(LAST_BACKUP_KEY),
-      AsyncStorage.getItem(MIGRATION_COMPLETE_KEY),
-    ]).then(([legacy, diary, profileRaw, personalFoods, recipesRaw, kitchenRaw, backupAt, migrationComplete]) => {
-      if (!active) return;
-      const restored = parseSplitPersistedState({
-        legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw, kitchen: kitchenRaw,
-        migrationComplete: migrationComplete === 'done',
-      });
+  const markLoadFailed = useCallback((error: RestoreError | 'read-failed') => {
+    writable.current = false;
+    setLoadError(error);
+    setLoadState('failed');
+    incrementLocalMetric('storage_recovery').catch(() => undefined);
+  }, []);
+
+  const markReady = useCallback((snapshot: PersistedSnapshot) => {
+    applySnapshot(snapshot);
+    writable.current = true;
+    setLoadError(null);
+    setLoadState('ready');
+  }, [applySnapshot]);
+
+  // Shared by the first load and "retry read", so both treat damaged data the same way.
+  const loadFromStorage = useCallback((isActive: () => boolean) => {
+    readStoredState().then(({ restored, backupAt }) => {
+      if (!isActive()) return;
       if (!restored.writable) {
-        writable.current = false;
-        setLoadError(restored.error ?? 'read-failed');
-        setLoadState('failed');
-        incrementLocalMetric('storage_recovery').catch(() => undefined);
+        markLoadFailed(restored.error ?? 'read-failed');
         return;
       }
-      const snapshot = restored.status === 'empty'
-        ? {
-            ...restored.snapshot,
-            profile: {
-              ...restored.snapshot.profile,
-              language: deviceAppLanguage(),
-              firstName: defaultFirstName(deviceAppLanguage()),
-            },
-          }
-        : restored.snapshot;
-      applySnapshot(snapshot);
       setLastBackupAt(backupAt);
-      writable.current = true;
-      setLoadError(null);
-      setLoadState('ready');
+      markReady(restored.status === 'empty' ? withDeviceLanguage(restored.snapshot) : restored.snapshot);
       if (restored.dropped.entries || restored.dropped.customFoods || restored.dropped.recipes) {
         incrementLocalMetric('storage_recovery').catch(() => undefined);
       }
     }).catch(() => {
-      if (!active) return;
-      writable.current = false;
-      setLoadError('read-failed');
-      setLoadState('failed');
-      incrementLocalMetric('storage_recovery').catch(() => undefined);
+      if (isActive()) markLoadFailed('read-failed');
     });
+  }, [markLoadFailed, markReady]);
+
+  useEffect(() => {
+    let active = true;
+    loadFromStorage(() => active);
     return () => { active = false; };
-  }, []);
+  }, [loadFromStorage]);
 
   const finishMigrationIfReady = useCallback(async () => {
     if (legacyCleared.current) return;
@@ -326,57 +338,40 @@ export function NutritionProvider({ children }: PropsWithChildren) {
       AsyncStorage.setItem(LAST_BACKUP_KEY, exportedAt).catch(() => undefined);
     },
     startFreshAfterFailure: async () => {
-      const [legacy, diary, profileRaw, personalFoods, recipesRaw, kitchenRaw] = await Promise.all([
-        AsyncStorage.getItem(STORAGE_KEY).catch(() => null),
-        AsyncStorage.getItem(DIARY_STORAGE_KEY).catch(() => null),
-        AsyncStorage.getItem(PROFILE_STORAGE_KEY).catch(() => null),
-        AsyncStorage.getItem(PERSONAL_FOODS_STORAGE_KEY).catch(() => null),
-        AsyncStorage.getItem(RECIPES_STORAGE_KEY).catch(() => null),
-        AsyncStorage.getItem(KITCHEN_STORAGE_KEY).catch(() => null),
-      ]);
-      const restored = parseSplitPersistedState({
-        legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw, kitchen: kitchenRaw,
-      });
-      const raw = legacy
-        ?? JSON.stringify(restored.snapshot);
-      if (raw) await AsyncStorage.setItem(CORRUPT_STORAGE_KEY, raw).catch(() => undefined);
-      applySnapshot(emptySnapshot());
-      writable.current = true;
-      setLoadError(null);
-      setLoadState('ready');
+      // Read failures throw here: a key we could not read must never be treated as empty and overwritten.
+      let state: Awaited<ReturnType<typeof readStoredState>>;
+      try {
+        state = await readStoredState();
+      } catch {
+        markLoadFailed('read-failed');
+        return;
+      }
+      const { restored, backupAt } = state;
+      if (restored.writable) {
+        // The data became readable again (e.g. a transient read error); nothing needs resetting.
+        setLastBackupAt(backupAt);
+        markReady(restored.status === 'empty' ? withDeviceLanguage(restored.snapshot) : restored.snapshot);
+        return;
+      }
+      try {
+        const existingArchive = await AsyncStorage.getItem(CORRUPT_STORAGE_KEY);
+        const plan = planFreshStart(restored, existingArchive, new Date().toISOString());
+        if (!plan) {
+          markLoadFailed(restored.error ?? 'read-failed');
+          return;
+        }
+        // Archive the damaged raw values before any slice can be rewritten.
+        await AsyncStorage.setItem(CORRUPT_STORAGE_KEY, plan.archive);
+        setLastBackupAt(backupAt);
+        // The profile is still the shared default object only when no readable profile was found.
+        markReady(plan.snapshot.profile === defaultProfile ? withDeviceLanguage(plan.snapshot) : plan.snapshot);
+      } catch {
+        markLoadFailed('read-failed');
+      }
     },
     retryLoad: () => {
       setLoadState('loading');
-      Promise.all([
-        AsyncStorage.getItem(STORAGE_KEY),
-        AsyncStorage.getItem(DIARY_STORAGE_KEY),
-        AsyncStorage.getItem(PROFILE_STORAGE_KEY),
-        AsyncStorage.getItem(PERSONAL_FOODS_STORAGE_KEY),
-        AsyncStorage.getItem(RECIPES_STORAGE_KEY),
-        AsyncStorage.getItem(KITCHEN_STORAGE_KEY),
-        AsyncStorage.getItem(LAST_BACKUP_KEY),
-        AsyncStorage.getItem(MIGRATION_COMPLETE_KEY),
-      ]).then(([legacy, diary, profileRaw, personalFoods, recipesRaw, kitchenRaw, backupAt, migrationComplete]) => {
-        const restored = parseSplitPersistedState({
-          legacy, diary, profile: profileRaw, personalFoods, recipes: recipesRaw, kitchen: kitchenRaw,
-          migrationComplete: migrationComplete === 'done',
-        });
-        if (!restored.writable) {
-          writable.current = false;
-          setLoadError(restored.error ?? 'read-failed');
-          setLoadState('failed');
-          return;
-        }
-        applySnapshot(restored.snapshot);
-        setLastBackupAt(backupAt);
-        writable.current = true;
-        setLoadError(null);
-        setLoadState('ready');
-      }).catch(() => {
-        writable.current = false;
-        setLoadError('read-failed');
-        setLoadState('failed');
-      });
+      loadFromStorage(() => true);
     },
     retryPersist: () => {
       if (loadState !== 'ready' || !writable.current) return;
@@ -390,15 +385,20 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     clearAllPersonalData: async () => {
       applySnapshot(emptySnapshot());
       setLastBackupAt(null);
-      await Promise.all([
-        AsyncStorage.removeItem(LAST_BACKUP_KEY).catch(() => undefined),
-        AsyncStorage.removeItem('@shiheng/feedback/v1').catch(() => undefined),
-        AsyncStorage.removeItem('shiheng.nearbyPlace').catch(() => undefined),
-        clearLocalMetrics().catch(() => undefined),
-        clearAiSettings().catch(() => undefined),
+      // Slices are overwritten with empty values by the persist effects; everything else is removed here.
+      // The corrupt archive can hold damaged diary data, so it is part of "clear all" (docs/PRIVACY.md).
+      const results = await Promise.allSettled([
+        AsyncStorage.removeItem(CORRUPT_STORAGE_KEY),
+        AsyncStorage.removeItem(STORAGE_KEY),
+        AsyncStorage.removeItem(LAST_BACKUP_KEY),
+        AsyncStorage.removeItem('@shiheng/feedback/v1'),
+        AsyncStorage.removeItem('shiheng.nearbyPlace'),
+        clearLocalMetrics(),
+        clearAiSettings(),
       ]);
+      return results.every((result) => result.status === 'fulfilled');
     },
-  }), [loadState, loadError, lastBackupAt, persistSlice, writeError]);
+  }), [applySnapshot, loadFromStorage, loadState, loadError, lastBackupAt, markLoadFailed, markReady, persistSlice, writeError]);
 
   const diaryValue = useMemo<DiaryStore>(() => ({
     entries,

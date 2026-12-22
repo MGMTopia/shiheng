@@ -46,6 +46,16 @@ export type PersistedSnapshot = {
 export type RestoreError = 'invalid-json' | 'not-object';
 export type RestoreStatus = 'empty' | 'ok' | 'error';
 
+export type SliceName = 'diary' | 'profile' | 'personalFoods' | 'recipes' | 'kitchen';
+
+/** One stored value that could not be parsed. `raw` is kept verbatim so a later recovery can inspect it. */
+export type CorruptPart = {
+  part: SliceName | 'legacy';
+  key: string;
+  error: RestoreError;
+  raw: string;
+};
+
 export type RestoreResult = {
   status: RestoreStatus;
   snapshot: PersistedSnapshot;
@@ -53,6 +63,19 @@ export type RestoreResult = {
   dropped: { entries: number; customFoods: number; recipes: number; ids: number };
   error?: RestoreError;
   writable: boolean;
+  /**
+   * Present when some stored values were unreadable. `snapshot` then holds every readable
+   * slice, with defaults only where a slice was damaged.
+   */
+  corrupt?: CorruptPart[];
+};
+
+const SLICE_KEY_BY_NAME: Record<SliceName, string> = {
+  diary: DIARY_STORAGE_KEY,
+  profile: PROFILE_STORAGE_KEY,
+  personalFoods: PERSONAL_FOODS_STORAGE_KEY,
+  recipes: RECIPES_STORAGE_KEY,
+  kitchen: KITCHEN_STORAGE_KEY,
 };
 
 type UnknownRecord = Record<string, unknown>;
@@ -138,19 +161,31 @@ export function parseSplitPersistedState(parts: {
 }): RestoreResult {
   const hasSlices = Boolean(parts.diary || parts.profile || parts.personalFoods || parts.recipes || parts.kitchen);
   const sliceCount = [parts.diary, parts.profile, parts.personalFoods, parts.recipes, parts.kitchen].filter(Boolean).length;
-  // Interrupted migrations keep the legacy snapshot until every slice is written and marked complete.
-  if (parts.legacy && !parts.migrationComplete && sliceCount < SLICE_STORAGE_KEYS.length) {
-    return parsePersistedState(parts.legacy);
+  const legacyInUse = Boolean(parts.legacy) && (!hasSlices || (!parts.migrationComplete && sliceCount < SLICE_STORAGE_KEYS.length));
+  const corrupt: CorruptPart[] = [];
+  if (legacyInUse) {
+    const legacy = parsePersistedState(parts.legacy);
+    // Interrupted migrations keep the legacy snapshot until every slice is written and marked complete.
+    if (legacy.writable) return legacy;
+    corrupt.push({ part: 'legacy', key: STORAGE_KEY, error: legacy.error ?? 'invalid-json', raw: parts.legacy as string });
+    // A damaged legacy value must not hide slices that were already migrated from it.
+    if (!hasSlices) return { ...legacy, corrupt };
   }
   if (!hasSlices) return parsePersistedState(parts.legacy);
 
-  const diary = parts.diary ? parsePersistedState(parts.diary) : null;
-  const profile = parts.profile ? parsePersistedState(parts.profile) : null;
-  const personal = parts.personalFoods ? parsePersistedState(parts.personalFoods) : null;
-  const recipes = parts.recipes ? parsePersistedState(parts.recipes) : null;
-  const kitchen = parts.kitchen ? parsePersistedState(parts.kitchen) : null;
-  const failed = [diary, profile, personal, recipes, kitchen].find((slice) => slice && !slice.writable);
-  if (failed) return failed;
+  const readSlice = (name: SliceName): RestoreResult | null => {
+    const raw = parts[name];
+    if (!raw) return null;
+    const slice = parsePersistedState(raw);
+    if (slice.writable) return slice;
+    corrupt.push({ part: name, key: SLICE_KEY_BY_NAME[name], error: slice.error ?? 'invalid-json', raw });
+    return null;
+  };
+  const diary = readSlice('diary');
+  const profile = readSlice('profile');
+  const personal = readSlice('personalFoods');
+  const recipes = readSlice('recipes');
+  const kitchen = readSlice('kitchen');
 
   const snapshot = emptySnapshot();
   const dropped = emptyDropped();
@@ -188,12 +223,70 @@ export function parseSplitPersistedState(parts: {
     addDropped(kitchen);
   }
 
+  if (corrupt.length) {
+    // Auto-save stays paused until the user retries or explicitly resets only the damaged parts.
+    return {
+      status: 'error',
+      snapshot,
+      migratedFrom: STATE_VERSION,
+      dropped,
+      error: corrupt[0].error,
+      writable: false,
+      corrupt,
+    };
+  }
+
   return {
     status: 'ok',
     snapshot,
     migratedFrom: STATE_VERSION,
     dropped,
     writable: true,
+  };
+}
+
+export type CorruptArchiveRecord = {
+  savedAt: string | null;
+  parts: { part: CorruptPart['part'] | 'previous'; key: string | null; error: RestoreError | null; raw: string }[];
+};
+
+export type CorruptArchive = { version: 2; records: CorruptArchiveRecord[] };
+
+/**
+ * Adds the damaged values to the archive kept under CORRUPT_STORAGE_KEY without losing earlier
+ * records. Pre-2 archives were a single raw string; they are kept as a "previous" part.
+ */
+export function appendCorruptArchive(existing: string | null | undefined, parts: CorruptPart[], savedAt: string): string {
+  const records: CorruptArchiveRecord[] = [];
+  if (existing) {
+    let parsed: unknown = null;
+    try { parsed = JSON.parse(existing); } catch { parsed = null; }
+    const archive = parsed as Partial<CorruptArchive> | null;
+    if (archive && archive.version === 2 && Array.isArray(archive.records)) {
+      records.push(...archive.records);
+    } else {
+      records.push({ savedAt: null, parts: [{ part: 'previous', key: null, error: null, raw: existing }] });
+    }
+  }
+  records.push({
+    savedAt,
+    parts: parts.map(({ part, key, error, raw }) => ({ part, key, error, raw })),
+  });
+  return JSON.stringify({ version: 2, records } satisfies CorruptArchive);
+}
+
+/**
+ * What "start a blank record" does after a failed load: keep every readable slice, reset only the
+ * damaged ones, and archive their raw values first. Returns null when nothing is damaged.
+ */
+export function planFreshStart(restored: RestoreResult, existingArchive: string | null | undefined, savedAt: string): {
+  snapshot: PersistedSnapshot;
+  archive: string;
+} | null {
+  if (!restored.corrupt?.length) return null;
+  return {
+    snapshot: restored.snapshot,
+    archive: appendCorruptArchive(existingArchive, restored.corrupt, savedAt),
   };
 }
 

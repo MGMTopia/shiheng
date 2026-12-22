@@ -45,7 +45,7 @@ export default function ProfileScreen() {
     { text: t('backupFirst'), onPress: () => router.push('/data') },
     { text: t('continue'), style: 'destructive', onPress: () => appAlert(t('clearAllAgainTitle'), t('clearAllAgainBody'), [
       { text: t('cancel'), style: 'cancel' },
-      { text: t('profileClearAll'), style: 'destructive', onPress: () => { void clearAllPersonalData(); } },
+      { text: t('profileClearAll'), style: 'destructive', onPress: () => { void clearAllPersonalData().then((ok) => { if (!ok) appAlert(t('clearAllFailedTitle'), t('clearAllFailedBody')); }); } },
     ]) },
   ]);
   const dexCount = loggedFoodIds(entries).length;

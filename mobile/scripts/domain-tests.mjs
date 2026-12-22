@@ -582,6 +582,92 @@ assert.equal(persist.parseSplitPersistedState({
 }).snapshot.entries[0].foodId, 'apple', '没有拆分键时应回退到旧单键');
 assert.equal(persist.parseSplitPersistedState({ diary: '{' }).writable, false, '拆分键损坏时不得覆盖');
 
+{
+  // 单个分区损坏：其余分区照常读出，只重置损坏的分区，并原样存下它的内容。
+  const full = persist.emptySnapshot();
+  full.entries = [{ id: 'e1', foodId: 'apple', servings: 1, meal: 'snack', recordedAt: '2026-12-01T00:00:00.000Z' }];
+  full.portionMemory = { apple: { servings: 2, meal: 'snack' } };
+  full.profile = { ...persist.defaultProfile, firstName: '李', language: 'en' };
+  full.favouriteFoodIds = ['apple'];
+  full.recipes = [{ id: 'r1', nameZh: '早餐', items: [{ foodId: 'apple', servings: 1 }], kind: 'household', createdAt: '2026-12-01T00:00:00.000Z', loggedCount: 0 }];
+  full.mealPreps = [{ id: 'm1', nameZh: '鸡胸饭', foodId: 'apple', boxesTotal: 3, boxesLeft: 2, createdAt: '2026-12-01T00:00:00.000Z' }];
+  const good = persist.serializePersistedSlices(full);
+  const keep = {
+    diary: (s) => assert.equal(s.entries[0]?.id, 'e1', '日记应保留'),
+    profile: (s) => assert.equal(s.profile.firstName, '李', '资料应保留'),
+    personalFoods: (s) => assert.deepEqual(s.favouriteFoodIds, ['apple'], '收藏应保留'),
+    recipes: (s) => assert.equal(s.recipes[0]?.id, 'r1', '菜谱应保留'),
+    kitchen: (s) => assert.equal(s.mealPreps[0]?.id, 'm1', '厨房应保留'),
+  };
+  const reset = {
+    diary: (s) => { assert.equal(s.entries.length, 0); assert.deepEqual(s.portionMemory, {}); },
+    profile: (s) => assert.equal(s.profile, persist.defaultProfile),
+    personalFoods: (s) => assert.deepEqual(s.favouriteFoodIds, []),
+    recipes: (s) => assert.equal(s.recipes.length, 0),
+    kitchen: (s) => assert.equal(s.mealPreps.length, 0),
+  };
+  const keyOf = {
+    diary: persist.DIARY_STORAGE_KEY,
+    profile: persist.PROFILE_STORAGE_KEY,
+    personalFoods: persist.PERSONAL_FOODS_STORAGE_KEY,
+    recipes: persist.RECIPES_STORAGE_KEY,
+    kitchen: persist.KITCHEN_STORAGE_KEY,
+  };
+  for (const broken of Object.keys(keep)) {
+    const raw = `{"stateVersion":6,"broken-${broken}"`;
+    const restored = persist.parseSplitPersistedState({ ...good, [broken]: raw, migrationComplete: true });
+    assert.equal(restored.writable, false, `${broken} 损坏时应暂停自动保存`);
+    assert.equal(restored.error, 'invalid-json');
+    assert.deepEqual(restored.corrupt, [{ part: broken, key: keyOf[broken], error: 'invalid-json', raw }], `${broken} 损坏时应记下原始内容`);
+    for (const [name, check] of Object.entries(keep)) {
+      if (name === broken) reset[name](restored.snapshot);
+      else check(restored.snapshot);
+    }
+    const plan = persist.planFreshStart(restored, null, '2026-12-22T00:00:00.000Z');
+    assert.ok(plan, `${broken} 损坏时应能只重置该分区`);
+    for (const [name, check] of Object.entries(keep)) {
+      if (name !== broken) check(plan.snapshot);
+    }
+    const archive = JSON.parse(plan.archive);
+    assert.equal(archive.version, 2);
+    assert.equal(archive.records.length, 1);
+    assert.equal(archive.records[0].parts[0].raw, raw, `${broken} 的损坏副本应保存原文而不是空快照`);
+    assert.equal(archive.records[0].parts[0].key, keyOf[broken]);
+  }
+
+  // 非对象 JSON 也算损坏，错误类型保留。
+  const notObject = persist.parseSplitPersistedState({ ...good, recipes: '[1,2]', migrationComplete: true });
+  assert.equal(notObject.corrupt?.[0].error, 'not-object');
+  keep.diary(notObject.snapshot);
+
+  // 两个分区同时损坏，两份原文都要保存。
+  const two = persist.parseSplitPersistedState({ ...good, diary: '{', kitchen: 'x', migrationComplete: true });
+  assert.deepEqual(two.corrupt?.map((part) => part.part), ['diary', 'kitchen']);
+  keep.profile(two.snapshot);
+  keep.recipes(two.snapshot);
+
+  // 已有损坏副本时追加记录，不覆盖旧内容；旧版单字符串副本保留为 previous。
+  const first = persist.appendCorruptArchive('{"legacy":"old"}', [{ part: 'diary', key: persist.DIARY_STORAGE_KEY, error: 'invalid-json', raw: '{' }], '2026-12-21T00:00:00.000Z');
+  const second = JSON.parse(persist.appendCorruptArchive(first, [{ part: 'kitchen', key: persist.KITCHEN_STORAGE_KEY, error: 'invalid-json', raw: 'x' }], '2026-12-22T00:00:00.000Z'));
+  assert.deepEqual(second.records.map((record) => record.parts[0].part), ['previous', 'diary', 'kitchen'], '损坏副本应累积保存');
+  assert.equal(second.records[0].parts[0].raw, '{"legacy":"old"}');
+
+  // 没有损坏时不生成重置计划。
+  assert.equal(persist.planFreshStart(persist.parseSplitPersistedState({ ...good, migrationComplete: true }), null, 'now'), null);
+
+  // 只有旧版整包且损坏：原文进副本。
+  const legacyOnly = persist.parseSplitPersistedState({ legacy: '{oops' });
+  assert.equal(legacyOnly.writable, false);
+  assert.equal(legacyOnly.corrupt?.[0].part, 'legacy');
+  assert.equal(JSON.parse(persist.planFreshStart(legacyOnly, null, 'now').archive).records[0].parts[0].raw, '{oops');
+
+  // 迁移中断且旧整包损坏：已迁出的分区不能被空数据挡掉。
+  const interruptedBroken = persist.parseSplitPersistedState({ legacy: '{oops', diary: good.diary, migrationComplete: false });
+  assert.equal(interruptedBroken.writable, false);
+  assert.equal(interruptedBroken.corrupt?.[0].part, 'legacy');
+  keep.diary(interruptedBroken.snapshot);
+}
+
 const backup = await import('../src/domain/backup.ts');
 const exported = backup.serializeBackupFile(legacy.snapshot, '2026-09-06T00:00:00.000Z');
 const inspected = backup.inspectBackup(exported);
