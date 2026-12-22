@@ -285,7 +285,9 @@ export default function TodayScreen() {
       const mealTotal = totalForEntries(mealEntries, foodIndex);
       const first = mealEntries.map((entry) => foodIndex[entry.foodId]).find(Boolean);
       const isNow = meal === slot && !mealEntries.length;
-      return <Pressable key={meal} onPress={() => mealEntries.length ? router.push('/(tabs)/log') : router.push('/quick-log')} style={[styles.mealRow, zh && styles.mealRowZh, zh && index < MEALS.length - 1 && styles.mealRowZhBorder, isNow && styles.mealRowNow]}>
+      return <Pressable key={meal} onPress={() => mealEntries.length ? router.push('/(tabs)/log') : router.push('/quick-log')} style={[styles.mealRow, zh && styles.mealRowZh, zh && index < MEALS.length - 1 && styles.mealRowZhBorder, isNow && (zh ? styles.mealRowNowZh : styles.mealRowNow)]}>
+        {/* Inside the divided list a full border would sit on the dividers, so the current meal gets a tint and an inner accent bar instead. */}
+        {isNow && zh ? <View pointerEvents="none" style={styles.mealNowBarZh} /> : null}
         {first ? <FoodThumb food={first} size={44} /> : <View style={styles.mealDot}><Icon name="plus" color={isNow ? colors.brand : colors.inkMuted} size={18} /></View>}
         <View style={styles.flex}>
           <Text style={[styles.mealTitle, zh && styles.mealTitleZh]}>{mealName(meal)}</Text>
@@ -394,6 +396,8 @@ const styles = StyleSheet.create({
   mealListZh: { backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: '#E6EBE7', overflow: 'hidden' },
   mealRowZh: { backgroundColor: 'transparent', borderRadius: 0, paddingVertical: spacing.md },
   mealRowZhBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E6EBE7' },
+  mealRowNowZh: { backgroundColor: colors.brandSoft },
+  mealNowBarZh: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: colors.brand },
   mealTitleZh: { color: '#192D27', fontSize: 16 },
   mealEnergy: { color: colors.brandDark, fontSize: 13, fontWeight: '800' },
   disclaimer: { color: colors.inkMuted, fontSize: 11, lineHeight: 17, textAlign: 'center' },
