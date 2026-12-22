@@ -312,6 +312,33 @@ assert.ok(sqliteFoods.listCompositeDishes().some((food) => food.id === 'prawn-fr
   assert.equal(parseMealLocally('我中午吃了一碗牛肉火锅').items[0].nameZh, '火锅', '整碗重量不能当作牛肉重量');
   assert.equal(parseMealLocally('I had a bowl of beef hot pot for lunch', 'en').items[0].nameZh, '火锅');
   assert.equal(parseMealLocally('午餐吃了牛肉面').items[0].nameZh, '牛肉面', '牛肉面不能误识别成单独牛肉');
+  const fromSpeech = [
+    ['火锅牛肉羊肉毛肚', 'zh', ['火锅', '牛肉', '羊肉', '毛肚']],
+    ['hot pot beef lamb prong chicken', 'en', ['火锅', '牛肉', '羊肉', 'prong', '鸡肉']],
+    ['午餐火锅 100克牛肉 50克羊肉 毛肚', 'zh', ['火锅', '牛肉', '羊肉', '毛肚']],
+    ['Lunch: hot pot 100 grams of beef 50 g lamb tofu', 'en', ['火锅', '牛肉', '羊肉', 'tofu']],
+    ['火锅牛肉100克羊肉50克', 'zh', ['火锅', '牛肉', '羊肉']],
+  ];
+  for (const [text, language, names] of fromSpeech) {
+    const items = parseMealLocally(text, language).items;
+    assert.deepEqual(items.map((item) => item.nameZh), names, text);
+    if (text.includes('100')) assert.deepEqual(items.slice(1, 3).map((item) => item.grams), [100, 50], text);
+    const lookup = (id) => sqliteFoods.getById(id);
+    const search = (query) => sqliteFoods.search({ query, source: 'all', limit: 4 });
+    for (const item of items.filter((item) => ['羊肉', '毛肚', '鸡肉', 'prong'].includes(item.nameZh))) {
+      const match = matchQuickLogFood(item, search, lookup);
+      const id = { 羊肉: 'ausnut-18102004', 毛肚: 'ausnut-18403008', 鸡肉: 'ausnut-18301038', prong: 'ausnut-15201016' }[item.nameZh];
+      assert.equal(match.candidates[0]?.id, id);
+      if (item.nameZh === 'prong') {
+        assert.equal(match.best, undefined, '听写疑似虾时必须手动确认');
+        assert.equal(match.uncertainTranscript, true);
+      } else {
+        assert.equal(match.best?.id, id);
+      }
+    }
+  }
+  assert.deepEqual(parseMealLocally('beef noodles', 'en').items.map((item) => item.nameEn), ['beef noodles']);
+  assert.deepEqual(parseMealLocally('火锅牛肉羊肉自创配菜').items.map((item) => item.nameZh), ['火锅', '牛肉', '羊肉', '自创配菜']);
 }
 
 const customMilk = {

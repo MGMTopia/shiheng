@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Card, Chip, PrimaryButton, Screen, SecondaryButton, SectionTitle } from '@/components/ui';
+import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, SectionTitle } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import {
   appleMapsDirectionsUrl, appleMapsSearchUrl, googleMapsDirectionsUrl, googleMapsSearchUrl,
@@ -15,11 +15,14 @@ const PLACE_KEY = 'shiheng.nearbyPlace';
 
 export default function NearbyScreen() {
   const { language } = useI18n();
+  const { dateKey } = useLocalSearchParams<{ dateKey?: string }>();
   const copy = language === 'en' ? {
     title: 'Nearby food and shops',
-    subtitle: 'Type a suburb, then open Google Maps or Apple Maps. The app does not keep a map of its own, and it does not read your location.',
+    subtitle: 'Type a suburb and open it in a map app. The suburb is sent to the map provider you choose.',
     placePlaceholder: 'Suburb, street or postcode, e.g. Chatswood',
     searching: 'Searching around {place}.',
+    noPlace: 'Enter a suburb, or let the map provider find results near you.',
+    openError: 'Could not open the link. Check your internet connection or try another provider.',
     lookFor: 'What to look for',
     google: 'Open in Google Maps',
     apple: 'Open in Apple Maps',
@@ -38,9 +41,11 @@ export default function NearbyScreen() {
     chineseFood: 'Chinese food',
   } : {
     title: '附近吃什么、去哪买',
-    subtitle: '输入郊区后，交给谷歌地图或 Apple 地图打开。应用自己不做地图，也不读取手机定位。吃完再回来记一餐。',
+    subtitle: '手填郊区，然后用地图查找。郊区名称会发给你选择的地图服务。',
     placePlaceholder: '郊区、街道或邮编，例如 Chatswood',
     searching: '会按「{place}」附近来搜。',
+    noPlace: '可以输入郊区，也可以让所选地图服务搜索附近的结果。',
+    openError: '打不开链接。请检查网络，或试一下其他地图服务。',
     lookFor: '想找什么',
     google: '用谷歌地图打开',
     apple: '用 Apple 地图打开',
@@ -61,12 +66,15 @@ export default function NearbyScreen() {
   const fill = (template: string, params: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
   const [place, setPlace] = useState('');
   const [destination, setDestination] = useState('');
+  const [openFailed, setOpenFailed] = useState(false);
   const [topicId, setTopicId] = useState<(ReturnType<typeof nearbyMapLinks>[number]['id'])>('restaurants');
 
   useEffect(() => {
+    let active = true;
     void AsyncStorage.getItem(PLACE_KEY).then((saved) => {
-      setPlace(saved?.trim() || 'Sydney');
-    });
+      if (active) setPlace((current) => current || saved?.trim() || '');
+    }).catch(() => undefined);
+    return () => { active = false; };
   }, []);
 
   const topics = nearbyMapLinks(place);
@@ -76,10 +84,13 @@ export default function NearbyScreen() {
 
   const rememberPlace = (value: string) => {
     setPlace(value);
-    void AsyncStorage.setItem(PLACE_KEY, value.trim());
+    void AsyncStorage.setItem(PLACE_KEY, value.trim()).catch(() => undefined);
   };
 
-  const open = (url: string) => { void Linking.openURL(url); };
+  const open = (url: string) => {
+    setOpenFailed(false);
+    void Linking.openURL(url).catch(() => setOpenFailed(true));
+  };
 
   return <Screen>
     <View>
@@ -96,7 +107,7 @@ export default function NearbyScreen() {
         style={styles.input}
         autoCapitalize="none"
       />
-      <Text style={styles.hint}>{fill(copy.searching, { place: place.trim() || 'Australia' })}</Text>
+      <Text style={styles.hint}>{place.trim() ? fill(copy.searching, { place: place.trim() }) : copy.noPlace}</Text>
     </Card>
 
     <SectionTitle>{copy.lookFor}</SectionTitle>
@@ -110,6 +121,7 @@ export default function NearbyScreen() {
       <SecondaryButton label={copy.apple} onPress={() => open(topic.apple)} />
       <SecondaryButton label={copy.osm} onPress={() => open(topic.osm)} />
     </Card>
+    {openFailed ? <Notice tone="error">{copy.openError}</Notice> : null}
 
     <SectionTitle>{copy.directions}</SectionTitle>
     <Card style={styles.gap}>
@@ -134,7 +146,7 @@ export default function NearbyScreen() {
       <SecondaryButton label={copy.appleTakeaway} onPress={() => open(appleMapsSearchUrl(nearbyQuery('takeaway', place)))} />
     </Card>
 
-    <SecondaryButton label={copy.logMeal} onPress={() => router.push('/quick-log')} />
+    <SecondaryButton label={copy.logMeal} onPress={() => router.push({ pathname: '/quick-log', params: { dateKey } })} />
   </Screen>;
 }
 

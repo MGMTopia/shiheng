@@ -65,7 +65,7 @@ export function generateStaticParams() {
 }
 
 export default function FoodDetailScreen() {
-  const { id, dateKey, replaceEntryId, servings: servingsParam, restaurant: restaurantParam, place: placeParam } = useLocalSearchParams<{ id: string; dateKey?: string; replaceEntryId?: string; servings?: string; restaurant?: string; place?: string; draft?: string }>();
+  const { id, dateKey, replaceEntryId, servings: servingsParam, restaurant: restaurantParam, place: placeParam, draft: draftParam } = useLocalSearchParams<{ id: string; dateKey?: string; replaceEntryId?: string; servings?: string; restaurant?: string; place?: string; draft?: string }>();
   const presetServings = Number(Array.isArray(servingsParam) ? servingsParam[0] : servingsParam);
   const fromRestaurant = restaurantParam === '1';
   const { addEntry, updateEntry, portionMemory, entries } = useDiary();
@@ -259,6 +259,7 @@ export default function FoodDetailScreen() {
   const status = statusForFood(food.id, entries, verifiedFoodIds);
   const estimate = compositionEstimate(food, foodIndex);
   const catalogServing = nutrientsForServing(food, 1);
+  const draftMode = language === 'en' && draftParam === '1' && !replaceEntryId;
   const save = () => {
     const payload = {
       foodId: food.id,
@@ -270,7 +271,6 @@ export default function FoodDetailScreen() {
       recordedAt: targetDateKey ? dateKeyToRecordedAt(targetDateKey) : undefined,
     };
     const replaceId = Array.isArray(replaceEntryId) ? replaceEntryId[0] : replaceEntryId;
-    const draftMode = language === 'en' && !replaceId;
     if (replaceId) updateEntry(replaceId, payload);
     else if (draftMode) {
       upsertEnglishDraft({
@@ -307,7 +307,7 @@ export default function FoodDetailScreen() {
   const mealName = t(meal);
   const footerLabel = replaceEntryId
     ? t('foodReplace', { meal: mealName })
-    : language === 'en'
+    : draftMode
       ? `${t('savePortion')} · ${formatEnergy(nutrients.energyKcal, profile.energyUnit, 0, language)}`
       : `${t('foodAdd', { meal: mealName })} · ${formatEnergy(nutrients.energyKcal, profile.energyUnit, 0, language)}`;
   const estimateNote = estimate?.note

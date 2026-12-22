@@ -8,6 +8,7 @@ import { useFoodRepository } from '@/data/food-repository-context';
 import { aiSource, draftFromAiItem, matchQuickLogFood } from '@/domain/ai-match';
 import { mealParsePrompt, mealParseSystem, normalizeMealResult, type AiMealItem } from '@/domain/ai-schema';
 import { isUnspecifiedHotPot, parseMealLocally } from '@/domain/local-meal';
+import { findMealIngredient } from '@/domain/meal-ingredients';
 import { displayFoodName, entryIntake, foodSupportsOilLevel, formatEnergy, formatNumber, localDateKey, servingMassUnit, suggestedMealSlot } from '@/domain/nutrition';
 import { quickLogPortion } from '@/domain/quick-log';
 import { localizedShortSource } from '@/domain/source-copy';
@@ -22,13 +23,13 @@ import type { MessageKey } from '@/i18n/messages';
 
 const EXAMPLES_ZH = [
   '早餐两片全麦吐司抹花生酱，一杯拿铁',
-  '我中午吃了火锅和牛肉',
+  '午餐火锅牛肉羊肉毛肚',
   '晚饭四个人吃番茄炒蛋、清蒸鱼、蒜蓉菜心，我吃了一碗米饭',
   '夜宵辛拉面一包加一个蛋',
 ];
 const EXAMPLES_EN = [
   'Breakfast: two slices of wholemeal toast with peanut butter, and a latte',
-  'I had hot pot and beef for lunch',
+  'Lunch hot pot beef lamb prawns chicken',
   'Dinner for four: tomato egg, steamed fish and garlic choy sum. I had a bowl of rice',
   'Late snack: one pack of Shin Ramyun plus an egg',
 ];
@@ -41,7 +42,7 @@ function newGroupId(): string {
 type Row = {
   key: string; item: AiMealItem; grams: number; choice: string; candidates: Food[];
   included: boolean; oilLevel: OilLevel; portionShare: number; amountScope?: AiMealItem['amountScope']; wholeConfirmed?: boolean;
-  reference?: true; ingredientsNeeded?: true;
+  reference?: true; ingredientsNeeded?: true; uncertainTranscript?: true;
 };
 
 export default function QuickLogScreen() {
@@ -57,7 +58,7 @@ export default function QuickLogScreen() {
   const copy = language === 'en' ? {
     title: 'Log a meal',
     subtitleReady: 'Describe what you ate, or take a photo. Results are estimates and can be edited before logging.',
-    subtitleLocal: 'A sentence is enough to split the meal, with no model required. Photo recognition needs a free small model in settings.',
+    subtitleLocal: 'Say or type foods and check the matches. This works without an AI key.',
     placeholder: 'e.g. lunch: a serve of beef noodles, a tea egg, and half a bottle of cola',
     removePhoto: 'Remove photo',
     takePhoto: 'Photo',
@@ -65,8 +66,8 @@ export default function QuickLogScreen() {
     analysing: 'Reading',
     analyse: 'Read',
     hintReady: 'Tip: the microphone on the phone keyboard can dictate this.',
-    hintLocal: ' Tip: the microphone on the phone keyboard can dictate this. No model is connected, so reading uses on-device splitting.',
-    setupModel: 'Set up a free small model',
+    hintLocal: 'You can also use keyboard dictation.',
+    setupModel: 'Set up optional AI for photos',
     cameraFail: 'Could not open the camera.',
     photoProcess: 'The photo could not be processed. Try another one.',
     noItems: 'No foods were recognised. Try different wording or a clearer photo.',
@@ -78,10 +79,11 @@ export default function QuickLogScreen() {
     hotPotIngredients: 'Log the hot pot ingredients you ate. Add broth or dipping sauce if you had any.',
     hotPotSearch: 'Find a hot pot ingredient',
     hotPotPlaceholder: 'e.g. tofu, bok choy or broth',
-    chooseBeef: 'Cooked beef reference. Choose lean or with fat and check how much you ate.',
+    cookedReference: 'Cooked reference. Check the food and how much you ate.',
+    uncertainPrawn: 'Did you say prawn? Choose the food below if it is right.',
     amountEstimate: 'Estimated amount',
     voiceLanguage: 'Speech language',
-    voiceReview: 'Check the transcript, then tap Read.',
+    voiceReview: 'Check the transcript, then tap Read. Speaking again replaces the text.',
     voiceAlternatives: 'Other transcripts',
     notFound: 'Not found in the library, so this item will not be logged. You can search or enter it yourself.',
     aiEstimate: 'AI estimate from a common method',
@@ -99,7 +101,7 @@ export default function QuickLogScreen() {
   } : {
     title: '记一餐',
     subtitleReady: '像发微信一样说吃了什么，或拍一张。结果是估算，记入前可以改。',
-    subtitleLocal: '先说一句就能拆开，不需要模型。拍照识别再去设置免费小模型。',
+    subtitleLocal: '说出或打出食材，确认匹配后记入。无需配置 AI。',
     placeholder: '例如：午饭一份牛肉面，加了个卤蛋，喝了半瓶可乐',
     removePhoto: '移除照片',
     takePhoto: '拍照',
@@ -107,8 +109,8 @@ export default function QuickLogScreen() {
     analysing: '识别中',
     analyse: '识别',
     hintReady: '提示：手机键盘上的麦克风可以直接语音输入。',
-    hintLocal: '提示：手机键盘上的麦克风可以直接语音输入。 当前未接模型，识别会走本机拆句。',
-    setupModel: '设置免费小模型',
+    hintLocal: '也可以用手机键盘听写。',
+    setupModel: '设置拍照识别（可选）',
     cameraFail: '无法打开相机。',
     photoProcess: '照片处理失败，请换一张再试。',
     noItems: '没有识别出食物，换个说法或拍清楚一点再试。',
@@ -120,10 +122,11 @@ export default function QuickLogScreen() {
     hotPotIngredients: '火锅按你吃的食材记。如果喝了汤或吃了蘸料，可以单独加。',
     hotPotSearch: '查找火锅食材',
     hotPotPlaceholder: '例如：豆腐、小白菜或汤',
-    chooseBeef: '按熟牛肉参考估算，请确认肥瘦和本人份量。',
+    cookedReference: '采用熟食参考，请确认食材和本人份量。',
+    uncertainPrawn: '这里听成了 prong。如果你说的是虾，请在下面确认。',
     amountEstimate: '估算份量',
     voiceLanguage: '语音语言',
-    voiceReview: '核对转写文字后，点「识别」。',
+    voiceReview: '核对转写文字后，点「识别」。重说会替换当前文字。',
     voiceAlternatives: '其他转写结果',
     notFound: '库里没找到，这一项先不记。可以去「搜一搜」或手动建档',
     aiEstimate: 'AI 按常见做法估算',
@@ -202,14 +205,14 @@ export default function QuickLogScreen() {
       const match = matchQuickLogFood(item, searchCatalog, (id) => foods.getById(id, customFoods));
       // Without a model there is no real estimate, so a placeholder row needs a catalog pick:
       // take a candidate whose name clearly contains what was said, otherwise wait for the user.
-      const close = item.placeholder && !match.best
+      const close = item.placeholder && !match.best && !match.uncertainTranscript
         ? match.candidates.find((food) => displayFoodName(food).includes(item.nameZh) || displayFoodName(food, language).includes(item.nameEn || item.nameZh))
         : undefined;
       const pick = match.best ?? close;
       return {
         key: `${index}-${item.nameZh}`, item, grams: item.grams, choice: pick?.id ?? 'ai', candidates: match.candidates,
         included: true, oilLevel: 'normal', portionShare: 1, amountScope: item.amountScope,
-        reference: match.reference, ingredientsNeeded: match.ingredientsNeeded,
+        reference: match.reference, ingredientsNeeded: match.ingredientsNeeded, uncertainTranscript: match.uncertainTranscript,
       };
     }));
   };
@@ -227,7 +230,8 @@ export default function QuickLogScreen() {
     const targetDate = dateKey ?? localDateKey();
     const local = !photo && text.trim() ? parseMealLocally(text, language) : undefined;
     try {
-      if (local && (!ready || local.items.some((item) => isUnspecifiedHotPot(item.nameZh)))) {
+      if (local && (!ready || local.items.some((item) => isUnspecifiedHotPot(item.nameZh))
+        || (local.items.length > 0 && local.items.every((item) => findMealIngredient(item.nameZh)?.references)))) {
         applyResult(local, targetDate);
         return;
       }
@@ -273,10 +277,11 @@ export default function QuickLogScreen() {
     try {
       const result = await listenOnce(voiceLanguage ?? language);
       if (result.ok) {
-        const choices = result.texts.map((transcript) => text.trim() ? `${text.trim()}\n${transcript}` : transcript);
-        setText(choices[0]);
-        setSpeechTexts(choices);
+        setText(result.texts[0]);
+        setSpeechTexts(result.texts);
         setRows([]);
+        setPickerKey('');
+        setPickerQuery('');
       }
       else if (result.reason === 'denied') setError(t('voiceDenied'));
       else if (result.reason === 'unavailable') setError(t('voiceUnavailable'));
@@ -368,8 +373,9 @@ export default function QuickLogScreen() {
               <Text style={styles.rowTitle}>{rowName}</Text>
               <Text style={styles.hint}>{chosen ? copy.catalogPick(displayFoodName(chosen, language))
                 : row.ingredientsNeeded ? copy.hotPotIngredients
+                  : row.uncertainTranscript ? copy.uncertainPrawn
                   : pickFirst ? (row.candidates.length ? copy.pickClosest : copy.notFound) : copy.aiEstimate}</Text>
-              {chosen && row.reference ? <Text style={styles.hint}>{copy.chooseBeef}</Text> : null}
+              {chosen && row.reference ? <Text style={styles.hint}>{copy.cookedReference}</Text> : null}
             </View>
             {chosen ? <SourceBadge confidence={chosen.source.confidence} dataset={chosen.source.dataset} /> : pickFirst ? null : <SourceBadge confidence="estimate" dataset="ai-estimate" />}
             {row.ingredientsNeeded ? null : <Pressable onPress={() => update(row.key, { included: !row.included })} hitSlop={8}><Text style={[styles.link, !row.included && styles.muted]}>{row.included ? copy.skip : copy.restore}</Text></Pressable>}

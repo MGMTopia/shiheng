@@ -1,4 +1,5 @@
 import type { AiMealItem, AiMealResult } from '@/domain/ai-schema';
+import { findMealIngredient, splitMealIngredientList } from '@/domain/meal-ingredients';
 import type { FoodCategory, MealType, Nutrients } from '@/types/nutrition';
 
 const MEAL_HINTS: { meal: MealType; words: string[] }[] = [
@@ -49,8 +50,7 @@ const FALLBACK_PER_100G: Nutrients = {
 const HOT_POT = 'hot[\\s-]*pot|shabu[\\s-]+shabu';
 
 export function isUnspecifiedHotPot(name: string): boolean {
-  return /^(?:(?:中式|川味|四川|麻辣|清汤|鸳鸯|重庆)\s*)?火锅$/.test(name.trim())
-    || new RegExp(`^(?:(?:chinese|sichuan|spicy)\\s+)?(?:${HOT_POT})$`, 'i').test(name.trim());
+  return findMealIngredient(name)?.zh === '火锅';
 }
 
 /** Split a spoken meal sentence into catalog-searchable items. No model required. */
@@ -61,16 +61,17 @@ export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh'): Ai
   const cleaned = raw
     .replace(/今天|昨天|早餐|早饭|午餐|午饭|晚餐|晚饭|加餐|夜宵|早上|中午|晚上/g, ' ')
     .replace(/火锅(?:里面|里)?\s*(?:有|配|放了|加了|涮了|吃了)/g, '火锅，')
-    .replace(/火锅(?:里|里面)\s*(?=\S)/g, '火锅，')
+    .replace(/火锅(?:里面|里)\s*(?=\S)/g, '火锅，')
     .replace(/(?:我\s*)?(?:吃了|喝了|吃的|涮了|来了|加了)/g, ' ')
     .replace(/\b(?:for\s+)?(?:breakfast|lunch|dinner|snack|supper)\b[:：]?/gi, ' ')
     .replace(/\b(?:(?:I\s+)?(?:had|ate|drank)|today|yesterday)\b/gi, ' ');
   const parts = cleaned
     .split(/[\n,:;，。；：、!?！？]|\.(?!\d)|\s+(?:and|with|plus)\s+|以及|还有|加上|加|(?<=[^\s])和(?!牛(?:\s|\d|[，,。]|$))|\s+和\s+/i)
     .map((part) => part.replace(/^[的了\s]+|[的了\s]+$/g, '').replace(/^(?:(?:some|a bit of)\s+|(?:里面|里头)有\s*)/i, ''))
-    .filter((part) => part && !/^(and|with|plus|for|我|和|的|了)$/i.test(part));
+    .filter((part) => part && !/^(and|with|plus|for|我|和|的|了)$/i.test(part))
+    .flatMap(splitMealIngredientList);
 
-  const items = parts.slice(0, 8).map((part) => toItem(part));
+  const items = parts.slice(0, 12).map((part) => toItem(part));
   return {
     meal,
     summary: items.length
@@ -104,18 +105,18 @@ function toItem(part: string): AiMealItem {
     .trim() || part;
   const hotPotWithBeef = /^(?:火锅)?涮牛肉(?:片)?$/.test(spokenName)
     || new RegExp(`^(?:${HOT_POT}) beef slices$`, 'i').test(spokenName);
-  const plainBeef = hotPotWithBeef || /^(?:牛肉(?:片)?|肥牛(?:片)?|beef(?: slices)?|sliced beef)$/i.test(spokenName);
+  const ingredient = findMealIngredient(hotPotWithBeef ? '牛肉' : spokenName);
   const unspecifiedHotPot = isUnspecifiedHotPot(spokenName)
     || /^(?:牛肉火锅|火锅牛肉)$/.test(spokenName)
     || new RegExp(`^(?:beef (?:${HOT_POT})|(?:${HOT_POT}) beef)$`, 'i').test(spokenName);
   return {
-    nameZh: plainBeef ? (/肥牛/.test(spokenName) ? '肥牛' : '牛肉') : unspecifiedHotPot ? '火锅' : spokenName,
-    nameEn: plainBeef ? (/肥牛/.test(spokenName) ? 'Fatty beef' : 'Beef') : unspecifiedHotPot ? 'Hot pot' : spokenName,
+    nameZh: unspecifiedHotPot ? '火锅' : ingredient?.references ? ingredient.zh : spokenName,
+    nameEn: unspecifiedHotPot ? 'Hot pot' : ingredient?.references ? ingredient.en : spokenName,
     grams: portion.grams,
     estimatedAmount: portion.estimated,
     amountScope,
     liquid: portion.liquid || /奶茶|咖啡|豆浆|可乐|果汁|牛奶|拿铁|milk tea|coffee|latte|juice|cola|milk/i.test(spokenName),
-    category: guessCategory(spokenName),
+    category: ingredient?.references ? 'protein' : guessCategory(spokenName),
     searchTerms: [spokenName],
     per100g: FALLBACK_PER_100G,
     placeholder: true,

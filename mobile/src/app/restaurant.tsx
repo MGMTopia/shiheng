@@ -49,6 +49,7 @@ export default function RestaurantScreen() {
     refresh: 'Refresh',
     look: 'See what’s nearby',
     lookHint: 'Uses approximate location only (about 1 km) and does not save it',
+    manualMap: 'Find restaurants by suburb',
     retry: 'Try again',
     none: 'No restaurants are marked within about 1 km. Pick a cuisine below to estimate.',
     officialMenu: 'Official menu',
@@ -71,10 +72,10 @@ export default function RestaurantScreen() {
     chainOfficial: '{name} · official nutrition table',
     cuisineEstimate: 'Estimated as {cuisine}',
     restaurant: 'restaurant',
-    loading: 'Looking up nearby places on the map. This can take about half a minute when the service is busy…',
+    loading: 'Looking up nearby places. You can search by suburb while the map loads.',
     denied: 'No location permission. Allow it in system settings, or pick a cuisine below.',
     noLocation: 'Location is unavailable right now. Try later, or pick a cuisine below.',
-    network: 'Map data is unreachable right now. Try again later.',
+    network: 'The map service did not respond. Search by suburb or pick a cuisine below.',
   } : {
     title: '下馆子',
     how: '怎么估的？',
@@ -83,6 +84,7 @@ export default function RestaurantScreen() {
     refresh: '刷新',
     look: '看看附近有什么店',
     lookHint: '只用大致位置（约 1 km），不保存',
+    manualMap: '按郊区在地图找餐馆',
     retry: '再试一次',
     none: '附近 1 km 内地图上没有标注的餐馆。直接选下面的菜系估算。',
     officialMenu: '官方菜单',
@@ -105,10 +107,10 @@ export default function RestaurantScreen() {
     chainOfficial: '{name} · 官方营养表',
     cuisineEstimate: '按{cuisine}估算',
     restaurant: '餐馆',
-    loading: '正在从地图找附近的店，人多时要等半分钟左右…',
+    loading: '正在找附近的店。等候时也可按郊区搜索。',
     denied: '没有位置权限。可以在系统设置里允许，或直接选下面的菜系。',
     noLocation: '暂时拿不到位置，稍后再试，或直接选下面的菜系。',
-    network: '地图数据暂时连不上，稍后再试。',
+    network: '地图服务暂时无响应，可按郊区搜索，或选下面的菜系。',
   };
   const fill = (template: string, params: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
   const cuisineLabel = (id: string, fallback: string) => language === 'en' ? (CUISINE_EN[id] ?? fallback) : fallback;
@@ -194,6 +196,7 @@ export default function RestaurantScreen() {
         </View>
         <Icon name="chevronRight" color={colors.inkMuted} size={18} />
       </Pressable> : null}
+      <Pill icon="search" label={copy.manualMap} onPress={() => router.push({ pathname: '/nearby', params: { dateKey: date } })} />
       {nearby.state !== 'idle' && nearby.state !== 'ok' ? <Card style={styles.notice}>
         <Text style={styles.empty}>{nearbyMessage[nearby.state]}</Text>
         {nearby.state !== 'loading' ? <Pill icon="pin" label={copy.retry} onPress={lookNearby} /> : null}

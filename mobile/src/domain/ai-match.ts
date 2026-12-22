@@ -1,6 +1,7 @@
 import type { AiDish, AiLabelResult, AiMealItem } from '@/domain/ai-schema';
 import { displayFoodName } from '@/domain/nutrition';
 import { isUnspecifiedHotPot } from '@/domain/local-meal';
+import { findMealIngredient } from '@/domain/meal-ingredients';
 import type { CustomFoodDraft, Food, FoodSource } from '@/types/nutrition';
 
 /** Links AI-described items to catalog foods, and turns AI output into custom-food drafts. */
@@ -11,18 +12,16 @@ function norm(text: string): string {
 
 export type CatalogMatch = { best?: Food; candidates: Food[] };
 
-const cookedBeefIds = ['ausnut-18101036', 'ausnut-18101040'];
-
 export function matchQuickLogFood(
   item: AiMealItem,
   search: (query: string) => Food[],
   lookup: (id: string) => Food | undefined,
-): CatalogMatch & { reference?: true; ingredientsNeeded?: true } {
+): CatalogMatch & { reference?: true; ingredientsNeeded?: true; uncertainTranscript?: true } {
   if (item.placeholder && isUnspecifiedHotPot(item.nameZh)) return { candidates: [], ingredientsNeeded: true };
-  if (item.placeholder && /^(牛肉|肥牛)$/.test(item.nameZh)) {
-    const ids = item.nameZh === '肥牛' ? [...cookedBeefIds].reverse() : cookedBeefIds;
-    const candidates = ids.map(lookup).filter((food): food is Food => Boolean(food));
-    return { best: candidates[0], candidates, reference: true };
+  const ingredient = item.placeholder ? findMealIngredient(item.nameZh) : undefined;
+  if (ingredient?.references) {
+    const candidates = ingredient.references.map(lookup).filter((food): food is Food => Boolean(food));
+    return { best: ingredient.uncertain ? undefined : candidates[0], candidates, reference: true, uncertainTranscript: ingredient.uncertain };
   }
   return matchCatalog(item, search);
 }
