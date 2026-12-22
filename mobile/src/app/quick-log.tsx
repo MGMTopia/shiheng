@@ -5,9 +5,9 @@ import { Icon } from '@/components/icons';
 import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, SourceBadge } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
-import { aiSource, draftFromAiItem, matchCatalog } from '@/domain/ai-match';
+import { aiSource, draftFromAiItem, matchQuickLogFood } from '@/domain/ai-match';
 import { mealParsePrompt, mealParseSystem, normalizeMealResult, type AiMealItem } from '@/domain/ai-schema';
-import { parseMealLocally } from '@/domain/local-meal';
+import { isUnspecifiedHotPot, parseMealLocally } from '@/domain/local-meal';
 import { displayFoodName, entryIntake, foodSupportsOilLevel, formatEnergy, formatNumber, localDateKey, servingMassUnit, suggestedMealSlot } from '@/domain/nutrition';
 import { quickLogPortion } from '@/domain/quick-log';
 import { localizedShortSource } from '@/domain/source-copy';
@@ -22,13 +22,13 @@ import type { MessageKey } from '@/i18n/messages';
 
 const EXAMPLES_ZH = [
   '早餐两片全麦吐司抹花生酱，一杯拿铁',
-  '午饭食堂咖喱鸡饭，加一杯三分糖珍珠奶茶',
+  '我中午吃了火锅和牛肉',
   '晚饭四个人吃番茄炒蛋、清蒸鱼、蒜蓉菜心，我吃了一碗米饭',
   '夜宵辛拉面一包加一个蛋',
 ];
 const EXAMPLES_EN = [
   'Breakfast: two slices of wholemeal toast with peanut butter, and a latte',
-  'Lunch: canteen curry chicken rice, plus a 30% sugar pearl milk tea',
+  'I had hot pot and beef for lunch',
   'Dinner for four: tomato egg, steamed fish and garlic choy sum. I had a bowl of rice',
   'Late snack: one pack of Shin Ramyun plus an egg',
 ];
@@ -41,6 +41,7 @@ function newGroupId(): string {
 type Row = {
   key: string; item: AiMealItem; grams: number; choice: string; candidates: Food[];
   included: boolean; oilLevel: OilLevel; portionShare: number; amountScope?: AiMealItem['amountScope']; wholeConfirmed?: boolean;
+  reference?: true; ingredientsNeeded?: true;
 };
 
 export default function QuickLogScreen() {
@@ -74,6 +75,14 @@ export default function QuickLogScreen() {
     readFail: 'Could not read this meal.',
     catalogPick: (name: string) => `Using catalog: ${name}`,
     pickClosest: 'Nothing in the library is an exact match. Tap the closest food below.',
+    hotPotIngredients: 'Log the hot pot ingredients you ate. Add broth or dipping sauce if you had any.',
+    hotPotSearch: 'Find a hot pot ingredient',
+    hotPotPlaceholder: 'e.g. tofu, bok choy or broth',
+    chooseBeef: 'Cooked beef reference. Choose lean or with fat and check how much you ate.',
+    amountEstimate: 'Estimated amount',
+    voiceLanguage: 'Speech language',
+    voiceReview: 'Check the transcript, then tap Read.',
+    voiceAlternatives: 'Other transcripts',
     notFound: 'Not found in the library, so this item will not be logged. You can search or enter it yourself.',
     aiEstimate: 'AI estimate from a common method',
     skip: 'Skip',
@@ -108,6 +117,14 @@ export default function QuickLogScreen() {
     readFail: '识别失败。',
     catalogPick: (name: string) => `用库里的：${name}`,
     pickClosest: '库里没有完全对上的，点下面选一个最接近的',
+    hotPotIngredients: '火锅按你吃的食材记。如果喝了汤或吃了蘸料，可以单独加。',
+    hotPotSearch: '查找火锅食材',
+    hotPotPlaceholder: '例如：豆腐、小白菜或汤',
+    chooseBeef: '按熟牛肉参考估算，请确认肥瘦和本人份量。',
+    amountEstimate: '估算份量',
+    voiceLanguage: '语音语言',
+    voiceReview: '核对转写文字后，点「识别」。',
+    voiceAlternatives: '其他转写结果',
     notFound: '库里没找到，这一项先不记。可以去「搜一搜」或手动建档',
     aiEstimate: 'AI 按常见做法估算',
     skip: '不记',
@@ -135,6 +152,8 @@ export default function QuickLogScreen() {
   const [mealDate, setMealDate] = useState(() => dateKey ?? localDateKey());
   const [sharedWith, setSharedWith] = useState(1);
   const [listening, setListening] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState<typeof language>();
+  const [speechTexts, setSpeechTexts] = useState<string[]>([]);
   const listeningRef = useRef(false);
   const saved = useRef(false);
   const autoPhoto = useRef(params.mode === 'photo');
@@ -163,6 +182,11 @@ export default function QuickLogScreen() {
   }, [ready]);
 
   const searchCatalog = useMemo(() => (query: string) => foods.search({ customFoods, query, source: 'all', limit: 4 }), [customFoods, foods]);
+  const changeText = (next: string) => {
+    setText(next);
+    setRows([]);
+    setSpeechTexts([]);
+  };
   const pickerMatches = pickerKey && pickerQuery.trim() ? searchCatalog(pickerQuery.trim()) : [];
 
   const applyResult = (result: ReturnType<typeof normalizeMealResult>, targetDate: string) => {
@@ -175,14 +199,18 @@ export default function QuickLogScreen() {
     const localSummary = result.summary?.match(/^本机拆成 (\d+) 项/);
     setSummary(localSummary ? copy.localSummary(Number(localSummary[1])) : (result.summary ?? ''));
     setRows(result.items.map((item, index) => {
-      const match = matchCatalog(item, searchCatalog);
+      const match = matchQuickLogFood(item, searchCatalog, (id) => foods.getById(id, customFoods));
       // Without a model there is no real estimate, so a placeholder row needs a catalog pick:
       // take a candidate whose name clearly contains what was said, otherwise wait for the user.
       const close = item.placeholder && !match.best
         ? match.candidates.find((food) => displayFoodName(food).includes(item.nameZh) || displayFoodName(food, language).includes(item.nameEn || item.nameZh))
         : undefined;
       const pick = match.best ?? close;
-      return { key: `${index}-${item.nameZh}`, item, grams: item.grams, choice: pick?.id ?? 'ai', candidates: match.candidates, included: true, oilLevel: 'normal', portionShare: 1, amountScope: item.amountScope };
+      return {
+        key: `${index}-${item.nameZh}`, item, grams: item.grams, choice: pick?.id ?? 'ai', candidates: match.candidates,
+        included: true, oilLevel: 'normal', portionShare: 1, amountScope: item.amountScope,
+        reference: match.reference, ingredientsNeeded: match.ingredientsNeeded,
+      };
     }));
   };
 
@@ -197,17 +225,19 @@ export default function QuickLogScreen() {
     setPickerKey('');
     setPickerQuery('');
     const targetDate = dateKey ?? localDateKey();
+    const local = !photo && text.trim() ? parseMealLocally(text, language) : undefined;
     try {
-      if (!photo && text.trim() && !ready) {
-        applyResult(parseMealLocally(text, language), targetDate);
+      if (local && (!ready || local.items.some((item) => isUnspecifiedHotPot(item.nameZh)))) {
+        applyResult(local, targetDate);
         return;
       }
       const prompt = mealParsePrompt(text, Boolean(photo), language);
       const raw = await askAiJson({ system: mealParseSystem(language), user: prompt, imageBase64: photo?.base64, language });
-      applyResult(normalizeMealResult(raw), targetDate);
+      const result = normalizeMealResult(raw);
+      applyResult(!result.items.length && local ? local : result, targetDate);
     } catch (problem) {
-      if (!photo && text.trim()) {
-        applyResult(parseMealLocally(text, language), targetDate);
+      if (local) {
+        applyResult(local, targetDate);
         setError(copy.localFallback);
         return;
       }
@@ -230,7 +260,7 @@ export default function QuickLogScreen() {
     return { row, chosen, pickFirst, draft, food, portion, intake };
   });
   const included = prepared.filter(({ row, portion }) => row.included && portion);
-  const waiting = prepared.filter(({ row, pickFirst }) => row.included && pickFirst).length;
+  const waiting = prepared.filter(({ row, pickFirst }) => row.included && pickFirst && !row.ingredientsNeeded).length;
   const needsShare = included.some(({ row }) => row.amountScope === 'whole' && !row.wholeConfirmed);
   const totalKcal = included.reduce((sum, { intake }) => sum + (intake?.energyKcal ?? 0), 0);
   const totalProtein = included.reduce((sum, { intake }) => sum + (intake?.proteinG ?? 0), 0);
@@ -241,8 +271,13 @@ export default function QuickLogScreen() {
     setListening(true);
     setError('');
     try {
-      const result = await listenOnce(language);
-      if (result.ok) setText((current) => current ? `${current} ${result.text}` : result.text);
+      const result = await listenOnce(voiceLanguage ?? language);
+      if (result.ok) {
+        const choices = result.texts.map((transcript) => text.trim() ? `${text.trim()}\n${transcript}` : transcript);
+        setText(choices[0]);
+        setSpeechTexts(choices);
+        setRows([]);
+      }
       else if (result.reason === 'denied') setError(t('voiceDenied'));
       else if (result.reason === 'unavailable') setError(t('voiceUnavailable'));
     } catch {
@@ -274,13 +309,19 @@ export default function QuickLogScreen() {
     <Card style={styles.gap}>
       <TextInput
         value={text}
-        onChangeText={setText}
+        onChangeText={changeText}
+        editable={!busy && !listening}
         placeholder={copy.placeholder}
         placeholderTextColor={colors.inkMuted}
         multiline
         style={styles.input}
       />
-      {!text && !rows.length ? <View style={styles.examples}>{examples.map((example) => <Chip key={example} label={example} onPress={() => setText(example)} />)}</View> : null}
+      {!text && !rows.length ? <View style={styles.examples}>{examples.map((example) => <Chip key={example} label={example} onPress={() => changeText(example)} />)}</View> : null}
+      {speechTexts.length && !rows.length ? <Text style={styles.hint}>{copy.voiceReview}</Text> : null}
+      {speechTexts.length > 1 && !rows.length ? <View style={styles.examples}>
+        <Text style={styles.hint}>{copy.voiceAlternatives}</Text>
+        {speechTexts.map((transcript) => <Chip key={transcript} label={transcript.split('\n').at(-1) ?? transcript} active={text === transcript} onPress={busy ? undefined : () => setText(transcript)} />)}
+      </View> : null}
       {photo ? <View style={styles.photoRow}>
         <Image source={{ uri: photo.uri }} style={styles.photo} resizeMode="cover" />
         <Pressable onPress={() => setPhoto(null)}><Text style={styles.link}>{copy.removePhoto}</Text></Pressable>
@@ -293,6 +334,11 @@ export default function QuickLogScreen() {
           {busy ? <ActivityIndicator color={colors.white} /> : <Icon name="sparkle" color={colors.white} size={18} />}
           <Text style={styles.goText}>{busy ? copy.analysing : copy.analyse}</Text>
         </Pressable>
+      </View>
+      <View style={styles.voiceLanguages}>
+        <Text style={styles.hint}>{copy.voiceLanguage}</Text>
+        <Chip label={t('chinese')} active={(voiceLanguage ?? language) === 'zh'} onPress={() => setVoiceLanguage('zh')} />
+        <Chip label="English (AU)" active={(voiceLanguage ?? language) === 'en'} onPress={() => setVoiceLanguage('en')} />
       </View>
       <Text style={styles.hint}>{t('voicePrivacy')}</Text>
       <Text style={styles.hint}>{ready ? copy.hintReady : copy.hintLocal}</Text>
@@ -320,12 +366,16 @@ export default function QuickLogScreen() {
           <View style={styles.rowHead}>
             <View style={styles.flex}>
               <Text style={styles.rowTitle}>{rowName}</Text>
-              <Text style={styles.hint}>{chosen ? copy.catalogPick(displayFoodName(chosen, language)) : pickFirst ? (row.candidates.length ? copy.pickClosest : copy.notFound) : copy.aiEstimate}</Text>
+              <Text style={styles.hint}>{chosen ? copy.catalogPick(displayFoodName(chosen, language))
+                : row.ingredientsNeeded ? copy.hotPotIngredients
+                  : pickFirst ? (row.candidates.length ? copy.pickClosest : copy.notFound) : copy.aiEstimate}</Text>
+              {chosen && row.reference ? <Text style={styles.hint}>{copy.chooseBeef}</Text> : null}
             </View>
             {chosen ? <SourceBadge confidence={chosen.source.confidence} dataset={chosen.source.dataset} /> : pickFirst ? null : <SourceBadge confidence="estimate" dataset="ai-estimate" />}
-            <Pressable onPress={() => update(row.key, { included: !row.included })} hitSlop={8}><Text style={[styles.link, !row.included && styles.muted]}>{row.included ? copy.skip : copy.restore}</Text></Pressable>
+            {row.ingredientsNeeded ? null : <Pressable onPress={() => update(row.key, { included: !row.included })} hitSlop={8}><Text style={[styles.link, !row.included && styles.muted]}>{row.included ? copy.skip : copy.restore}</Text></Pressable>}
           </View>
-          <Text style={styles.hint}>{amountLabel(row.amountScope)}</Text>
+          {row.ingredientsNeeded && pickFirst ? null : <>
+          <Text style={styles.hint}>{amountLabel(row.amountScope)}{row.item.estimatedAmount ? ` · ${copy.amountEstimate}` : ''}</Text>
           <View style={styles.gramRow}>
             <Pressable onPress={() => update(row.key, { grams: Math.max(1, Math.min(row.grams - 1, Math.round(row.grams * 0.8))) })} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
             <TextInput
@@ -340,16 +390,17 @@ export default function QuickLogScreen() {
             <View style={styles.flex} />
             <Text style={styles.energy}>{intake ? formatEnergy(intake.energyKcal, profile.energyUnit, 0, language) : '—'}</Text>
           </View>
+          </>}
           {intake ? <Text style={styles.hint}>{[[copy.protein, intake.proteinG], [copy.carbs, intake.carbsG], [copy.fat, intake.fatG]].map(([label, value]) => `${label} ${typeof value === 'number' ? `${formatNumber(value, 1, language)}g` : '—'}`).join(' · ')}{row.item.note ? ` · ${row.item.note}` : ''}</Text> : null}
           {pickFirst ? null : <Text style={styles.hint}>{t('sourceLine')} · {chosen ? localizedShortSource(chosen, language) : copy.aiEstimate}</Text>}
-          {showSplit ? <View style={styles.examples}>
+          {showSplit && !row.ingredientsNeeded ? <View style={styles.examples}>
             <Chip label={t('shareJustMine')} active={row.amountScope !== 'whole'} onPress={() => update(row.key, { amountScope: 'personal', portionShare: 1 })} />
             <Chip label={`${t('shareMine')} 100%`} active={row.amountScope === 'whole' && row.wholeConfirmed && row.portionShare === 1} onPress={() => update(row.key, { amountScope: 'whole', portionShare: 1, wholeConfirmed: true })} />
             {splitChoices.map((value) => (
               <Chip key={value} label={`${t('shareMine')} ${Math.round(value * 100)}%`} active={row.amountScope === 'whole' && row.portionShare === value} onPress={() => update(row.key, { amountScope: 'whole', portionShare: value, wholeConfirmed: true })} />
             ))}
           </View> : null}
-          {row.amountScope === 'whole' ? <Text style={styles.hint}>{row.wholeConfirmed
+          {row.amountScope === 'whole' && !row.ingredientsNeeded ? <Text style={styles.hint}>{row.wholeConfirmed
             ? `${amountLabel('personal')} · ${formatNumber(row.grams * row.portionShare, 1, language)} ${unit}`
             : (language === 'en' ? 'Choose your share to confirm this dish.' : '请选择本人份额。')}</Text> : null}
           {chosen && foodSupportsOilLevel(chosen) ? <View style={styles.examples}>
@@ -361,11 +412,19 @@ export default function QuickLogScreen() {
             {row.item.placeholder ? null : <Chip label={copy.aiChip} active={row.choice === 'ai'} onPress={() => update(row.key, { choice: 'ai' })} tone="amber" />}
             {row.candidates.map((food) => <Chip key={food.id} label={displayFoodName(food, language)} active={row.choice === food.id} onPress={() => update(row.key, { choice: food.id, included: true })} />)}
           </View> : null}
-          {pickFirst ? <SecondaryButton label={t('searchFoodPlaceholder')} onPress={() => { setPickerKey(row.key); setPickerQuery(row.item.nameZh); }} /> : null}
+          {pickFirst || row.reference ? <SecondaryButton label={row.ingredientsNeeded ? copy.hotPotSearch : t('searchFoodPlaceholder')} onPress={() => { setPickerKey(row.key); setPickerQuery(row.ingredientsNeeded ? '' : rowName); }} /> : null}
           {pickerKey === row.key ? <>
-            <TextInput value={pickerQuery} onChangeText={setPickerQuery} accessibilityLabel={t('searchFoodPlaceholder')} style={styles.gramInput} />
+            <TextInput value={pickerQuery} onChangeText={setPickerQuery} placeholder={row.ingredientsNeeded ? copy.hotPotPlaceholder : undefined} accessibilityLabel={t('searchFoodPlaceholder')} style={styles.gramInput} />
             <View style={styles.examples}>{pickerMatches.map((food) => <Chip key={food.id} label={displayFoodName(food, language)} onPress={() => {
-              update(row.key, { choice: food.id, candidates: [food, ...row.candidates.filter((candidate) => candidate.id !== food.id)], included: true });
+              if (row.ingredientsNeeded) {
+                const key = newGroupId();
+                setRows((current) => [...current, {
+                  key, choice: food.id, candidates: [food], grams: food.servingGrams, included: true, oilLevel: 'normal', portionShare: 1,
+                  item: { ...row.item, nameZh: food.nameZh, nameEn: food.nameEn, estimatedAmount: true },
+                }]);
+              } else {
+                update(row.key, { choice: food.id, candidates: [food, ...row.candidates.filter((candidate) => candidate.id !== food.id)], included: true, reference: undefined });
+              }
               setPickerKey('');
             }} />)}</View>
           </> : null}
@@ -408,6 +467,7 @@ const styles = StyleSheet.create({
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   photo: { width: 88, height: 88, borderRadius: radii.sm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
+  voiceLanguages: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   iconButton: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 10, borderRadius: radii.pill, backgroundColor: colors.brandSoft },
   iconText: { color: colors.brandDark, fontSize: 13, fontWeight: '700' },
   go: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18, paddingVertical: 11, borderRadius: radii.pill, backgroundColor: colors.brand },

@@ -12,6 +12,7 @@ export type AiMealItem = {
   nameZh: string;
   nameEn: string;
   grams: number;
+  estimatedAmount?: true;
   amountScope?: 'personal' | 'whole';
   liquid: boolean;
   category: FoodCategory;

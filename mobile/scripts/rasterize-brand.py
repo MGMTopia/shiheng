@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from xml.etree import ElementTree
 
 from PIL import Image, ImageDraw
 
@@ -10,16 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 BRAND = ROOT / "assets" / "brand"
 IMAGES = ROOT / "assets" / "images"
 
-BOWL = "M18 70 C18 58 32 55 46 55 C56 55 60 64 64 69 C68 64 72 55 82 55 C96 55 110 58 110 70 C110 96 86 112 64 113 C42 112 18 96 18 70 Z"
-INNER = "M61.809 66.872 C66.345 74.131 62.049 84.999 52.214 91.145 C42.378 97.291 30.727 96.388 26.191 89.128 C21.655 81.869 25.951 71.001 35.786 64.855 C45.622 58.709 57.273 59.612 61.809 66.872 Z"
-LEAF = "M83.25 21.979 C83.809 32.555 78.231 44.288 64.75 54.021 C66.439 37.48 73.811 26.783 83.25 21.979 Z"
-VEIN = "M80.273 27.534 Q73.946 38.893 68.1 48.219"
-
-PALETTES = {
-    "color": {"bowl": "#2E7D5B", "inner": "#A7C4A0", "leaf": "#2E7D5B", "vein": "#EBF3EA"},
-    "inverse": {"bowl": "#FFFFFF", "inner": "#E8F0EA", "leaf": "#FFFFFF", "vein": "#2E7D5B"},
-    "mono": {"bowl": "#1F2D26", "inner": "#1F2D26", "leaf": "#1F2D26", "vein": None},
-}
+SVG = {"svg": "http://www.w3.org/2000/svg"}
+MASTER = ElementTree.parse(BRAND / "shiheng-launcher.svg")
+FIELD = MASTER.find("svg:rect", SVG).attrib["fill"]
+MARK = MASTER.find("svg:g", SVG)
+DESKTOP_SCALE = float(re.search(r"scale\(([^)]+)\)", MARK.attrib["transform"])[1])
 
 
 def path_points(d: str, steps: int = 72) -> list[tuple[float, float]]:
@@ -52,6 +48,12 @@ def path_points(d: str, steps: int = 72) -> list[tuple[float, float]]:
         elif cmd == "L":
             x, y = take(2)
             pts.append((x, y))
+        elif cmd == "H":
+            x, = take(1)
+            pts.append((x, y))
+        elif cmd == "V":
+            y, = take(1)
+            pts.append((x, y))
         elif cmd == "C":
             x1, y1, x2, y2, x3, y3 = take(6)
             for step in range(1, steps + 1):
@@ -77,30 +79,26 @@ def path_points(d: str, steps: int = 72) -> list[tuple[float, float]]:
     return pts
 
 
-def transform(pts: list[tuple[float, float]], size: int, pad: float) -> list[tuple[float, float]]:
-    inner = size * (1 - pad * 2)
-    origin = (size - inner) / 2
-    scale = inner / 128
-    return [(origin + x * scale, origin + y * scale) for x, y in pts]
-
-
-def draw_mark(size: int, pad: float, variant: str, background: str | None) -> Image.Image:
-    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    if background:
-        image.paste(Image.new("RGBA", (size, size), background), (0, 0))
+def draw_mark(size: int, scale: float, background: str | None, monochrome: bool = False) -> Image.Image:
+    canvas = size * 2
+    image = Image.new("RGBA", (canvas, canvas), background or (0, 0, 0, 0))
     draw = ImageDraw.Draw(image, "RGBA")
-    palette = PALETTES[variant]
-    scale = (size * (1 - pad * 2)) / 128
-    for key, path in (("bowl", BOWL), ("inner", INNER), ("leaf", LEAF)):
-        draw.polygon(transform(path_points(path), size, pad), fill=palette[key])
-    if palette["vein"]:
-        draw.line(
-            transform(path_points(VEIN, steps=48), size, pad),
-            fill=palette["vein"],
-            width=max(2, round(1.7 * scale)),
-            joint="curve",
-        )
-    return image
+    _, _, view_width, view_height = map(float, MASTER.getroot().attrib["viewBox"].split())
+    density = canvas * scale / view_width
+    origin = (canvas * (1 - scale) / 2, canvas / 2 - view_height * density / 2)
+    for shape in MARK:
+        fill = "#FFFFFF" if monochrome else shape.attrib.get("fill", MARK.attrib["fill"])
+        if shape.tag.endswith("}path"):
+            points = [(origin[0] + x * density, origin[1] + y * density) for x, y in path_points(shape.attrib["d"])]
+            draw.polygon(points, fill=fill)
+        elif shape.tag.endswith("}circle"):
+            x, y, r = (float(shape.attrib[key]) for key in ("cx", "cy", "r"))
+            draw.ellipse(
+                (origin[0] + (x - r) * density, origin[1] + (y - r) * density,
+                 origin[0] + (x + r) * density, origin[1] + (y + r) * density),
+                fill=fill,
+            )
+    return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def save(image: Image.Image, dest: Path) -> None:
@@ -110,14 +108,13 @@ def save(image: Image.Image, dest: Path) -> None:
 
 
 def main() -> None:
-    save(draw_mark(1024, 0.16, "color", "#F5EEDC"), IMAGES / "icon.png")
-    save(draw_mark(1024, 0.22, "color", None), IMAGES / "android-icon-foreground.png")
-    save(Image.new("RGBA", (1024, 1024), "#F5EEDC"), IMAGES / "android-icon-background.png")
-    save(draw_mark(1024, 0.22, "mono", None), IMAGES / "android-icon-monochrome.png")
-    save(draw_mark(1024, 0.12, "color", None), IMAGES / "splash-icon.png")
-    save(draw_mark(64, 0.14, "color", "#F5EEDC"), IMAGES / "favicon.png")
-    save(draw_mark(1024, 0.16, "inverse", "#2E7D5B"), BRAND / "shiheng-icon-primary.png")
-    save(draw_mark(1024, 0.16, "color", "#F5EEDC"), BRAND / "shiheng-icon-light.png")
+    adaptive_scale = 0.60
+    save(draw_mark(1024, DESKTOP_SCALE, FIELD), IMAGES / "icon.png")
+    save(draw_mark(1024, adaptive_scale, None), IMAGES / "android-icon-foreground.png")
+    save(Image.new("RGBA", (1024, 1024), FIELD), IMAGES / "android-icon-background.png")
+    save(draw_mark(1024, adaptive_scale, None, monochrome=True), IMAGES / "android-icon-monochrome.png")
+    save(draw_mark(1024, DESKTOP_SCALE, None), IMAGES / "splash-icon.png")
+    save(draw_mark(64, DESKTOP_SCALE, FIELD), IMAGES / "favicon.png")
 
 
 if __name__ == "__main__":

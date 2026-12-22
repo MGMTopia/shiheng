@@ -283,6 +283,37 @@ assert.ok(sqliteFoods.search({ query: 'milk', source: 'supermarket' }).every((fo
 assert.ok(sqliteFoods.listCompositeDishes().some((food) => food.id === 'tomato-egg'), 'SQLite 应列出复合菜');
 assert.ok(sqliteFoods.listCompositeDishes().some((food) => food.id === 'prawn-fried-rice'), 'SQLite 应包含新增家常菜');
 
+{
+  const { parseMealLocally } = await import('../src/domain/local-meal.ts');
+  const { matchQuickLogFood } = await import('../src/domain/ai-match.ts');
+  for (const [text, language] of [
+    ['我中午吃了火锅和牛肉', 'zh'],
+    ['I had hot pot and some beef for lunch.', 'en'],
+    ['我中午吃了火锅，里面有100克牛肉', 'zh'],
+    ['For lunch I ate hotpot with 100 grams of beef', 'en'],
+    ['我中午吃了 hot pot 和 beef', 'zh'],
+  ]) {
+    const draft = parseMealLocally(text, language);
+    assert.equal(draft.meal, 'lunch', text);
+    assert.deepEqual(draft.items.map((item) => item.nameZh), ['火锅', '牛肉'], text);
+    if (text.includes('100')) assert.equal(draft.items[1].grams, 100, text);
+    for (const repository of [
+      sqliteFoods,
+      { search: catalog.searchCatalog, getById: (id) => foodsById[id] },
+    ]) {
+      const match = (item) => matchQuickLogFood(item, (query) => repository.search({ query, source: 'all', limit: 4 }),
+        (id) => repository.getById(id));
+      assert.deepEqual(match(draft.items[0]), { candidates: [], ingredientsNeeded: true }, '火锅未指明食材时需要确认，不能当成芝士火锅');
+      const beef = match(draft.items[1]);
+      assert.equal(beef.best?.source.dataset, 'fsanz-ausnut');
+      assert.deepEqual(beef.candidates.map((food) => food.id), ['ausnut-18101036', 'ausnut-18101040'], '牛肉应提供熟的肥瘦参考');
+    }
+  }
+  assert.equal(parseMealLocally('我中午吃了一碗牛肉火锅').items[0].nameZh, '火锅', '整碗重量不能当作牛肉重量');
+  assert.equal(parseMealLocally('I had a bowl of beef hot pot for lunch', 'en').items[0].nameZh, '火锅');
+  assert.equal(parseMealLocally('午餐吃了牛肉面').items[0].nameZh, '牛肉面', '牛肉面不能误识别成单独牛肉');
+}
+
 const customMilk = {
   ...foodsById['milk-full-cream'],
   id: 'custom-test-milk',

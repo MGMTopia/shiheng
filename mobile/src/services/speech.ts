@@ -1,10 +1,17 @@
 import { Platform } from 'react-native';
 
-type SpeechResult = { ok: true; text: string } | { ok: false; reason: 'unavailable' | 'denied' | 'cancelled' };
+type SpeechResult = { ok: true; texts: string[] } | { ok: false; reason: 'unavailable' | 'denied' | 'cancelled' };
+const MAX_TRANSCRIPTS = 3;
+
+function transcripts(values: unknown[]): SpeechResult {
+  const texts = [...new Set(values.flatMap((value) => typeof value === 'string' && value.trim() ? [value.trim()] : []))].slice(0, MAX_TRANSCRIPTS);
+  return texts.length ? { ok: true, texts } : { ok: false, reason: 'cancelled' };
+}
 
 type BrowserSpeech = {
   lang: string;
   interimResults: boolean;
+  maxAlternatives: number;
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
@@ -24,6 +31,7 @@ export async function listenOnce(language: 'zh' | 'en'): Promise<SpeechResult> {
       const recognition = new Recognition();
       recognition.lang = language === 'en' ? 'en-AU' : 'zh-CN';
       recognition.interimResults = false;
+      recognition.maxAlternatives = MAX_TRANSCRIPTS;
       let settled = false;
       const finish = (result: SpeechResult) => {
         if (settled) return;
@@ -31,8 +39,7 @@ export async function listenOnce(language: 'zh' | 'en'): Promise<SpeechResult> {
         resolve(result);
       };
       recognition.onresult = (event) => {
-        const text = event.results[0]?.[0]?.transcript?.trim() ?? '';
-        finish(text ? { ok: true, text } : { ok: false, reason: 'cancelled' });
+        finish(transcripts(Array.from(event.results[0] ?? [], (result) => result.transcript)));
       };
       recognition.onerror = (event) => {
         finish({ ok: false, reason: event.error === 'not-allowed' ? 'denied' : 'unavailable' });
@@ -53,13 +60,14 @@ export async function listenOnce(language: 'zh' | 'en'): Promise<SpeechResult> {
         extra: {
           'android.speech.extra.LANGUAGE_MODEL': 'free_form',
           'android.speech.extra.LANGUAGE': language === 'en' ? 'en-AU' : 'zh-CN',
+          'android.speech.extra.MAX_RESULTS': MAX_TRANSCRIPTS,
           'android.speech.extra.PROMPT': language === 'en' ? 'Say what you ate' : '说出你吃了什么',
         },
       });
       const extra = result.extra as { 'android.speech.extra.RESULTS'?: string[] } | undefined;
-      const text = extra?.['android.speech.extra.RESULTS']?.[0]?.trim() ?? '';
       if (result.resultCode !== IntentLauncher.ResultCode.Success) return { ok: false, reason: 'cancelled' };
-      return text ? { ok: true, text } : { ok: false, reason: 'cancelled' };
+      const values = extra?.['android.speech.extra.RESULTS'];
+      return transcripts(Array.isArray(values) ? values : []);
     } catch {
       return { ok: false, reason: 'unavailable' };
     }

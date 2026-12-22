@@ -2,14 +2,14 @@
   "expo": {
     "name": "食衡",
     "slug": "shiheng",
-    "version": "1.2.0-beta.1",
+    "version": "1.2.0-beta.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "shiheng",
     "userInterfaceStyle": "light",
     "android": {
       "package": "au.shiheng.app",
-      "versionCode": 11,
+      "versionCode": 12,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -23,7 +23,7 @@
         "android.permission.USE_FINGERPRINT"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#F5EEDC",
+        "backgroundColor": "#104F40",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -67,7 +67,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F5EEDC",
+          "backgroundColor": "#104F40",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 180
         }

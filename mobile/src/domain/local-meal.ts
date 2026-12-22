@@ -46,25 +46,31 @@ const FALLBACK_PER_100G: Nutrients = {
   energyKcal: 150, proteinG: 6, carbsG: 18, fatG: 6, fibreG: 1.5, sodiumMg: 280, saturatedFatG: 2, sugarG: 3,
 };
 
+const HOT_POT = 'hot[\\s-]*pot|shabu[\\s-]+shabu';
+
+export function isUnspecifiedHotPot(name: string): boolean {
+  return /^(?:(?:中式|川味|四川|麻辣|清汤|鸳鸯|重庆)\s*)?火锅$/.test(name.trim())
+    || new RegExp(`^(?:(?:chinese|sichuan|spicy)\\s+)?(?:${HOT_POT})$`, 'i').test(name.trim());
+}
+
 /** Split a spoken meal sentence into catalog-searchable items. No model required. */
 export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh'): AiMealResult {
-  const raw = text.trim();
-  const meal = MEAL_HINTS.find((item) => item.words.some((word) => raw.toLowerCase().includes(word)))?.meal;
-  const cleaned = language === 'en'
-    ? raw
-      .replace(/\b(breakfast|lunch|dinner|snack|supper)\b:?/gi, ' ')
-      .replace(/\b(i had|i ate|had|ate|drank|plus|for)\b/gi, ' ')
-      .trim()
-    : raw
-      .replace(/早餐|早饭|午餐|午饭|晚餐|晚饭|加餐|夜宵|早上|中午|晚上/g, ' ')
-      .replace(/我吃了|吃了|喝了|来了|加了/g, ' ')
-      .trim();
+  const raw = text.normalize('NFKC').trim();
+  const meal = MEAL_HINTS.find(({ words }) => words.some((word) => /[a-z]/.test(word)
+    ? new RegExp(`\\b${word}\\b`, 'i').test(raw) : raw.includes(word)))?.meal;
+  const cleaned = raw
+    .replace(/今天|昨天|早餐|早饭|午餐|午饭|晚餐|晚饭|加餐|夜宵|早上|中午|晚上/g, ' ')
+    .replace(/火锅(?:里面|里)?\s*(?:有|配|放了|加了|涮了|吃了)/g, '火锅，')
+    .replace(/火锅(?:里|里面)\s*(?=\S)/g, '火锅，')
+    .replace(/(?:我\s*)?(?:吃了|喝了|吃的|涮了|来了|加了)/g, ' ')
+    .replace(/\b(?:for\s+)?(?:breakfast|lunch|dinner|snack|supper)\b[:：]?/gi, ' ')
+    .replace(/\b(?:(?:I\s+)?(?:had|ate|drank)|today|yesterday)\b/gi, ' ');
   const parts = cleaned
-    .split(language === 'en' ? /[,;]|\.(?!\d)| and | with | plus /i : /[，,。；;、]|以及|还有|加上|加|和/)
-    .map((part) => part.replace(/^[的了\s]+|[的了\s]+$/g, '').trim())
-    .filter((part) => part.length >= 1);
+    .split(/[\n,:;，。；：、!?！？]|\.(?!\d)|\s+(?:and|with|plus)\s+|以及|还有|加上|加|(?<=[^\s])和(?!牛(?:\s|\d|[，,。]|$))|\s+和\s+/i)
+    .map((part) => part.replace(/^[的了\s]+|[的了\s]+$/g, '').replace(/^(?:(?:some|a bit of)\s+|(?:里面|里头)有\s*)/i, ''))
+    .filter((part) => part && !/^(and|with|plus|for|我|和|的|了)$/i.test(part));
 
-  const items = parts.slice(0, 8).map((part) => toItem(part, language));
+  const items = parts.slice(0, 8).map((part) => toItem(part));
   return {
     meal,
     summary: items.length
@@ -76,39 +82,47 @@ export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh'): Ai
   };
 }
 
-function toItem(part: string, language: 'zh' | 'en'): AiMealItem {
+function toItem(part: string): AiMealItem {
+  const language = /[\u3400-\u9fff]/.test(part) ? 'zh' : 'en';
   const portion = readPortion(part, language);
   const wholeMarker = language === 'en' ? /\b(?:whole dish|whole plate|in total)\b/gi : /整盘|整道菜|总共/g;
   const amountScope = part.search(wholeMarker) >= 0 ? 'whole' : undefined;
   const foodText = part.replace(wholeMarker, ' ').trim();
-  const name = (language === 'en'
+  const spokenName = (language === 'en'
     ? foodText
       .replace(/\b(two|2|three|3)\s+eggs\b/gi, 'eggs')
       .replace(/\b(an|a|one|1)\s+egg\b/gi, 'egg')
       .replace(/\b(\d+(?:\.\d+)?)\s*(g|grams?|ml|millilitres?|bowls?|cups?|bottles?|serves?|servings?|packs?|slices?)\b(?:\s+of)?/gi, ' ')
       .replace(/\b(half|a|an|one|two|three)\s+(bowl|cup|bottle|serve|serving|pack|slice)s?\b(?:\s+of)?/gi, ' ')
       .replace(/\b(for|of)\b\s*$/gi, '')
-      .replace(/^\s*(of|for)\s+/i, '')
+      .replace(/^\s*(of|for|a|an|the)\s+/i, '')
     : foodText
       .replace(/(\d+(?:\.\d+)?)\s*(克|g|毫升|ml|碗|杯|瓶|份|个|片)/gi, ' ')
       .replace(/半\s*(碗|杯|瓶)/g, ' ')
       .replace(/[一二两三四五六七八九十]\s*(碗|杯|瓶|份|个|片)/g, ' '))
-    .replace(/\s+/g, language === 'en' ? ' ' : '')
+    .replace(/\s+/g, ' ')
     .trim() || part;
+  const hotPotWithBeef = /^(?:火锅)?涮牛肉(?:片)?$/.test(spokenName)
+    || new RegExp(`^(?:${HOT_POT}) beef slices$`, 'i').test(spokenName);
+  const plainBeef = hotPotWithBeef || /^(?:牛肉(?:片)?|肥牛(?:片)?|beef(?: slices)?|sliced beef)$/i.test(spokenName);
+  const unspecifiedHotPot = isUnspecifiedHotPot(spokenName)
+    || /^(?:牛肉火锅|火锅牛肉)$/.test(spokenName)
+    || new RegExp(`^(?:beef (?:${HOT_POT})|(?:${HOT_POT}) beef)$`, 'i').test(spokenName);
   return {
-    nameZh: name,
-    nameEn: name,
+    nameZh: plainBeef ? (/肥牛/.test(spokenName) ? '肥牛' : '牛肉') : unspecifiedHotPot ? '火锅' : spokenName,
+    nameEn: plainBeef ? (/肥牛/.test(spokenName) ? 'Fatty beef' : 'Beef') : unspecifiedHotPot ? 'Hot pot' : spokenName,
     grams: portion.grams,
+    estimatedAmount: portion.estimated,
     amountScope,
-    liquid: portion.liquid || /奶茶|咖啡|豆浆|可乐|果汁|牛奶|拿铁|milk tea|coffee|latte|juice|cola|milk/i.test(name),
-    category: guessCategory(name),
-    searchTerms: [name],
+    liquid: portion.liquid || /奶茶|咖啡|豆浆|可乐|果汁|牛奶|拿铁|milk tea|coffee|latte|juice|cola|milk/i.test(spokenName),
+    category: guessCategory(spokenName),
+    searchTerms: [spokenName],
     per100g: FALLBACK_PER_100G,
     placeholder: true,
   };
 }
 
-function readPortion(part: string, language: 'zh' | 'en'): { grams: number; liquid: boolean } {
+function readPortion(part: string, language: 'zh' | 'en'): { grams: number; liquid: boolean; estimated?: true } {
   if (language === 'en') {
     if (/\b(a|one|1)\s+cup\b/i.test(part) && /milk tea|pearl|bubble/i.test(part)) return { grams: 500, liquid: true };
     if (/\b(a|one|1)\s+bowl\b/i.test(part) && /noodle|soup|congee|pho/i.test(part) && !/rice/i.test(part)) return { grams: 450, liquid: false };
@@ -122,7 +136,7 @@ function readPortion(part: string, language: 'zh' | 'en'): { grams: number; liqu
     if (/\brice\b/i.test(part)) return { grams: 180, liquid: false };
     if (/milk tea|bubble tea/i.test(part)) return { grams: 500, liquid: true };
     if (/coffee|latte|soy milk|milk\b/i.test(part)) return { grams: 300, liquid: true };
-    return { grams: 150, liquid: false };
+    return { grams: 150, liquid: false, estimated: true };
   }
   if (/(?:一|1)\s*杯/.test(part) && /奶茶|果茶|珍珠/.test(part)) return { grams: 500, liquid: true };
   if (/(?:一|1)\s*碗/.test(part) && /面|粉|汤|粥/.test(part) && !/米饭/.test(part)) return { grams: 450, liquid: false };
@@ -136,7 +150,7 @@ function readPortion(part: string, language: 'zh' | 'en'): { grams: number; liqu
   if (/米饭|饭/.test(part)) return { grams: 180, liquid: false };
   if (/奶茶|果茶/.test(part)) return { grams: 500, liquid: true };
   if (/咖啡|拿铁|豆浆|牛奶/.test(part)) return { grams: 300, liquid: true };
-  return { grams: 150, liquid: false };
+  return { grams: 150, liquid: false, estimated: true };
 }
 
 function guessCategory(name: string): FoodCategory {
