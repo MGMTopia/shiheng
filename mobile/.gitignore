@@ -13,6 +13,7 @@ expo-env.d.ts
 .kotlin/
 /android
 /ios
+/modules/*/android/build/
 /release
 /tmp-apk
 /credentials/

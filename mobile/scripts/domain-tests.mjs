@@ -341,6 +341,86 @@ assert.ok(sqliteFoods.listCompositeDishes().some((food) => food.id === 'prawn-fr
   assert.deepEqual(parseMealLocally('火锅牛肉羊肉自创配菜').items.map((item) => item.nameZh), ['火锅', '牛肉', '羊肉', '自创配菜']);
 }
 
+{
+  const { readMealText } = await import('../src/domain/system-meal.ts');
+  const { matchQuickLogFood } = await import('../src/domain/ai-match.ts');
+  const { quickLogPortion } = await import('../src/domain/quick-log.ts');
+  const match = (item) => matchQuickLogFood(item, (query) => sqliteFoods.search({ query, source: 'all', limit: 4 }),
+    (id) => sqliteFoods.getById(id));
+  const item = (heard, zh, en, mass = null, scope = 'personal') => ({ heard, zh, en, mass, scope });
+  const system = (meal, items) => async () => ({ status: 'ready', text: JSON.stringify({ meal, items }) });
+
+  // Synthetic transcripts and model responses, with the same catalog used by Android.
+  const hotPot = '晚饭涮了火锅牛肉75克鸡肉40克毛肚不要蘸料';
+  const hotPotDraft = await readMealText(hotPot, 'zh', async (prompt) => {
+    assert.ok(prompt.includes(JSON.stringify(hotPot)));
+    return system('dinner', [item('牛肉75克', '牛肉', 'Beef', 75), item('鸡肉40克', '鸡肉', 'Chicken', 40), item('毛肚', '毛肚', 'Tripe')])();
+  });
+  assert.equal(hotPotDraft.source, 'system');
+  assert.deepEqual(hotPotDraft.result.items.map((food) => match(food).best?.id), ['ausnut-18101036', 'ausnut-18301038', 'ausnut-18403008']);
+  assert.deepEqual(hotPotDraft.result.items.map(({ grams, estimatedAmount }) => [grams, Boolean(estimatedAmount)]), [[75, false], [40, false], [150, true]]);
+
+  const takeaway = await readMealText('I skipped the chips. Lunch was 125 g beef noodles and a boiled egg.', 'en',
+    system('lunch', [item('125 g beef noodles', '牛肉面', 'Beef noodles', 125), item('a boiled egg', '水煮蛋', 'Boiled egg')]));
+  assert.equal(takeaway.source, 'system');
+  assert.deepEqual(takeaway.result.items.map(({ nameEn, grams }) => [nameEn, grams]), [['Beef noodles', 125], ['Boiled egg', 150]]);
+  assert.notEqual(match(takeaway.result.items[0]).best?.id, 'ausnut-18101036', '牛肉面不可当成单独的牛肉');
+  assert.ok(match(takeaway.result.items[1]).best);
+
+  const family = await readMealText('晚餐整盘番茄炒蛋240克，四个人分，我另吃了85克白米饭。', 'zh',
+    system('dinner', [item('整盘番茄炒蛋240克', '番茄炒蛋', 'Tomato and egg stir-fry', 240, 'whole'), item('85克白米饭', '白米饭', 'Cooked white rice', 85)]));
+  const [sharedDish, personalRice] = family.result.items;
+  assert.equal(sharedDish.amountScope, 'whole');
+  assert.equal(personalRice.amountScope, 'personal');
+  assert.deepEqual(family.result.items.map((food, index) => {
+    const chosen = match(food).best;
+    assert.ok(chosen);
+    const record = quickLogPortion(chosen, food.grams, index === 0 ? 0.25 : 1, 4);
+    return record.servings * chosen.servingGrams * record.portionShare;
+  }), [60, 85]);
+
+  const drink = await readMealText('For brekkie I drank 180 mL full cream milk, plus a small apple.', 'en',
+    system('breakfast', [item('180 mL full cream milk', '全脂牛奶', 'Full cream milk', 180), item('a small apple', '苹果', 'Apple', 42)]));
+  assert.equal(drink.result.meal, 'breakfast');
+  assert.equal(drink.result.items[0].liquid, true);
+  assert.equal(drink.result.items[0].grams, 180);
+  assert.equal(drink.result.items[1].estimatedAmount, true, '没有明说的克数不可当成实测');
+
+  const unknown = await readMealText('夜宵只吃了朋友做的星云莓冻。', 'zh',
+    system('snack', [{ ...item('星云莓冻', '星云莓冻', 'Nebula berry jelly'), per100g: { energyKcal: 850 } }]));
+  assert.equal(unknown.source, 'system');
+  assert.equal(match(unknown.result.items[0]).best, undefined);
+  assert.equal(unknown.result.items[0].placeholder, true);
+  assert.equal(unknown.result.items[0].per100g.energyKcal, 0, '系统模型返回的营养数值不可进入草稿');
+
+  const nothing = await readMealText('I planned a sausage roll for breakfast but ended up skipping breakfast altogether.', 'en', system('breakfast', []));
+  assert.equal(nothing.source, 'system');
+  assert.deepEqual(nothing.result.items, []);
+
+  const legacy = await readMealText('午饭100克白米饭，水煮蛋一个。', 'zh');
+  assert.equal(legacy.source, 'offline');
+  assert.equal(legacy.status, 'unavailable');
+  assert.equal(legacy.result.items[0].grams, 100);
+
+  const flight = await readMealText('Dinner on the plane: 90 g chicken, 110 g rice.', 'en', async () => ({ status: 'downloadable' }));
+  assert.equal(flight.source, 'offline');
+  assert.equal(flight.status, 'downloadable');
+  assert.deepEqual(flight.result.items.slice(-2).map(({ grams }) => grams), [90, 110]);
+  assert.equal(match(flight.result.items[0]).best, undefined, '离线回退中的地点短语不可匹配到食物');
+
+  const corrupt = await readMealText('午饭160克牛肉加35克硬豆腐', 'zh', system('lunch', [item('卤蛋', '卤蛋', 'Braised egg')]));
+  assert.equal(corrupt.source, 'offline', '模型输出与原话对不上时应离线回退');
+  assert.equal(corrupt.status, 'failed');
+  assert.deepEqual(corrupt.result.items.map(({ grams }) => grams), [160, 35]);
+
+  const expired = await readMealText('Snack: 27 grams of almonds and 160 ml milk.', 'en', async () => { throw Error('inference timed out'); });
+  assert.equal(expired.source, 'offline');
+  assert.equal(expired.status, 'failed');
+  assert.deepEqual(expired.result.items.map(({ grams }) => grams), [27, 160]);
+
+  console.log('System meal regression: 10 new Chinese and English transcripts passed with simulated model responses and the bundled SQLite catalog');
+}
+
 const customMilk = {
   ...foodsById['milk-full-cream'],
   id: 'custom-test-milk',

@@ -7,17 +7,18 @@ import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { aiSource, draftFromAiItem, matchQuickLogFood } from '@/domain/ai-match';
 import { mealParsePrompt, mealParseSystem, normalizeMealResult, type AiMealItem } from '@/domain/ai-schema';
-import { isUnspecifiedHotPot, parseMealLocally } from '@/domain/local-meal';
-import { findMealIngredient } from '@/domain/meal-ingredients';
+import { parseMealLocally } from '@/domain/local-meal';
 import { displayFoodName, entryIntake, foodSupportsOilLevel, formatEnergy, formatNumber, localDateKey, servingMassUnit, suggestedMealSlot } from '@/domain/nutrition';
 import { quickLogPortion } from '@/domain/quick-log';
 import { localizedShortSource } from '@/domain/source-copy';
+import { readMealText } from '@/domain/system-meal';
 import { AiError, askAiJson } from '@/services/ai-client';
 import { aiConfigured, useAiSettings } from '@/services/ai-settings';
 import { pickPhoto, type PickedPhoto } from '@/services/photo';
 import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile } from '@/store/nutrition-store';
 import { listenOnce } from '@/services/speech';
+import { systemMealModel } from '@/services/system-meal-model';
 import type { Food, MealType, OilLevel } from '@/types/nutrition';
 import type { MessageKey } from '@/i18n/messages';
 
@@ -57,8 +58,7 @@ export default function QuickLogScreen() {
   const { t, language, locale } = useI18n();
   const copy = language === 'en' ? {
     title: 'Log a meal',
-    subtitleReady: 'Describe what you ate, or take a photo. Results are estimates and can be edited before logging.',
-    subtitleLocal: 'Say or type foods and check the matches. This works without an AI key.',
+    subtitle: 'Say or type what you ate, then check the foods and portions before logging.',
     placeholder: 'e.g. lunch: a serve of beef noodles, a tea egg, and half a bottle of cola',
     removePhoto: 'Remove photo',
     takePhoto: 'Photo',
@@ -67,12 +67,21 @@ export default function QuickLogScreen() {
     analyse: 'Read',
     hintReady: 'Tip: the microphone on the phone keyboard can dictate this.',
     hintLocal: 'You can also use keyboard dictation.',
-    setupModel: 'Set up optional AI for photos',
+    setupModel: 'Set up a custom model (optional)',
+    useCustomModel: 'Read with my custom model',
+    customDisclosure: 'This button sends the current text and any attached photo to your configured provider.',
+    systemSummary: 'Read by the Android system model. Nutrition comes from your food library.',
+    systemFallback: 'System model unavailable for this meal. The offline reader was used.',
+    enableSystem: 'Download Android meal model',
+    downloadDisclosure: 'Android downloads the model. Meal text stays on this device.',
+    downloading: 'Android model downloading. You can keep logging offline.',
+    downloaded: 'Android model ready. Tap Read to try it.',
+    downloadFailed: 'The Android model could not be downloaded. You can keep logging offline.',
     cameraFail: 'Could not open the camera.',
     photoProcess: 'The photo could not be processed. Try another one.',
     noItems: 'No foods were recognised. Try different wording or a clearer photo.',
-    needInput: 'Say what you ate, or take a photo.',
-    localFallback: 'The model did not connect, so the meal was split on this device. Only catalog values are used; unmatched items need you to pick a food.',
+    needInput: 'Say or type what you ate.',
+    localFallback: 'The custom model did not respond. The offline reader was used.',
     readFail: 'Could not read this meal.',
     catalogPick: (name: string) => `Using catalog: ${name}`,
     pickClosest: 'Nothing in the library is an exact match. Tap the closest food below.',
@@ -94,14 +103,12 @@ export default function QuickLogScreen() {
     fat: 'Fat',
     aiChip: 'AI estimate',
     mealTotal: 'My meal total',
-    waiting: (count: number) => `${count} ${count === 1 ? 'item still needs' : 'items still need'} a matching food and will not be logged. Without a model, this device does not invent numbers.`,
+    waiting: (count: number) => `${count} ${count === 1 ? 'item still needs' : 'items still need'} a matching food and will not be logged.`,
     logMeal: (meal: string, count: number) => `Add to ${meal} (${count} ${count === 1 ? 'item' : 'items'})`,
     localSummary: (count: number) => `Split on this device into ${count} ${count === 1 ? 'item' : 'items'}. Nutrition uses catalog values only.`,
-    englishPrompt: 'Please write the summary and food names in English. Keep structured fields unchanged.',
   } : {
     title: '记一餐',
-    subtitleReady: '像发微信一样说吃了什么，或拍一张。结果是估算，记入前可以改。',
-    subtitleLocal: '说出或打出食材，确认匹配后记入。无需配置 AI。',
+    subtitle: '说出或打出吃了什么，核对食物和份量后记入。',
     placeholder: '例如：午饭一份牛肉面，加了个卤蛋，喝了半瓶可乐',
     removePhoto: '移除照片',
     takePhoto: '拍照',
@@ -110,12 +117,21 @@ export default function QuickLogScreen() {
     analyse: '识别',
     hintReady: '提示：手机键盘上的麦克风可以直接语音输入。',
     hintLocal: '也可以用手机键盘听写。',
-    setupModel: '设置拍照识别（可选）',
+    setupModel: '设置自定义模型（可选）',
+    useCustomModel: '用我的自定义模型识别',
+    customDisclosure: '点击此按钮会把当前文字和所选照片发给你配置的服务商。',
+    systemSummary: '已用 Android 系统模型识别。营养数值来自食物库。',
+    systemFallback: '这次未能使用安卓系统模型，已用离线识别。',
+    enableSystem: '下载安卓记餐模型',
+    downloadDisclosure: '安卓系统负责下载模型，记餐文字留在手机上。',
+    downloading: '安卓模型下载中，可以继续离线记餐。',
+    downloaded: '安卓模型已就绪，点「识别」即可使用。',
+    downloadFailed: '安卓模型下载失败，可以继续离线记餐。',
     cameraFail: '无法打开相机。',
     photoProcess: '照片处理失败，请换一张再试。',
     noItems: '没有识别出食物，换个说法或拍清楚一点再试。',
-    needInput: '说一句吃了什么，或者拍一张照片。',
-    localFallback: '模型没接通，已改用本机拆句：只用食物库的数值，对不上的项需要你选。',
+    needInput: '请说出或打出吃了什么。',
+    localFallback: '自定义模型未响应，已用离线识别。',
     readFail: '识别失败。',
     catalogPick: (name: string) => `用库里的：${name}`,
     pickClosest: '库里没有完全对上的，点下面选一个最接近的',
@@ -137,16 +153,16 @@ export default function QuickLogScreen() {
     fat: '脂肪',
     aiChip: 'AI 估算',
     mealTotal: '我这一餐合计',
-    waiting: (count: number) => `还有 ${count} 项没选对应的食物，不会记入。没接模型时本机不瞎估数。`,
+    waiting: (count: number) => `还有 ${count} 项没选对应的食物，不会记入。`,
     logMeal: (meal: string, count: number) => `记入${meal}（${count} 项）`,
     localSummary: (count: number) => `本机拆成 ${count} 项，营养只用食物库的数值。`,
-    englishPrompt: '',
   };
   const examples = language === 'en' ? EXAMPLES_EN : EXAMPLES_ZH;
   const [text, setText] = useState(typeof params.text === 'string' ? params.text : '');
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [systemStatus, setSystemStatus] = useState<'downloadable' | 'downloading' | 'downloaded' | 'download-failed'>();
   const [summary, setSummary] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [pickerKey, setPickerKey] = useState('');
@@ -158,6 +174,7 @@ export default function QuickLogScreen() {
   const [voiceLanguage, setVoiceLanguage] = useState<typeof language>();
   const [speechTexts, setSpeechTexts] = useState<string[]>([]);
   const listeningRef = useRef(false);
+  const readingRef = useRef(false);
   const saved = useRef(false);
   const autoPhoto = useRef(params.mode === 'photo');
   const targetDateLabel = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', weekday: 'short' }).format(new Date(`${mealDate}T12:00:00`));
@@ -192,62 +209,83 @@ export default function QuickLogScreen() {
   };
   const pickerMatches = pickerKey && pickerQuery.trim() ? searchCatalog(pickerQuery.trim()) : [];
 
-  const applyResult = (result: ReturnType<typeof normalizeMealResult>, targetDate: string) => {
+  const applyResult = (result: ReturnType<typeof normalizeMealResult>, targetDate: string, source: 'system' | 'offline' | 'custom') => {
     if (!result.items.length) {
       setError(copy.noItems);
       return;
     }
     setMealDate(targetDate);
     if (result.meal) setMeal(result.meal);
-    const localSummary = result.summary?.match(/^本机拆成 (\d+) 项/);
-    setSummary(localSummary ? copy.localSummary(Number(localSummary[1])) : (result.summary ?? ''));
+    setSummary(source === 'system' ? copy.systemSummary : source === 'offline' ? copy.localSummary(result.items.length) : (result.summary ?? ''));
     setRows(result.items.map((item, index) => {
       const match = matchQuickLogFood(item, searchCatalog, (id) => foods.getById(id, customFoods));
-      // Without a model there is no real estimate, so a placeholder row needs a catalog pick:
-      // take a candidate whose name clearly contains what was said, otherwise wait for the user.
-      const close = item.placeholder && !match.best && !match.uncertainTranscript
+      const close = source === 'offline' && !match.best && !match.uncertainTranscript
         ? match.candidates.find((food) => displayFoodName(food).includes(item.nameZh) || displayFoodName(food, language).includes(item.nameEn || item.nameZh))
         : undefined;
       const pick = match.best ?? close;
       return {
-        key: `${index}-${item.nameZh}`, item, grams: item.grams, choice: pick?.id ?? 'ai', candidates: match.candidates,
+        key: `${index}-${item.nameZh}`, item, grams: source === 'system' && item.estimatedAmount && pick ? pick.servingGrams : item.grams,
+        choice: pick?.id ?? 'ai', candidates: match.candidates,
         included: true, oilLevel: 'normal', portionShare: 1, amountScope: item.amountScope,
         reference: match.reference, ingredientsNeeded: match.ingredientsNeeded, uncertainTranscript: match.uncertainTranscript,
       };
     }));
   };
 
-  const analyse = async () => {
-    if (!text.trim() && !photo) {
+  const analyse = async (source: 'default' | 'custom') => {
+    if (readingRef.current || listeningRef.current) return;
+    const transcript = text.trim();
+    if (!transcript && !(source === 'custom' && photo)) {
       setError(copy.needInput);
       return;
     }
+    if (source === 'custom' && !ready) return;
+    readingRef.current = true;
     setBusy(true);
     setError('');
     setRows([]);
     setPickerKey('');
     setPickerQuery('');
     const targetDate = dateKey ?? localDateKey();
-    const local = !photo && text.trim() ? parseMealLocally(text, language) : undefined;
     try {
-      if (local && (!ready || local.items.some((item) => isUnspecifiedHotPot(item.nameZh))
-        || (local.items.length > 0 && local.items.every((item) => findMealIngredient(item.nameZh)?.references)))) {
-        applyResult(local, targetDate);
+      if (source === 'default') {
+        const model = systemMealModel;
+        const draft = await readMealText(transcript, language, model ? (prompt) => model.read(prompt) : undefined);
+        applyResult(draft.result, targetDate, draft.source);
+        if (draft.source === 'system') setSystemStatus(undefined);
+        else if (draft.status === 'downloadable' || draft.status === 'downloading') setSystemStatus(draft.status);
+        else if (draft.status === 'failed') setError(copy.systemFallback);
         return;
       }
-      const prompt = mealParsePrompt(text, Boolean(photo), language);
+      const prompt = mealParsePrompt(transcript, Boolean(photo), language);
       const raw = await askAiJson({ system: mealParseSystem(language), user: prompt, imageBase64: photo?.base64, language });
       const result = normalizeMealResult(raw);
-      applyResult(!result.items.length && local ? local : result, targetDate);
+      if (!result.items.length && transcript && !photo) {
+        applyResult(parseMealLocally(transcript, language), targetDate, 'offline');
+      } else {
+        applyResult(result, targetDate, 'custom');
+      }
     } catch (problem) {
-      if (local) {
-        applyResult(local, targetDate);
+      if (source === 'custom' && transcript && !photo) {
+        applyResult(parseMealLocally(transcript, language), targetDate, 'offline');
         setError(copy.localFallback);
         return;
       }
       setError(localizeCaught(problem, language, t, copy.readFail, copy.photoProcess));
     } finally {
+      readingRef.current = false;
       setBusy(false);
+    }
+  };
+
+  const downloadSystemModel = async () => {
+    if (!systemMealModel || systemStatus !== 'downloadable') return;
+    setSystemStatus('downloading');
+    try {
+      const status = await systemMealModel.download();
+      setSystemStatus(status === 'available' ? 'downloaded' : status === 'downloading' ? 'downloading' : 'download-failed');
+    } catch {
+      setSystemStatus('download-failed');
     }
   };
 
@@ -308,7 +346,7 @@ export default function QuickLogScreen() {
   return <Screen>
     <View>
       <Text style={styles.title}>{copy.title}</Text>
-      <Text style={styles.subtitle}>{ready ? copy.subtitleReady : copy.subtitleLocal}</Text>
+      <Text style={styles.subtitle}>{copy.subtitle}</Text>
     </View>
 
     <Card style={styles.gap}>
@@ -329,13 +367,13 @@ export default function QuickLogScreen() {
       </View> : null}
       {photo ? <View style={styles.photoRow}>
         <Image source={{ uri: photo.uri }} style={styles.photo} resizeMode="cover" />
-        <Pressable onPress={() => setPhoto(null)}><Text style={styles.link}>{copy.removePhoto}</Text></Pressable>
+        <Pressable onPress={() => setPhoto(null)} disabled={busy}><Text style={styles.link}>{copy.removePhoto}</Text></Pressable>
       </View> : null}
       <View style={styles.actions}>
         <Pressable accessibilityRole="button" onPress={() => { void listen(); }} disabled={listening || busy} style={styles.iconButton}><Icon name="sparkle" color={colors.brand} size={20} /><Text style={styles.iconText}>{t('voiceListen')}</Text></Pressable>
-        <Pressable onPress={() => { void takePhoto('camera'); }} style={styles.iconButton}><Icon name="camera" color={colors.brand} size={20} /><Text style={styles.iconText}>{copy.takePhoto}</Text></Pressable>
-        <Pressable onPress={() => { void takePhoto('library'); }} style={styles.iconButton}><Icon name="book" color={colors.brand} size={20} /><Text style={styles.iconText}>{copy.library}</Text></Pressable>
-        <Pressable onPress={() => { void analyse(); }} disabled={busy || listening} style={[styles.go, busy && styles.disabled]}>
+        {ready ? <Pressable onPress={() => { void takePhoto('camera'); }} disabled={busy || listening} style={styles.iconButton}><Icon name="camera" color={colors.brand} size={20} /><Text style={styles.iconText}>{copy.takePhoto}</Text></Pressable> : null}
+        {ready ? <Pressable onPress={() => { void takePhoto('library'); }} disabled={busy || listening} style={styles.iconButton}><Icon name="book" color={colors.brand} size={20} /><Text style={styles.iconText}>{copy.library}</Text></Pressable> : null}
+        <Pressable accessibilityRole="button" onPress={() => { void analyse('default'); }} disabled={busy || listening || (!text.trim() && Boolean(photo))} style={[styles.go, busy && styles.disabled]}>
           {busy ? <ActivityIndicator color={colors.white} /> : <Icon name="sparkle" color={colors.white} size={18} />}
           <Text style={styles.goText}>{busy ? copy.analysing : copy.analyse}</Text>
         </Pressable>
@@ -347,7 +385,14 @@ export default function QuickLogScreen() {
       </View>
       <Text style={styles.hint}>{t('voicePrivacy')}</Text>
       <Text style={styles.hint}>{ready ? copy.hintReady : copy.hintLocal}</Text>
-      {!ready ? <SecondaryButton label={copy.setupModel} onPress={() => router.push('/ai-settings')} /> : null}
+      {systemStatus === 'downloadable' ? <>
+        <Text style={styles.hint}>{copy.downloadDisclosure}</Text>
+        <SecondaryButton label={copy.enableSystem} onPress={() => { void downloadSystemModel(); }} disabled={busy || listening} />
+      </> : systemStatus ? <Text style={styles.hint}>{systemStatus === 'downloaded' ? copy.downloaded : systemStatus === 'downloading' ? copy.downloading : copy.downloadFailed}</Text> : null}
+      {ready ? <>
+        <Text style={styles.hint}>{copy.customDisclosure}</Text>
+        <SecondaryButton label={copy.useCustomModel} onPress={() => { void analyse('custom'); }} disabled={busy || listening || (!text.trim() && !photo)} />
+      </> : <SecondaryButton label={copy.setupModel} onPress={() => router.push('/ai-settings')} />}
     </Card>
 
     {error ? <Notice tone="error">{error}</Notice> : null}
