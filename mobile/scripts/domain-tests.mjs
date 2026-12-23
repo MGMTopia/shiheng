@@ -26,8 +26,10 @@ const tomatoEgg = foodsById['tomato-egg'];
 assert.ok(tomatoEgg, '番茄炒蛋样例应存在');
 
 const serving = nutrition.nutrientsForServing(tomatoEgg, 1.5);
-closeTo(serving.energyKcal, 393.75, '份量能量计算');
-closeTo(serving.proteinG, 20.25, '份量蛋白质计算');
+// Dish values come from its composition, so check the serving maths rather than a pinned number.
+const servingFactor = tomatoEgg.servingGrams * 1.5 / 100;
+closeTo(serving.energyKcal, tomatoEgg.nutrientsPer100g.energyKcal * servingFactor, '份量能量计算');
+closeTo(serving.proteinG, tomatoEgg.nutrientsPer100g.proteinG * servingFactor, '份量蛋白质计算');
 
 const combined = nutrition.addNutrients(nutrition.emptyNutrients(), serving);
 assert.deepEqual(combined, serving, '空营养值相加不应改变结果');
@@ -236,6 +238,19 @@ for (const [id, composition] of Object.entries(compositions.dishCompositions)) {
   }
   const estimate = nutrition.compositionEstimate(foodsById[id], foodsById);
   assert.ok(estimate && estimate.wholeDish.energyKcal > 0, `${id} 应能按食材估算`);
+  const logged = foodsById[id].nutrientsPer100g;
+  // One estimate per dish: what goes into the diary is what the ingredient breakdown adds up to.
+  assert.ok(Math.abs(logged.energyKcal - estimate.per100g.energyKcal) <= 1, `${id} 入账能量应等于按食材估算（${logged.energyKcal} vs ${estimate.per100g.energyKcal}）`);
+  assert.ok(Math.abs((logged.sodiumMg ?? 0) - (estimate.per100g.sodiumMg ?? 0)) <= 1, `${id} 入账钠应等于按食材估算`);
+  assert.ok(Math.abs((logged.fatG ?? 0) - (estimate.per100g.fatG ?? 0)) <= 0.1, `${id} 入账脂肪应等于按食材估算`);
+  // Plausibility bands for cooked dishes per 100 g; a value outside one is usually a wrong ingredient or yield.
+  assert.ok(logged.energyKcal >= 20 && logged.energyKcal <= 450, `${id} 每 100 g 能量 ${logged.energyKcal} 超出家常菜合理范围`);
+  const sweetOrWestern = ['yoghurt-oats', 'mango-yoghurt', 'banana-oats', 'chicken-salad', 'avocado-toast', 'tuna-sandwich', 'cheese-toast'];
+  if (!sweetOrWestern.includes(id)) {
+    assert.ok((logged.sodiumMg ?? 0) >= 100 && (logged.sodiumMg ?? 0) <= 800, `${id} 每 100 g 钠 ${logged.sodiumMg} mg 超出咸味家常菜合理范围`);
+    assert.ok(composition.ingredients.some((item) => ['ausnut-31301002', 'soy-sauce', 'oyster-sauce', 'ausnut-25201008', 'chilli-sauce', 'ausnut-18603005', 'canned-tuna', 'ausnut-12402005'].includes(item.foodId)), `${id} 是咸味菜，构成里应有盐或咸味调料`);
+  }
+  assert.ok(composition.ingredients.every((item) => item.foodId !== 'chilli-sauce' || !/豆瓣|黄豆酱|辣椒油|咖喱/.test(item.label ?? '')), `${id} 豆瓣酱、辣椒油、咖喱块不应再用辣椒酱代替`);
 }
 
 assert.ok(recipes.starterRecipes.every((recipe) => recipe.items.length >= 2), '套餐应包含不止一道菜');
