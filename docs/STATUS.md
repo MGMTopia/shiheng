@@ -137,6 +137,12 @@ Chromium 通过 10 个原有端到端回归，以及 2 个新场景。已配置�
 
 **下馆子地图无响应。** 用公开测试坐标（阿德莱德 CBD）实测：overpass-api.de 可用（1–4 秒），对安卓默认请求标识返回 406；overpass.kumi.systems 与 overpass.private.coffee 返回服务器内部错误页；maps.mail.ru 一次 12 秒成功、一次 504。原实现依次等每个端点 6 秒，主服务稍慢就会连同两个坏镜像一起失败，最长近 30 秒才提示。改为先请求主服务，2 秒后并行请求镜像，首个有效结果胜出并取消其余请求，总上限 15 秒，查询超时放宽到 10 秒。`tests/nearby.test.ts` 覆盖主服务卡住由镜像接上、全部失败 15 秒内提示、错误页不算结果。真机网络下的实际耗时未测。
 
+### 2026-12-23 1.2.0-beta.6 本机候选包
+
+`6affc28` 构建，含宁可多不漏拆句与地图竞速修复。`mobile/release/shiheng-1.2.0-beta.6-closed-trial.apk`，66,862,484 字节，SHA-256 `2d22f659c893bd8363bad78be27d698bfb8f0763ebb7ca5ad1fae0c2101059ed`，versionCode 16，仅 arm64-v8a，minSdk 24。apksigner 验签通过，证书 SHA-256 `ac260d4c…cda88` 与 1.1.4、1.1.5、beta.4、beta.5 相同；权限与 beta.5 相同；内置食物库与源码逐字节一致。未发布到 GitHub。
+
+负责人用 vivo X80（V2183A，Android 16）测试，该机此前未装食衡，测的是全新安装而非覆盖升级。`adb install` 被 vivo 拒绝（INSTALL_FAILED_ABORTED，需另开「USB 安装」），改为推送到手机下载目录，手机端哈希一致，由负责人手动安装。结果待记录，不计入 Find X8 Ultra 验收。
+
 ### 2026-12-23 小模型拆句对比（电脑，Web 技术栈）
 
 为评估「App 自带手机本地模型」方案，用 transformers.js 4.3.2 在 Windows CPU 上运行 ONNX int8 模型，接入 App 自己的 `readMealText`（同一提示词、校验和离线回退），对比 26 句金标准。另试一版带示例的短提示词。模型存 `experiments/local-model/models/`，不入库。
