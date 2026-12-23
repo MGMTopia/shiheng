@@ -69,9 +69,9 @@ export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh', cat
     .replace(/今天|昨天|早餐|早饭|午餐|午饭|晚餐|晚饭|加餐|夜宵|早上|中午|晚上/g, ' ')
     .replace(/火锅(?:里面|里)?\s*(?:有|配|放了|加了|涮了|吃了)/g, '火锅，')
     .replace(/火锅(?:里面|里)\s*(?=\S)/g, '火锅，')
-    .replace(/(?:我\s*)?(?:吃了|喝了|吃的|涮了|来了|加了)/g, ' ')
+    .replace(/(?:我\s*)?(?:吃了|喝了|吃的|涮了|来了|加了|整了|搞了|弄了)/g, ' ')
     .replace(/\b(?:for\s+)?(?:breakfast|lunch|dinner|snack|supper)\b[:：]?/gi, ' ')
-    .replace(/\b(?:(?:I\s+)?(?:had|ate|drank)|today|yesterday)\b/gi, ' ');
+    .replace(/\b(?:(?:I\s+)?(?:had|ate|drank|grabbed|ordered|snacked on|smashed|got myself)|today|yesterday)\b/gi, ' ');
   const parts = cleaned
     .split(/[\n,:;，。；：、!?！？]|\.(?!\d)|\s+(?:and|with|plus)\s+|以及|还有|外加|加上|加|(?<=[^\s])和(?!牛(?:\s|\d|[，,。]|$))|\s+和\s+/i)
     .map((part) => part.replace(/^[的了\s]+|[的了\s]+$/g, '')
@@ -98,6 +98,12 @@ function startsWithFoodName(rest: string, catalogTerms: readonly string[]): bool
   return catalogTerms.some((term) => term.length >= 2 && lower.startsWith(term.toLowerCase()))
     || splitMealIngredientList(rest, catalogTerms).length > 1
     || Boolean(findMealIngredient(rest.match(/^\S{2,4}/)?.[0] ?? ''));
+}
+
+/** One confirm-screen item from text the user merged or split by hand. It is never split again. */
+export function mealItemFromText(text: string): AiMealItem | undefined {
+  const part = text.normalize('NFKC').trim();
+  return part ? toItem(part) : undefined;
 }
 
 function toItem(part: string): AiMealItem {

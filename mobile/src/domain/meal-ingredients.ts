@@ -99,11 +99,11 @@ const FILLING = /^(?:ham|tuna|salmon|cheese|bacon|turkey|fish|veg(?:gie|etable)?
 const joinsNext = (name: string) => Boolean(findMealIngredient(name) || FILLING.test(name.trim()));
 
 // Words that are not food: verbs, pronouns, particles, places and vague amounts. Dropped between foods.
-const ZH_FILLER = /[一二两三四五六七八九十几\d]*个?人分|分着吃|一起吃|下午茶|孩子|小孩|朋友|老公|老婆|妈妈|爸爸|他们|她们|我们|我|你|他|她|吃了|喝了|吃|喝|点了|买了|叫了|打了|来了|还有|然后|另外|外加|再加|加了|加|和|跟|与|以及|就是|大概|大约|左右|一些|一点|一下|十几|几|多|嗯|那个|这个|食堂|外卖|今天|昨天|只|就|还|也|又|再|了|的|个|吧|呢|啊|吗|点/g;
+const ZH_FILLER = /[一二两三四五六七八九十几\d]*个?人分|分着吃|一起吃|下午茶|孩子|小孩|朋友|老公|老婆|妈妈|爸爸|他们|她们|我们|我|你|他|她|吃了|喝了|吃|喝|点了|买了|叫了|打了|来了|整了|搞了|弄了|随便|顺便|垫了垫|垫了|一顿|还有|然后|另外|外加|再加|加了|加|和|跟|与|以及|就是|大概|大约|左右|一些|一点|一下|十几|几|多|嗯|那个|这个|食堂|外卖|今天|昨天|只|就|还|也|又|再|了|的|个|吧|呢|啊|吗|点/g;
 const ZH_COUNT = /(?:\d+(?:\.\d+)?\s*(?:毫升|克|ml|g)|[一二两俩三四五六七八九十半\d]+\s*[碗杯盘份块片瓶罐袋包根条个只串两]|俩)/i;
 const ZH_UNIT = /^[碗杯盘份块片瓶罐袋包根条个只串]$/;
 const EN_QUANTITY = /^(?:a|an|one|two|three|four|five|half|\d+(?:\.\d+)?(?:g|ml)?|g|grams?|ml|millilitres?|bowls?|cups?|bottles?|slices?|serves?|servings?|packs?|glass(?:es)?|cans?|pieces?|of)$/i;
-const EN_FILLER = /^(?:brekkie|brunch|arvo|tea-time|going|gonna|get|got|but|just|then|was|were|ended|up|having|there|some|really|maybe|about|around|a|an|the|some|of|and|with|plus|then|also|had|have|ate|eat|drank|drink|got|i|my|me|was|were|is|for|to|just|bit|handful|piece|pieces|cup|cups|bowl|bowls|plate|large|small|medium|size|serve|serving|pack|bottle|can|glass|slice|slices|one|two|three|half|lots|lot|little)$/i;
+const EN_FILLER = /^(?:grabbed|grab|ordered|snacked|smashed|devoured|myself|couple|few|kinda|sorta|like|yummy|brekkie|brunch|arvo|tea-time|going|gonna|get|got|but|just|then|was|were|ended|up|having|there|some|really|maybe|about|around|a|an|the|some|of|and|with|plus|then|also|had|have|ate|eat|drank|drink|got|i|my|me|was|were|is|for|to|just|bit|handful|piece|pieces|cup|cups|bowl|bowls|plate|large|small|medium|size|serve|serving|pack|bottle|can|glass|slice|slices|one|two|three|half|lots|lot|little)$/i;
 
 // One cooking verb between two foods. After a raw ingredient it makes one dish (番茄炒鸡蛋); after a
 // ready food it starts the next dish (蛋糕 + 炒鸡蛋).
@@ -217,6 +217,9 @@ export function splitMealIngredientList(phrase: string, catalogTerms: readonly s
   // "一碗牛肉火锅" / "a bowl of beef hot pot" is one hot pot, not beef plus hot pot.
   const beefHotPot = phrase.match(/牛肉火锅|火锅牛肉|beef hot[\s-]*pot|hot[\s-]*pot beef/i);
   if (beefHotPot && isFillerOnly(phrase.replace(beefHotPot[0], ' ').replace(amountPrefix, ' '))) return [phrase];
+  // "beans on toast" / "smashed avo on toast" is one dish.
+  const onToast = phrase.match(/\b[a-z]+(?:\s+[a-z]+)?\s+on\s+(?:sourdough\s+)?toast\b/i);
+  if (onToast && isFillerOnly(phrase.replace(onToast[0], ' ').replace(amountPrefix, ' '))) return [phrase];
   const catalogParts = splitCatalogList(phrase, catalogTerms);
   if (catalogParts) return catalogParts;
   const parts: string[] = [];

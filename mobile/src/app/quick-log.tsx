@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from '@/components/icons';
 import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, SourceBadge } from '@/components/ui';
@@ -7,9 +7,9 @@ import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { aiSource, draftFromAiItem, matchQuickLogFood } from '@/domain/ai-match';
 import { mealParsePrompt, mealParseSystem, normalizeMealResult, type AiMealItem } from '@/domain/ai-schema';
-import { parseMealLocally } from '@/domain/local-meal';
+import { mealItemFromText, parseMealLocally } from '@/domain/local-meal';
 import { displayFoodName, entryIntake, foodSupportsOilLevel, formatEnergy, formatNumber, localDateKey, servingMassUnit, suggestedMealSlot } from '@/domain/nutrition';
-import { quickLogPortion } from '@/domain/quick-log';
+import { joinItemNames, quickLogPortion, splitItemChoices } from '@/domain/quick-log';
 import { localizedShortSource } from '@/domain/source-copy';
 import { readMealText, type SystemStatus } from '@/domain/system-meal';
 import { AiError, askAiJson } from '@/services/ai-client';
@@ -99,6 +99,9 @@ export default function QuickLogScreen() {
     aiEstimate: 'AI estimate from a common method',
     skip: 'Skip',
     restore: 'Restore',
+    split: 'Split',
+    splitHint: 'Split where?',
+    merge: 'Merge these two',
     protein: 'Protein',
     carbs: 'Carbs',
     fat: 'Fat',
@@ -150,6 +153,9 @@ export default function QuickLogScreen() {
     aiEstimate: 'AI 按常见做法估算',
     skip: '不记',
     restore: '恢复',
+    split: '拆开',
+    splitHint: '从哪里断开？',
+    merge: '合并上下两项',
     protein: '蛋白质',
     carbs: '碳水',
     fat: '脂肪',
@@ -170,6 +176,7 @@ export default function QuickLogScreen() {
   const [rows, setRows] = useState<Row[]>([]);
   const [pickerKey, setPickerKey] = useState('');
   const [pickerQuery, setPickerQuery] = useState('');
+  const [splittingKey, setSplittingKey] = useState('');
   const [meal, setMeal] = useState<MealType>(suggestedMealSlot());
   const [mealDate, setMealDate] = useState(() => dateKey ?? localDateKey());
   const [sharedWith, setSharedWith] = useState(1);
@@ -227,16 +234,37 @@ export default function QuickLogScreen() {
     setMealDate(targetDate);
     if (result.meal) setMeal(result.meal);
     setSummary(source === 'system' ? copy.systemSummary : source === 'offline' ? copy.localSummary(result.items.length) : (result.summary ?? ''));
-    setRows(result.items.map((item, index) => {
-      const match = matchQuickLogFood(item, searchCatalog, (id) => foods.getById(id, customFoods));
-      const pick = match.best;
-      return {
-        key: `${index}-${item.nameZh}`, item, grams: source === 'system' && item.estimatedAmount && pick ? pick.servingGrams : item.grams,
-        choice: pick?.id ?? 'ai', candidates: match.candidates,
-        included: true, oilLevel: 'normal', portionShare: 1, amountScope: item.amountScope,
-        reference: match.reference, ingredientsNeeded: match.ingredientsNeeded, uncertainTranscript: match.uncertainTranscript, ambiguous: match.ambiguous,
-      };
-    }));
+    setSplittingKey('');
+    setRows(result.items.map((item, index) => makeRow(item, `${index}-${item.nameZh}`, source === 'system')));
+  };
+
+  const makeRow = (item: AiMealItem, key: string, servingWhenEstimated = false): Row => {
+    const match = matchQuickLogFood(item, searchCatalog, (id) => foods.getById(id, customFoods));
+    const pick = match.best;
+    return {
+      key, item, grams: servingWhenEstimated && item.estimatedAmount && pick ? pick.servingGrams : item.grams,
+      choice: pick?.id ?? 'ai', candidates: match.candidates,
+      included: true, oilLevel: 'normal', portionShare: 1, amountScope: item.amountScope,
+      reference: match.reference, ingredientsNeeded: match.ingredientsNeeded, uncertainTranscript: match.uncertainTranscript, ambiguous: match.ambiguous,
+    };
+  };
+  const nameOf = (row: Row) => language === 'en' ? (row.item.nameEn || row.item.nameZh) : row.item.nameZh;
+  // Hand fixes for a wrong split. The new text is matched again but never split again.
+  const mergeWithNext = (index: number) => {
+    const first = rows[index];
+    const second = rows[index + 1];
+    const item = first && second ? mealItemFromText(joinItemNames(nameOf(first), nameOf(second))) : undefined;
+    if (!item) return;
+    setPickerKey('');
+    setSplittingKey('');
+    setRows((current) => [...current.slice(0, index), makeRow(item, newGroupId()), ...current.slice(index + 2)]);
+  };
+  const splitRow = (key: string, parts: [string, string]) => {
+    const items = parts.map((part) => mealItemFromText(part));
+    if (items.some((item) => !item)) return;
+    setPickerKey('');
+    setSplittingKey('');
+    setRows((current) => current.flatMap((row) => row.key === key ? items.map((item) => makeRow(item as AiMealItem, newGroupId())) : [row]));
   };
 
   const analyse = async (source: 'default' | 'custom') => {
@@ -418,13 +446,16 @@ export default function QuickLogScreen() {
         <Text style={styles.rowTitle}>{sharedWith}</Text>
         <Pressable onPress={() => setSharedWith((value) => Math.min(12, value + 1))} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
       </View>
-      {prepared.map(({ row, chosen, pickFirst, intake }) => {
+      {prepared.map(({ row, chosen, pickFirst, intake }, index) => {
         const unit = chosen ? servingMassUnit(chosen) : row.item.liquid ? 'ml' : 'g';
         const showSplit = sharedWith > 1 || row.amountScope === 'whole';
         const splitChoices = [...new Set([1 / Math.max(2, sharedWith), 0.5, 0.25, row.portionShare])].filter((share) => share < 1);
-        const rowName = language === 'en' ? (row.item.nameEn || row.item.nameZh) : row.item.nameZh;
+        const rowName = nameOf(row);
+        const splits = row.ingredientsNeeded ? [] : splitItemChoices(rowName);
+        const next = prepared[index + 1]?.row;
+        const canMerge = Boolean(next) && !row.ingredientsNeeded && !next?.ingredientsNeeded;
         const candidateLabels = row.candidates.map((food) => displayFoodName(food, language));
-        return <Card key={row.key} style={[styles.rowCard, !row.included && styles.excluded]}>
+        return <Fragment key={row.key}><Card style={[styles.rowCard, !row.included && styles.excluded]}>
           <View style={styles.rowHead}>
             <View style={styles.flex}>
               <Text style={styles.rowTitle}>{rowName}</Text>
@@ -435,8 +466,14 @@ export default function QuickLogScreen() {
               {chosen && row.reference ? <Text style={styles.hint}>{copy.cookedReference}</Text> : null}
             </View>
             {chosen ? <SourceBadge confidence={chosen.source.confidence} dataset={chosen.source.dataset} /> : pickFirst ? null : <SourceBadge confidence="estimate" dataset="ai-estimate" />}
+            {splits.length ? <Pressable accessibilityRole="button" onPress={() => setSplittingKey(splittingKey === row.key ? '' : row.key)} hitSlop={8}><Text style={styles.link}>{copy.split}</Text></Pressable> : null}
             {row.ingredientsNeeded ? null : <Pressable onPress={() => update(row.key, { included: !row.included })} hitSlop={8}><Text style={[styles.link, !row.included && styles.muted]}>{row.included ? copy.skip : copy.restore}</Text></Pressable>}
           </View>
+          {splittingKey === row.key ? <View style={styles.examples}>
+            <Text style={styles.hint}>{copy.splitHint}</Text>
+            {splits.map((parts) => <Chip key={parts.join('|')} label={`${parts[0]} | ${parts[1]}`} onPress={() => splitRow(row.key, parts)} />)}
+            <Chip label={t('cancel')} onPress={() => setSplittingKey('')} />
+          </View> : null}
           {row.ingredientsNeeded && pickFirst ? null : <>
           <Text style={styles.hint}>{amountLabel(row.amountScope)}{row.item.estimatedAmount ? ` · ${copy.amountEstimate}` : ''}</Text>
           <View style={styles.gramRow}>
@@ -496,7 +533,11 @@ export default function QuickLogScreen() {
               setPickerKey('');
             }} />)}</View>
           </> : null}
-        </Card>;
+        </Card>
+        {canMerge ? <Pressable accessibilityRole="button" accessibilityLabel={copy.merge} onPress={() => mergeWithNext(index)} hitSlop={6} style={styles.merge}>
+          <Text style={styles.mergeText}>↕ {copy.merge}</Text>
+        </Pressable> : null}
+        </Fragment>;
       })}
       <Card style={styles.totalCard}>
         <Text style={styles.totalLabel}>{copy.mealTotal}</Text>
@@ -548,6 +589,8 @@ const styles = StyleSheet.create({
   summary: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   rowCard: { gap: spacing.sm },
   excluded: { opacity: 0.45 },
+  merge: { alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 6, marginVertical: -4, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  mergeText: { color: colors.brand, fontSize: 12, fontWeight: '800' },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowTitle: { color: colors.ink, fontSize: 17, fontWeight: '800' },
   gramRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

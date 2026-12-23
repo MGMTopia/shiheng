@@ -439,6 +439,11 @@ assert.ok(sqliteFoods.listCompositeDishes().some((food) => food.id === 'prawn-fr
     ['zh', '早上喝了杯豆浆吃了俩油条', ['豆浆', '油条']],
     ['zh', '吃了牛排蛋糕炒鸡蛋', ['牛排', '蛋糕', '炒鸡蛋']],
     ['zh', '番茄炒鸡蛋', ['番茄炒鸡蛋']],
+    ['zh', '中午整了碗牛肉面和一杯奶茶', ['牛肉面', '奶茶']],
+    ['zh', '晚上搞了个汉堡薯条', ['汉堡', '薯条']],
+    ['en', 'grabbed a flat white and a couple of croissants', ['flat white', 'croissants']],
+    ['en', 'ordered pad thai, snacked on chips', ['pad thai', 'chips']],
+    ['en', 'beans on toast', ['beans on toast']],
     ['zh', '青椒炒肉丝米饭', ['青椒炒肉丝', '米饭']],
     ['zh', '面包烤鸡翅', ['面包', '烤鸡翅']],
     ['zh', '今天中午食堂打了个宫保鸡丁还有个酸辣土豆丝外加一碗饭', ['宫保鸡丁', '酸辣土豆丝', '饭']],
@@ -1407,4 +1412,24 @@ console.log('i18n, nutrient quality and migration checks passed.');
     rice.nutrientsPer100g.energyKcal, 'editing a repeat only reduces rice by 100 g');
   assert.equal(dinner[2].servings, 200 / rice.servingGrams, 'source dinner remains unchanged');
   console.log('Quick-log share, saved totals, reload, portion memory and dinner repeat checks passed.');
+}
+
+{
+  // Confirm-screen merge and split: the user fixes a wrong split by hand, and the result is not split again.
+  const { joinItemNames, splitItemChoices } = await import('../src/domain/quick-log.ts');
+  const { mealItemFromText } = await import('../src/domain/local-meal.ts');
+  assert.equal(joinItemNames('蛋糕炒', '鸡蛋'), '蛋糕炒鸡蛋');
+  assert.equal(joinItemNames('chicken', 'sandwich'), 'chicken sandwich');
+  assert.equal(joinItemNames('Big', 'Mac'), 'Big Mac');
+  assert.equal(joinItemNames('麦当劳', 'Big Mac'), '麦当劳 Big Mac');
+  assert.deepEqual(splitItemChoices('蛋糕炒鸡蛋'), [['蛋', '糕炒鸡蛋'], ['蛋糕', '炒鸡蛋'], ['蛋糕炒', '鸡蛋'], ['蛋糕炒鸡', '蛋']]);
+  assert.deepEqual(splitItemChoices('chicken sandwich latte'), [['chicken', 'sandwich latte'], ['chicken sandwich', 'latte']]);
+  assert.deepEqual(splitItemChoices('Big Mac套餐'), [['Big', 'Mac套餐'], ['Big Mac', '套餐'], ['Big Mac套', '餐']]);
+  assert.deepEqual(splitItemChoices('牛排'), [['牛', '排']]);
+  assert.deepEqual(splitItemChoices('latte'), []);
+  const merged = mealItemFromText('蛋糕炒鸡蛋');
+  assert.equal(merged?.nameZh, '蛋糕炒鸡蛋', 'a merged name stays one item');
+  assert.equal(mealItemFromText('两个鸡蛋')?.grams, 120, 'a split piece keeps its own spoken amount');
+  assert.equal(mealItemFromText('  '), undefined);
+  console.log('Confirm-screen merge and split checks passed.');
 }
