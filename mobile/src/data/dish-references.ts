@@ -25,8 +25,9 @@ export const dishReferences: Record<string, string[]> = {
   'curry-chicken': ['ausnut-18901006', 'usda-2706437'],
   'egg-drop-soup': ['usda-174807'],
   'steamed-fish': ['ausnut-15101063'],
-  'white-cut-chicken': ['usda-173635'],
-  'soy-chicken': ['usda-173635'],
+  'white-cut-chicken': ['usda-171051'],
+  'soy-chicken': ['usda-173618'],
+  'hainan-chicken-rice': ['ausnut-18903005'],
   'bok-choy-stir-fry': ['ausnut-24201002'],
   'garlic-broccoli': ['ausnut-24202004'],
   'spinach-garlic': ['ausnut-24803003'],
@@ -36,7 +37,29 @@ export const dishReferences: Record<string, string[]> = {
   'tomato-beef-brisket': ['usda-173330'],
   'char-siu-rice': ['ausnut-18716002'],
   'lamb-rice': ['ausnut-18716002'],
+  'kung-pao-chicken': ['ausnut-18901011'],
+  'mu-shu-pork': ['ausnut-18713003'],
+  'yuxiang-pork': ['ausnut-18713003'],
+  'chicken-mushroom': ['ausnut-18901010'],
+  'mapo-tofu': ['ausnut-25202006'],
+  'tofu-mushroom': ['ausnut-25202006'],
+  'tofu-mince': ['ausnut-25202006', 'ausnut-18720005'],
+  'pho-beef': ['ausnut-21601003'],
+  'instant-noodles-cooked': ['ausnut-12402006'],
+  'prawn-egg': ['ausnut-17201006'],
+  'shredded-potato': ['ausnut-24101015'],
+  'red-braised-eggplant': ['ausnut-24705024'],
+  'mapo-eggplant': ['ausnut-24705024'],
+  'garlic-prawns': ['usda-2706458'],
 };
 
 /** Energy may differ from the reference average by at most this share. */
 export const DISH_REFERENCE_TOLERANCE = 0.35;
+
+/**
+ * Sodium is only compared with references that are seasoned (at least this many mg per 100 g):
+ * plain cooked vegetables and meat in AUSNUT carry no added salt. Home salting varies a lot,
+ * so ours may be half to double the reference.
+ */
+export const SALTED_REFERENCE_MIN_SODIUM_MG = 200;
+export const SODIUM_REFERENCE_RANGE = [0.5, 2] as const;

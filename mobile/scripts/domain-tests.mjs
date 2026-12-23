@@ -261,6 +261,13 @@ for (const [id, composition] of Object.entries(compositions.dishCompositions)) {
     }, 0) / referenceIds.length;
     const ratio = logged.energyKcal / refEnergy;
     assert.ok(ratio <= 1 + references.DISH_REFERENCE_TOLERANCE && ratio >= 1 / (1 + references.DISH_REFERENCE_TOLERANCE), `${id} 每 100 g ${logged.energyKcal} kcal 与公开同类菜 ${Math.round(refEnergy)} kcal 相差过大`);
+    const salted = referenceIds.map((refId) => foodsById[refId].nutrientsPer100g.sodiumMg ?? 0).filter((value) => value >= references.SALTED_REFERENCE_MIN_SODIUM_MG);
+    if (salted.length) {
+      const refSodium = salted.reduce((sum, value) => sum + value, 0) / salted.length;
+      const sodiumRatio = (logged.sodiumMg ?? 0) / refSodium;
+      const [low, high] = references.SODIUM_REFERENCE_RANGE;
+      assert.ok(sodiumRatio >= low && sodiumRatio <= high, `${id} 每 100 g 钠 ${logged.sodiumMg} mg 与调过味的同类菜 ${Math.round(refSodium)} mg 相差过大`);
+    }
   }
   assert.ok(composition.ingredients.every((item) => item.foodId !== 'chilli-sauce' || !/豆瓣|黄豆酱|辣椒油|咖喱/.test(item.label ?? '')), `${id} 豆瓣酱、辣椒油、咖喱块不应再用辣椒酱代替`);
 }

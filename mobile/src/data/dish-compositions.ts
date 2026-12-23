@@ -49,6 +49,7 @@ const beefMince = (g: number): Part => ['ausnut-18101012', g, '牛肉末'];
 const beefStew = (g: number, label = '牛腩'): Part => ['afcd-f000518', g, label];
 const chickenThigh = (g: number): Part => ['ausnut-18301022', g, '去皮鸡腿肉'];
 const chickenWithSkin = (g: number, label = '鸡腿（带皮）'): Part => ['ausnut-18301026', g, label];
+const wholeChicken = (g: number, label = '整鸡'): Part => ['ausnut-18301034', g, label];
 const chickenBreast = (g: number): Part => ['ausnut-18301009', g, '鸡胸肉'];
 const roastDuck = (g: number): Part => ['ausnut-18302009', g, '烧鸭'];
 const whiteFish = (g: number): Part => ['ausnut-15101060', g, '鱼'];
@@ -92,7 +93,7 @@ export const dishCompositions: Record<string, DishComposition> = {
   'xiaolongbao': mix([wrapper(60, '面皮'), porkMince(80), ginger(3), soy(5), sugar(2), salt(1)], 180, '约 6 个'),
   'char-siu-rice': mix([rice(250), porkShoulder(120), sugar(10), soy(8), oyster(6), salt(1.5), oil(5), choySum(40)], 400, '叉烧烤后失水，按出锅重量算；腌料的盐计入'),
   'roast-duck-rice': mix([rice(250), roastDuck(150), soy(8), salt(1), choySum(40)], 460),
-  'hainan-chicken-rice': mix([rice(250), chickenWithSkin(170, '白切鸡'), cucumber(40), oil(8), ginger(5), soy(6), salt(2.5)], 500, '鸡油饭按米饭加少量油估算；煮鸡和煮饭的盐计入'),
+  'hainan-chicken-rice': mix([rice(250), wholeChicken(170, '白切鸡'), cucumber(40), oil(8), ginger(5), soy(6), salt(2.5)], 500, '鸡油饭按米饭加少量油估算；煮鸡和煮饭的盐计入'),
   'claypot-rice': mix([rice(260), chickenThigh(100), lapCheong(30), choySum(40), soy(12), oil(10)], 480),
   'mapo-tofu': mix([silkenTofu(300), beefMince(50), beanPaste(15), oil(15), starch(5), scallion(5), salt(1)], 330, '豆瓣酱以味噌近似，另加盐补足咸度'),
   'yuxiang-eggplant': mix([eggplant(300), porkMince(30), oil(25), beanPaste(10), sugar(8), vinegar(8), garlic(6), salt(1)], 300, '茄子吸油，油量取家常偏多'),
@@ -124,7 +125,7 @@ export const dishCompositions: Record<string, DishComposition> = {
   'twice-cooked-pork': mix([porkBelly(150), greenPepper(60), cabbage(60), oil(8), beanPaste(12), salt(1)], 250),
   'garlic-pork': mix([porkBelly(150), garlic(12), soy(10), chilliOil(6), sugar(4)], 170),
   'soy-chicken': mix([chickenWithSkin(250, '鸡腿'), soy(20), sugar(8), ginger(5)], 220, '按可食部分估'),
-  'white-cut-chicken': mix([chickenWithSkin(250, '整鸡'), ginger(10), scallion(10), oil(8), soy(6), salt(2)], 230, '按可食部分估；姜葱油蘸料和煮鸡的盐算入'),
+  'white-cut-chicken': mix([wholeChicken(250), ginger(10), scallion(10), oil(8), soy(6), salt(2)], 230, '按可食部分估；姜葱油蘸料和煮鸡的盐算入'),
   'sweet-sour-ribs': mix([spareRibs(250), sugar(20), vinegar(15), soy(8), oil(8), salt(1)], 210, '按可食部分估'),
   'potato-beef-stew': mix([beefStew(200, '牛肉块'), potato(150), carrot(60), onion(30), oil(8), soy(10), salt(1)], 450),
   'mapo-eggplant': mix([eggplant(300), porkMince(40), beanPaste(12), oil(20), garlic(5), salt(1)], 300),
@@ -153,7 +154,7 @@ export const dishCompositions: Record<string, DishComposition> = {
   'mushroom-greens': mix([mushroom(80), bokChoy(150), oil(10), oyster(8)], 200),
   'avocado-toast': mix([['wholemeal-bread', 40, '全麦面包'], avocado(70)], 110),
   'salmon-rice-bowl': mix([rice(220), salmon(130), cucumber(30), soy(6)], 400),
-  'tofu-mushroom': mix([firmTofu(200), mushroom(100), oil(10), oyster(8)], 290),
+  'tofu-mushroom': mix([firmTofu(200), mushroom(100), oil(10), oyster(8), salt(1.5)], 290),
   'lamb-rice': mix([rice(220), lamb(140), onion(30), oil(8), soy(6), salt(1.5)], 390, '孜然羊肉做法'),
   'corn-egg-soup': mix([corn(90), egg(55), starch(6), salt(2)], 400, '汤水按无能量计'),
   'steamed-bun-egg': mix([['steamed-bun', 80, '馒头'], egg(55), oil(4), salt(0.5)], 140),
