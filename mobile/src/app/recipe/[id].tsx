@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/icons';
-import { Card, PrimaryButton, Screen } from '@/components/ui';
+import { Card, PrimaryButton, Screen, Title } from '@/components/ui';
 import { FoodThumb } from '@/components/food-thumb';
 import { Donut, MacroBar, Pill, Reveal, ShareBar } from '@/components/viz';
 import { colors, nutrientColors, radii, spacing } from '@/constants/theme';
@@ -19,6 +19,7 @@ import { usePersonalFoods, useProfile, useRecipes } from '@/store/nutrition-stor
 import type { FoodLogEntry, FoodSource, MealType, OilLevel, Recipe } from '@/types/nutrition';
 import { describeServing } from '@/domain/units';
 import type { MessageKey } from '@/i18n/messages';
+import { chromeStyles } from '@/components/chrome';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -113,7 +114,7 @@ export default function RecipeDetailScreen() {
 
   return <Screen footer={<PrimaryButton label={copy.logMeal(t(meal), formatEnergy(nutrients.energyKcal, profile.energyUnit, 0, language))} onPress={() => { logRecipe(recipe.id, meal, sharedWith, portionShare); router.replace('/(tabs)'); }} />}>
     <View style={styles.heading}>
-      <Text style={styles.title}>{recipeName}</Text>
+      <Title style={styles.title}>{recipeName}</Title>
       <Text style={styles.subtitle}>{[recipe.prepMinutes ? tn('recipesMinutesOne', 'recipesMinutesOther', recipe.prepMinutes) : null, recipe.loggedCount ? tn('recipesLoggedOne', 'recipesLoggedOther', recipe.loggedCount) : null, mine ? copy.mine : copy.suggested].filter(Boolean).join(' · ')}</Text>
     </View>
 
@@ -208,7 +209,7 @@ function localizedSourceLabel(source: FoodSource, t: (key: MessageKey, params?: 
   }
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   flex: { flex: 1, minWidth: 0, gap: 4 },
   summary: { gap: spacing.md }, summaryTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   donutValue: { color: colors.ink, fontSize: 17, fontWeight: '900' }, donutLabel: { color: colors.inkMuted, fontSize: 10, fontWeight: '700' },
@@ -236,4 +237,4 @@ const styles = StyleSheet.create({
   meals: { flexDirection: 'row', gap: spacing.sm }, meal: { flex: 1, paddingVertical: 11, borderRadius: radii.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
   mealActive: { backgroundColor: colors.brand, borderColor: colors.brand }, mealText: { color: colors.inkMuted, fontSize: 13, fontWeight: '600' }, mealTextActive: { color: colors.white },
   energy: { color: colors.ink, fontSize: 26, fontWeight: '900' }, notFound: { color: colors.red, fontSize: 14, textAlign: 'center' },
-});
+}));

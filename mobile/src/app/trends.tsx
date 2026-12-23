@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Card, LoadingScreen, Screen, SectionTitle } from '@/components/ui';
+import { Card, LoadingScreen, Screen, SectionTitle, Title } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { FRUIT_SERVE_TARGET, entriesForDate, foodGroupServes, formatEnergy, formatNumber, localDateKey, nextMealSuggestion, shiftDateKey, totalForEntries } from '@/domain/nutrition';
@@ -9,6 +9,7 @@ import { periodSummary, type PeriodLength, type PeriodSummary } from '@/domain/t
 import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile, useSession } from '@/store/nutrition-store';
 import type { FoodGroupTotals, Nutrients, NutritionTargets } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 export default function TrendsScreen() {
   const { entries } = useDiary();
@@ -119,7 +120,7 @@ export default function TrendsScreen() {
   })();
 
   return <Screen>
-    <View><Text style={styles.title}>{t('stackTrends')}</Text><Text style={styles.subtitle}>{copy.subtitle}</Text></View>
+    <View><Title style={styles.title}>{t('stackTrends')}</Title><Text style={styles.subtitle}>{copy.subtitle}</Text></View>
     <View style={styles.chips}>
       {([7, 30] as PeriodLength[]).map((value) => (
         <Pressable key={value} onPress={() => setDays(value)} style={[styles.chip, days === value && styles.chipActive]}>
@@ -197,7 +198,7 @@ function adviceCopy(
   return unique.slice(0, 3);
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -212,4 +213,4 @@ const styles = StyleSheet.create({
   adviceTitle: { color: colors.ink, fontSize: 16, fontWeight: '700', lineHeight: 24 },
   reason: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
   disclaimer: { color: colors.inkMuted, fontSize: 11, lineHeight: 17 },
-});
+}));

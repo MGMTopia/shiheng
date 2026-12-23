@@ -4,8 +4,8 @@ import { appAlert } from '@/components/app-alert';
 import { AndroidUpdateCard } from '@/components/android-update-card';
 import { Icon, type IconName } from '@/components/icons';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
-import { Card, LoadingScreen, Screen, SectionTitle, TextButton } from '@/components/ui';
-import { colors, overview, radii, spacing } from '@/constants/theme';
+import { Card, LoadingScreen, Screen, SectionTitle, Segmented, TextButton, Title, useEnglishChrome } from '@/components/ui';
+import { colors, english, overview, radii, spacing } from '@/constants/theme';
 import Constants from 'expo-constants';
 import { catalogMeta, loggedFoodIds } from '@/data/catalog-constants';
 import { formatEnergy } from '@/domain/nutrition';
@@ -14,6 +14,7 @@ import { useI18n } from '@/i18n/use-i18n';
 import { saveEnglishNav, useEnglishNav } from '@/services/english-nav';
 import { useDiary, usePersonalFoods, useProfile, useSession } from '@/store/nutrition-store';
 import type { EnergyUnit, NutritionTargets } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 const foodGroups = { vegetableServes: 5, grainServes: 6, proteinServes: 3 };
 const presets: { id: 'balanced' | 'active' | 'lighter'; targets: NutritionTargets }[] = [
@@ -29,6 +30,7 @@ export default function ProfileScreen() {
   const { verifiedFoodIds } = usePersonalFoods();
   const { t, language } = useI18n();
   const zh = language === 'zh';
+  const en = language === 'en';
   const englishNav = useEnglishNav();
   if (!hydrated) return <LoadingScreen />;
   const activeId = presets.find((preset) => preset.targets.energyKcal === profile.targets.energyKcal && preset.targets.proteinG === profile.targets.proteinG)?.id;
@@ -57,7 +59,7 @@ export default function ProfileScreen() {
 
   return <Screen>
     <StorageRecoveryBanner />
-    <View><Text style={[styles.title, zh && styles.titleZh]}>{t('profileTitle')}</Text><Text style={styles.subtitle}>{t('profileSubtitle')}</Text></View>
+    <View><Title style={[styles.title, zh && styles.titleZh]}>{t('profileTitle')}</Title><Text style={styles.subtitle}>{t('profileSubtitle')}</Text></View>
     <Card style={styles.notice}>
       <Text style={styles.noticeTitle}>{t('profileHealthTitle')}</Text><Text style={styles.noticeText}>{t('profileHealthBody')}</Text>
     </Card>
@@ -88,48 +90,31 @@ export default function ProfileScreen() {
     {language === 'en' ? <>
       <SectionTitle>{t('englishNavTitle')}</SectionTitle>
       <Text style={styles.presetDescription}>{t('englishNavBody')}</Text>
-      <View style={styles.unitRow}>
-        {(['three', 'five'] as const).map((item) => {
-          const active = englishNav === item;
-          return <Pressable key={item} onPress={() => { void saveEnglishNav(item); }} style={[styles.unitChip, active && styles.unitChipActive]}>
-            <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>{item === 'three' ? t('englishNavThree') : t('englishNavFive')}</Text>
-          </Pressable>;
-        })}
-      </View>
+      <Segmented value={englishNav} onChange={(item) => { void saveEnglishNav(item); }}
+        options={[{ value: 'three', label: t('englishNavThree') }, { value: 'five', label: t('englishNavFive') }]} />
     </> : null}
 
     <SectionTitle>{t('language')}</SectionTitle>
-    <View style={styles.unitRow}>
-      {(['zh', 'en'] as const).map((item) => {
-        const active = profile.language === item;
-        return <Pressable key={item} onPress={() => updateProfile({ ...profile, language: item })} style={[styles.unitChip, active && styles.unitChipActive]}>
-          <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>{item === 'zh' ? t('chinese') : t('english')}</Text>
-        </Pressable>;
-      })}
-    </View>
+    <Segmented value={profile.language} onChange={(item) => updateProfile({ ...profile, language: item })}
+      options={[{ value: 'zh', label: t('chinese') }, { value: 'en', label: t('english') }]} />
 
     <SectionTitle>{t('profileUnit')}</SectionTitle>
-    <View style={styles.unitRow}>
-      {(['kj', 'kcal'] as EnergyUnit[]).map((unit) => {
-        const active = profile.energyUnit === unit;
-        return <Pressable key={unit} onPress={() => updateProfile({ ...profile, energyUnit: unit })} style={[styles.unitChip, active && styles.unitChipActive]}>
-          <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>{unit === 'kj' ? 'kJ' : 'kcal'}</Text>
-        </Pressable>;
-      })}
-    </View>
+    <Segmented<EnergyUnit> value={profile.energyUnit} onChange={(unit) => updateProfile({ ...profile, energyUnit: unit })}
+      options={[{ value: 'kj', label: 'kJ' }, { value: 'kcal', label: 'kcal' }]} />
 
     <SectionTitle>{t('profilePresets')}</SectionTitle>
-    <View style={styles.presetList}>{presets.map((preset) => {
+    <View style={[styles.presetList, en && styles.listEn]}>{presets.map((preset) => {
       const active = activeId === preset.id;
       const [label, description] = presetCopy[preset.id];
-      return <Pressable key={preset.id} onPress={() => updateProfile({ ...profile, targets: preset.targets })} style={[styles.preset, active && styles.presetActive]}>
+      return <Pressable key={preset.id} accessibilityRole="radio" accessibilityState={{ checked: active }} onPress={() => updateProfile({ ...profile, targets: preset.targets })} style={[styles.preset, en && styles.presetEn, active && (en ? styles.presetActiveEn : styles.presetActive)]}>
         <View style={styles.presetMain}><Text style={[styles.presetLabel, active && styles.presetLabelActive]}>{label}</Text><Text style={styles.presetDescription}>{description}</Text></View>
+        {en && active ? <Icon name="check" color={english.brand} size={18} /> : null}
         <View style={styles.presetValues}><Text style={styles.presetEnergy}>{formatEnergy(preset.targets.energyKcal, profile.energyUnit, 0, language)}</Text><Text style={styles.presetProtein}>{t('presetProtein', { grams: preset.targets.proteinG })}</Text></View>
       </Pressable>;
     })}</View>
 
     <SectionTitle>{t('profileSettings')}</SectionTitle>
-    <View style={[styles.actionList, zh && styles.actionListZh]}>
+    <View style={[styles.actionList, zh && styles.actionListZh, en && styles.listEn]}>
       <SettingsRow icon="sparkle" title={t('settingsAi')} description={t('settingsAiBody')} onPress={() => router.push('/ai-settings')} />
       <SettingsRow icon="flame" title={t('settingsDrinks')} description={t('settingsDrinksBody')} onPress={() => router.push('/drink')} />
       <SettingsRow icon="book" title={t('settingsPlan')} description={t('settingsPlanBody')} onPress={() => router.push('/plan')} />
@@ -165,14 +150,15 @@ export default function ProfileScreen() {
 }
 
 function SettingsRow({ icon, title, description, onPress }: { icon: IconName; title: string; description: string; onPress: () => void }) {
-  return <Pressable onPress={onPress} style={styles.actionRow}>
-    <View style={styles.actionIcon}><Icon name={icon} color={colors.brand} size={20} /></View>
-    <View style={styles.actionMain}><Text style={styles.actionTitle}>{title}</Text><Text style={styles.actionDescription}>{description}</Text></View>
-    <Icon name="chevronRight" color={colors.brand} size={18} />
+  const en = useEnglishChrome();
+  return <Pressable accessibilityRole="button" onPress={onPress} style={[styles.actionRow, en && styles.actionRowEn]}>
+    <View style={styles.actionIcon}><Icon name={icon} color={en ? english.ink : colors.brand} size={20} /></View>
+    <View style={styles.actionMain}><Text style={[styles.actionTitle, en && styles.actionTitleEn]}>{title}</Text><Text style={styles.actionDescription}>{description}</Text></View>
+    <Icon name="chevronRight" color={en ? english.muted : colors.brand} size={18} />
   </Pressable>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, titleZh: { color: overview.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.4 }, subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5 },
   notice: { backgroundColor: colors.amberSoft, borderColor: '#E9CF9E' }, noticeTitle: { color: colors.amber, fontSize: 14, fontWeight: '800', marginBottom: spacing.sm }, noticeText: { color: colors.ink, fontSize: 13, lineHeight: 21 },
   nameInput: { minHeight: 44, color: colors.ink, fontSize: 16, fontWeight: '600', padding: 0 },
@@ -186,4 +172,9 @@ const styles = StyleSheet.create({
   actionList: { overflow: 'hidden', backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border }, actionListZh: { borderRadius: 16, borderColor: overview.line }, actionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }, actionIcon: { width: 28, alignItems: 'center' }, actionMain: { flex: 1, gap: 3 }, actionTitle: { color: colors.ink, fontSize: 14, fontWeight: '700' }, actionDescription: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
   dataCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md }, dataText: { flex: 1, gap: 3 }, dataTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' }, dataDescription: { color: colors.inkMuted, fontSize: 12 },
   version: { color: colors.inkMuted, fontSize: 11, textAlign: 'center', marginTop: spacing.sm },
-});
+  listEn: { gap: 0, backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0, borderTopWidth: StyleSheet.hairlineWidth, borderColor: english.line },
+  presetEn: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', paddingHorizontal: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: english.line },
+  presetActiveEn: { backgroundColor: 'transparent' },
+  actionRowEn: { paddingHorizontal: 0, paddingVertical: 14, borderBottomColor: english.line },
+  actionTitleEn: { color: english.ink, fontSize: 16, fontWeight: '600' },
+}));

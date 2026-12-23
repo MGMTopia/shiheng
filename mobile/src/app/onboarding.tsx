@@ -4,13 +4,14 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { appAlert } from '@/components/app-alert';
 import { BrandMarkTile } from '@/components/brand-mark';
-import { Card, PrimaryButton, Screen } from '@/components/ui';
+import { Card, PrimaryButton, Screen, Title } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useI18n } from '@/i18n/use-i18n';
 import { loadAiSettings, saveAiSettings } from '@/services/ai-settings';
 import { incrementLocalMetric } from '@/services/local-metrics';
 import { useProfile, useSession } from '@/store/nutrition-store';
 import type { AppLanguage, EnergyUnit } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 const ONBOARDING_KEY = '@shiheng/onboarding-complete/v1';
 
@@ -52,7 +53,7 @@ export default function OnboardingScreen() {
     <View style={styles.hero}>
       <BrandMarkTile size={72} />
       <Text style={styles.kicker}>{t('onboardingKicker')}</Text>
-      <Text style={styles.title}>{t('onboardingTitle')}</Text>
+      <Title style={styles.title}>{t('onboardingTitle')}</Title>
       <Text style={styles.subtitle}>{t('onboardingSubtitle')}</Text>
     </View>
 
@@ -88,7 +89,7 @@ export default function OnboardingScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   hero: { alignItems: 'center', paddingTop: spacing.xl, paddingBottom: spacing.md, gap: spacing.xl },
   kicker: { color: colors.brand, fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
   title: { color: colors.ink, maxWidth: 320, marginTop: spacing.sm, fontSize: 28, fontWeight: '800', lineHeight: 36, letterSpacing: -0.7, textAlign: 'center' },
@@ -105,4 +106,4 @@ const styles = StyleSheet.create({
   unitChipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   unitChipText: { color: colors.inkMuted, fontSize: 14, fontWeight: '700' }, unitChipTextActive: { color: colors.white },
   footer: { gap: spacing.lg, paddingBottom: spacing.xl }, link: { color: colors.brand, fontSize: 13, fontWeight: '700', textAlign: 'center' },
-});
+}));

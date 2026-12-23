@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useState } from 'react';
 import { appAlert } from '@/components/app-alert';
-import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton } from '@/components/ui';
+import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton, Title } from '@/components/ui';
 import { colors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { diaryToCsv, inspectBackup, serializeBackupFile, type BackupPreview } from '@/domain/backup';
@@ -10,6 +10,7 @@ import { localDateKey } from '@/domain/nutrition';
 import { pickTextFile, shareTextFile } from '@/services/backup-files';
 import { useI18n } from '@/i18n/use-i18n';
 import { usePersonalFoods, useSession } from '@/store/nutrition-store';
+import { chromeStyles } from '@/components/chrome';
 
 export default function DataScreen() {
   const { hydrated, currentSnapshot, replaceSnapshot, markBackupSaved, lastBackupAt } = useSession();
@@ -221,7 +222,7 @@ export default function DataScreen() {
   };
 
   return <Screen>
-    <View><Text style={styles.title}>{t('stackData')}</Text><Text style={styles.subtitle}>{copy.subtitle}</Text></View>
+    <View><Title style={styles.title}>{t('stackData')}</Title><Text style={styles.subtitle}>{copy.subtitle}</Text></View>
     <Card>
       <Text style={styles.label}>{copy.lastBackup}</Text>
       <Text style={styles.body}>{lastBackupAt ? new Date(lastBackupAt).toLocaleString(locale) : copy.never}</Text>
@@ -239,10 +240,10 @@ export default function DataScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   label: { color: colors.ink, fontSize: 15, fontWeight: '700', marginBottom: spacing.sm },
   body: { color: colors.inkMuted, fontSize: 13, lineHeight: 20, marginBottom: spacing.sm },
   message: { color: colors.brandDark, fontSize: 13, lineHeight: 20 },
-});
+}));

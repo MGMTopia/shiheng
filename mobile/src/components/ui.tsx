@@ -1,16 +1,27 @@
 import { PropsWithChildren, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, overview, radii, shadows, spacing } from '@/constants/theme';
+import { colors, english, fonts, overview, radii, shadows, spacing } from '@/constants/theme';
 import { currentAppLanguage } from '@/i18n/locale';
 import { t } from '@/i18n/messages';
 import { useProfile } from '@/store/nutrition-store';
 import type { FoodSource } from '@/types/nutrition';
 
+/** True when the app is in English, which uses the editorial chrome. */
+export function useEnglishChrome(): boolean {
+  return useProfile().profile.language === 'en';
+}
+
+/** Page heading. English pages set it in serif, as on the English Today screen. */
+export function Title({ children, style }: PropsWithChildren<{ style?: StyleProp<TextStyle> }>) {
+  const en = useEnglishChrome();
+  return <Text accessibilityRole="header" style={[style, en && styles.titleEn]}>{children}</Text>;
+}
+
 export function Screen({ children, scroll = true, footer, backgroundColor }: PropsWithChildren<{ scroll?: boolean; footer?: ReactNode; backgroundColor?: string }>) {
   const language = useProfile().profile.language;
   const light = language === 'zh' || language === 'en';
-  const bg = backgroundColor ?? (light ? overview.background : colors.background);
+  const bg = backgroundColor ?? (language === 'en' ? english.background : light ? overview.background : colors.background);
   const content = <View style={[styles.screenContent, !scroll && styles.fill]}>{children}</View>;
   return <SafeAreaView edges={footer ? ['top', 'bottom'] : ['top']} style={[styles.safeArea, { backgroundColor: bg }]}>{scroll
     ? <ScrollView contentContainerStyle={footer ? styles.scrollContentWithFooter : styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{content}</ScrollView>
@@ -19,39 +30,68 @@ export function Screen({ children, scroll = true, footer, backgroundColor }: Pro
 
 export function Card({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
   const language = useProfile().profile.language;
-  return <View style={[styles.card, (language === 'zh' || language === 'en') && styles.cardZh, style]}>{children}</View>;
+  if (language === 'en') {
+    // English: a flat section under a hairline. A card given its own colour (a highlight or total)
+    // stays a rounded panel so the colour still reads as a block.
+    const fill = StyleSheet.flatten(style)?.backgroundColor;
+    const panel = fill && fill !== 'transparent' && fill !== colors.surface && fill !== colors.white;
+    return <View style={[styles.card, panel ? styles.panelEn : styles.sectionEn, style]}>{children}</View>;
+  }
+  return <View style={[styles.card, language === 'zh' && styles.cardZh, style]}>{children}</View>;
 }
 
 export function SectionTitle({ children, action }: PropsWithChildren<{ action?: ReactNode }>) {
-  return <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>{children}</Text>{action}</View>;
+  const en = useEnglishChrome();
+  return <View style={styles.sectionHeader}><Text accessibilityRole="header" style={[styles.sectionTitle, en && styles.sectionTitleEn]}>{children}</Text>{action}</View>;
 }
 
 export function PrimaryButton({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   const language = useProfile().profile.language;
-  return <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.primaryButton, (language === 'zh' || language === 'en') && styles.primaryButtonZh, pressed && styles.pressed, disabled && styles.disabled]}>
+  return <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.primaryButton, (language === 'zh' || language === 'en') && styles.primaryButtonZh, language === 'en' && styles.primaryButtonEn, pressed && styles.pressed, disabled && styles.disabled]}>
     <Text style={styles.primaryButtonText}>{label}</Text>
   </Pressable>;
 }
 
 export function TextButton({ label, onPress, tone = 'brand' }: { label: string; onPress: () => void; tone?: 'brand' | 'danger' }) {
-  return <Pressable onPress={onPress} hitSlop={8}><Text style={[styles.textButton, tone === 'danger' && styles.textButtonDanger]}>{label}</Text></Pressable>;
+  const en = useEnglishChrome();
+  return <Pressable onPress={onPress} hitSlop={8}><Text style={[styles.textButton, en && styles.textButtonEn, tone === 'danger' && styles.textButtonDanger]}>{label}</Text></Pressable>;
 }
 
 export function Chip({ label, active = false, onPress, tone = 'brand' }: { label: string; active?: boolean; onPress?: () => void; tone?: 'brand' | 'amber' }) {
-  return <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [styles.chip, active && (tone === 'amber' ? styles.chipActiveAmber : styles.chipActive), pressed && styles.pressed]}>
-    <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+  const en = useEnglishChrome();
+  return <Pressable accessibilityRole={onPress ? 'button' : undefined} accessibilityState={onPress ? { selected: active } : undefined} onPress={onPress} disabled={!onPress} style={({ pressed }) => [styles.chip, en && styles.chipEn, active && (tone === 'amber' ? styles.chipActiveAmber : en ? styles.chipActiveEn : styles.chipActive), pressed && styles.pressed]}>
+    <Text style={[styles.chipText, en && styles.chipTextEn, active && styles.chipTextActive]}>{label}</Text>
   </Pressable>;
 }
 
 export function SecondaryButton({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed, disabled && styles.disabled]}>
-    <Text style={styles.secondaryButtonText}>{label}</Text>
+  const en = useEnglishChrome();
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.secondaryButton, en && styles.secondaryButtonEn, pressed && styles.pressed, disabled && styles.disabled]}>
+    <Text style={[styles.secondaryButtonText, en && styles.secondaryButtonTextEn]}>{label}</Text>
   </Pressable>;
 }
 
 export function Notice({ children, tone = 'info' }: PropsWithChildren<{ tone?: 'info' | 'warn' | 'error' }>) {
-  return <View style={[styles.notice, tone === 'warn' && styles.noticeWarn, tone === 'error' && styles.noticeError]}>
+  const en = useEnglishChrome();
+  return <View style={[styles.notice, tone === 'warn' && styles.noticeWarn, tone === 'error' && styles.noticeError, en && styles.noticeEn, en && tone === 'warn' && styles.noticeWarnEn, en && tone === 'error' && styles.noticeErrorEn]}>
     <Text style={[styles.noticeText, tone === 'error' && styles.noticeTextError]}>{children}</Text>
+  </View>;
+}
+
+/**
+ * A row of mutually exclusive options. Chinese: separate rounded buttons. English: one hairline
+ * segmented bar with the chosen option in ink.
+ */
+export function Segmented<T extends string>({ options, value, onChange }: { options: readonly { value: T; label: string }[]; value: T | undefined; onChange: (value: T) => void }) {
+  const en = useEnglishChrome();
+  return <View accessibilityRole="radiogroup" style={en ? styles.segmentedEn : styles.segmented}>
+    {options.map((option, index) => {
+      const active = option.value === value;
+      return <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: active }} onPress={() => onChange(option.value)}
+        style={({ pressed }) => [en ? styles.segmentEn : styles.segment, en && index > 0 && styles.segmentDividerEn, active && (en ? styles.segmentActiveEn : styles.segmentActive), pressed && styles.pressed]}>
+        <Text style={[en ? styles.segmentTextEn : styles.segmentText, active && styles.segmentTextActive]}>{option.label}</Text>
+      </Pressable>;
+    })}
   </View>;
 }
 
@@ -96,4 +136,28 @@ const styles = StyleSheet.create({
   secondaryButtonText: { color: colors.brandDark, fontSize: 15, fontWeight: '700' },
   notice: { backgroundColor: colors.blueSoft, borderRadius: radii.sm, padding: spacing.md }, noticeWarn: { backgroundColor: colors.amberSoft }, noticeError: { backgroundColor: colors.redSoft },
   noticeText: { color: colors.ink, fontSize: 13, lineHeight: 20 }, noticeTextError: { color: colors.red },
+  segmented: { flexDirection: 'row', gap: spacing.sm },
+  segment: { flex: 1, paddingVertical: 12, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center' },
+  segmentActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  segmentText: { color: colors.inkMuted, fontSize: 14, fontWeight: '700' }, segmentTextActive: { color: colors.white },
+  // English editorial chrome.
+  segmentedEn: { flexDirection: 'row', borderWidth: 1, borderColor: english.line, borderRadius: 12, overflow: 'hidden' },
+  segmentEn: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm, backgroundColor: english.background },
+  segmentDividerEn: { borderLeftWidth: 1, borderLeftColor: english.line },
+  segmentActiveEn: { backgroundColor: english.ink },
+  segmentTextEn: { color: english.ink, fontSize: 14, fontWeight: '600' },
+  titleEn: { fontFamily: fonts.serif, fontWeight: '600', fontSize: 34, lineHeight: 41, letterSpacing: -0.3 },
+  sectionEn: { backgroundColor: 'transparent', borderRadius: 0, paddingHorizontal: 0, paddingTop: spacing.lg, paddingBottom: spacing.xs, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: english.line, shadowOpacity: 0, elevation: 0 },
+  panelEn: { borderRadius: 16, shadowOpacity: 0, elevation: 0 },
+  sectionTitleEn: { color: english.ink, fontFamily: fonts.serif, fontWeight: '600', fontSize: 24, letterSpacing: -0.2 },
+  primaryButtonEn: { backgroundColor: english.brand, borderRadius: 16 },
+  textButtonEn: { color: english.brand, textDecorationLine: 'underline' },
+  chipEn: { borderRadius: 10, borderColor: english.line, backgroundColor: english.background, paddingHorizontal: 12, paddingVertical: 8 },
+  chipActiveEn: { backgroundColor: english.ink, borderColor: english.ink },
+  chipTextEn: { color: english.ink, fontWeight: '600' },
+  secondaryButtonEn: { backgroundColor: english.background, borderWidth: 1, borderColor: english.brand, borderRadius: 16, minHeight: 48 },
+  secondaryButtonTextEn: { color: english.brand },
+  noticeEn: { backgroundColor: english.soft, borderRadius: 0, borderLeftWidth: 3, borderLeftColor: english.brand },
+  noticeWarnEn: { backgroundColor: colors.amberSoft, borderLeftColor: colors.amber },
+  noticeErrorEn: { backgroundColor: colors.redSoft, borderLeftColor: colors.red },
 });

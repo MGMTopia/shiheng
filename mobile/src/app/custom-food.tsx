@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from '@/components/icons';
-import { Card, Notice, PrimaryButton, Screen } from '@/components/ui';
+import { Card, Notice, PrimaryButton, Screen, Title } from '@/components/ui';
 import { labelReadSystem, normalizeLabelResult } from '@/domain/ai-schema';
 import { askAiJson } from '@/services/ai-client';
 import { aiConfigured, useAiSettings } from '@/services/ai-settings';
@@ -14,6 +14,7 @@ import { useI18n } from '@/i18n/use-i18n';
 import { usePersonalFoods } from '@/store/nutrition-store';
 import type { CustomFoodDraft, FoodCategory } from '@/types/nutrition';
 import type { MessageKey } from '@/i18n/messages';
+import { chromeStyles } from '@/components/chrome';
 
 const categories: { id: FoodCategory; key: MessageKey }[] = [
   { id: 'staple', key: 'categoryStaple' }, { id: 'protein', key: 'categoryProtein' }, { id: 'vegetable', key: 'categoryVegetable' },
@@ -253,7 +254,7 @@ export default function CustomFoodScreen() {
   };
 
   return <Screen>
-    <View style={styles.heading}><Text style={styles.title}>{restaurant ? copy.titleRestaurant : t('searchCustom')}</Text><Text style={styles.subtitle}>{restaurant ? copy.subtitleRestaurant : copy.subtitleMine}</Text></View>
+    <View style={styles.heading}><Title style={styles.title}>{restaurant ? copy.titleRestaurant : t('searchCustom')}</Title><Text style={styles.subtitle}>{restaurant ? copy.subtitleRestaurant : copy.subtitleMine}</Text></View>
     {!restaurant ? <Card style={styles.aiCard}>
       <View style={styles.aiHead}><Icon name="sparkle" color={colors.brandDark} size={20} /><Text style={styles.aiTitle}>{copy.photoTitle}</Text></View>
       {aiReady ? <>
@@ -322,7 +323,7 @@ function Field({ label, ...props }: { label: string; value: string; onChangeText
   return <View style={styles.field}><Text style={styles.label}>{label}</Text><TextInput {...props} style={styles.input} placeholderTextColor={colors.inkMuted} autoCapitalize="none" /></View>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   heading: { gap: 5 }, title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 13, lineHeight: 19 },
   form: { gap: spacing.md }, field: { gap: 6 }, label: { color: colors.ink, fontSize: 12, fontWeight: '700' }, hint: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 }, input: { minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: radii.sm, paddingHorizontal: spacing.md, color: colors.ink, backgroundColor: colors.surfaceMuted },
   twoColumns: { flexDirection: 'row', gap: spacing.md }, column: { flex: 1, gap: spacing.md }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }, chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, chipActive: { backgroundColor: colors.brand, borderColor: colors.brand }, chipText: { color: colors.inkMuted, fontSize: 12, fontWeight: '600' }, chipTextActive: { color: colors.white }, error: { color: colors.red, fontSize: 12 },
@@ -332,4 +333,4 @@ const styles = StyleSheet.create({
   link: { color: colors.brand, fontWeight: '800' }, flex: { flex: 1 },
   barcodeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   scanButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: radii.sm, backgroundColor: colors.brand }, unitSwitch: { flexDirection: 'row', gap: spacing.md }, unitOption: { color: colors.inkMuted, fontSize: 12, fontWeight: '700' }, unitOptionActive: { color: colors.brand, textDecorationLine: 'underline' },
-});
+}));

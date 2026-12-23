@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { useState } from 'react';
 import { appAlert } from '@/components/app-alert';
-import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton } from '@/components/ui';
+import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton, Title } from '@/components/ui';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
 import { colors, overview, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -15,6 +15,7 @@ import { useDiary, usePersonalFoods, useProfile, useRecipes, useSession } from '
 import type { AppLanguage, Food, FoodLogEntry, MealType, OilLevel } from '@/types/nutrition';
 import { describeServing } from '@/domain/units';
 import { describeLoggedSource } from '@/domain/source-copy';
+import { chromeStyles } from '@/components/chrome';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -71,7 +72,7 @@ export default function LogScreen() {
 
   return <Screen>
     <StorageRecoveryBanner />
-    <View><Text style={[styles.title, zh && styles.titleZh]}>{isToday ? t('logTitle') : t('logBackfillTitle', { date: dateLabel })}</Text><Text style={styles.subtitle}>{t('logSubtitle')}</Text></View>
+    <View><Title style={[styles.title, zh && styles.titleZh]}>{isToday ? t('logTitle') : t('logBackfillTitle', { date: dateLabel })}</Title><Text style={styles.subtitle}>{t('logSubtitle')}</Text></View>
     <View style={styles.dateRow}>
       <TextButton label={t('logPrevDay')} onPress={() => setDateKey(shiftDateKey(dateKey, -1))} />
       <Text style={styles.dateLabel}>{dateLabel}</Text>
@@ -152,7 +153,7 @@ export default function LogScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, titleZh: { color: overview.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.4 }, subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   summary: { gap: spacing.sm }, energyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }, summaryLabel: { color: colors.inkMuted, fontSize: 12, fontWeight: '600' },
   summaryEnergy: { color: colors.ink, fontSize: 32, fontWeight: '800', marginTop: 2 }, pair: { color: colors.inkMuted, fontSize: 12 },
@@ -165,4 +166,4 @@ const styles = StyleSheet.create({
   cardBlock: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, marginBottom: spacing.sm, paddingBottom: spacing.sm },
   entryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md }, entryBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }, entryMain: { flex: 1, gap: 3 },
   entryName: { color: colors.ink, fontSize: 15, fontWeight: '700' }, entryMeta: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 }, entryActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md }, empty: { color: colors.inkMuted, fontSize: 13, textAlign: 'center', paddingVertical: spacing.lg },
-});
+}));

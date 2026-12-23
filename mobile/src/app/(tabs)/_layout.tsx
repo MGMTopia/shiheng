@@ -1,7 +1,7 @@
 import { Tabs } from 'expo-router';
 import { ColorValue } from 'react-native';
 import { Icon, type IconName } from '@/components/icons';
-import { colors, overview } from '@/constants/theme';
+import { colors, english, overview } from '@/constants/theme';
 import { t } from '@/i18n/messages';
 import { useEnglishNav } from '@/services/english-nav';
 import { useProfile } from '@/store/nutrition-store';
@@ -18,7 +18,7 @@ export default function TabLayout() {
     headerShown: false,
     tabBarActiveTintColor: overview.brand,
     tabBarInactiveTintColor: colors.inkMuted,
-    tabBarStyle: { backgroundColor: overview.background, borderTopColor: overview.line, height: 78, paddingTop: 8, paddingBottom: 12, elevation: 0 },
+    tabBarStyle: { backgroundColor: language === 'en' ? english.background : overview.background, borderTopColor: overview.line, height: 78, paddingTop: 8, paddingBottom: 12, elevation: 0 },
     tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
   }}>
     <Tabs.Screen name="index" options={{ title: t(language, 'today'), tabBarIcon: (props) => <TabIcon {...props} name="home" /> }} />

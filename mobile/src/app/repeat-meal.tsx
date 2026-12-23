@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/icons';
-import { Card, Chip, LoadingScreen, Notice, PrimaryButton, Screen, SecondaryButton, TextButton } from '@/components/ui';
+import { Card, Chip, LoadingScreen, Notice, PrimaryButton, Screen, SecondaryButton, TextButton, Title } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { displayFoodName, entryIntake, entryPortionShare, foodSupportsOilLevel, formatEnergy, localDateKey } from '@/domain/nutrition';
@@ -12,6 +12,7 @@ import { describeServing } from '@/domain/units';
 import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile, useSession } from '@/store/nutrition-store';
 import type { MealType, OilLevel } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -78,7 +79,7 @@ export default function RepeatMealScreen() {
 
   if (!sourceEntries.length) {
     return <Screen>
-      <Text style={styles.title}>{t('repeatTitle')}</Text>
+      <Title style={styles.title}>{t('repeatTitle')}</Title>
       <Notice>{t('repeatEmpty')}</Notice>
       <SecondaryButton label={t('cancel')} onPress={() => router.back()} />
     </Screen>;
@@ -86,7 +87,7 @@ export default function RepeatMealScreen() {
 
   return <Screen>
     <View>
-      <Text style={styles.title}>{t('repeatTitle')}</Text>
+      <Title style={styles.title}>{t('repeatTitle')}</Title>
       <Text style={styles.subtitle}>{t('repeatFromTo', {
         from: `${formatDay(fromDateKey, locale)} · ${t(meal)}`,
         to: `${toDateKey === todayKey ? t('today') : formatDay(toDateKey, locale)} · ${t(meal)}`,
@@ -140,7 +141,7 @@ export default function RepeatMealScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   row: { gap: spacing.sm },
@@ -155,4 +156,4 @@ const styles = StyleSheet.create({
   serve: { color: colors.ink, fontSize: 14, fontWeight: '700', flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   hint: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
-});
+}));

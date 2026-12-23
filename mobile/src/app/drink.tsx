@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Card, Chip, PrimaryButton, Screen } from '@/components/ui';
+import { Card, Chip, PrimaryButton, Screen, Title } from '@/components/ui';
 import { colors, spacing } from '@/constants/theme';
 import { DRINK_TEMPLATES, DRINK_TOPPINGS, SUGAR_LEVELS } from '@/data/drink-templates';
 import { adjustDrink, drinkDraft } from '@/domain/drinks';
 import { formatEnergy, formatNumber, suggestedMealSlot } from '@/domain/nutrition';
 import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile } from '@/store/nutrition-store';
+import { chromeStyles } from '@/components/chrome';
 
 export default function DrinkScreen() {
   const { createCustomFood } = usePersonalFoods();
@@ -62,7 +63,7 @@ export default function DrinkScreen() {
 
   return <Screen footer={<PrimaryButton label={fill(copy.log, { energy: formatEnergy(adjusted.nutrients.energyKcal, profile.energyUnit, 0, language) })} onPress={logDrink} />}>
     <View>
-      <Text style={styles.title}>{copy.title}</Text>
+      <Title style={styles.title}>{copy.title}</Title>
       <Text style={styles.subtitle}>{copy.subtitle}</Text>
     </View>
     <View style={styles.chips}>{DRINK_TEMPLATES.map((item) => <Chip key={item.id} label={language === 'en' ? item.nameEn : item.nameZh} active={item.id === drinkId} onPress={() => setDrinkId(item.id)} />)}</View>
@@ -84,7 +85,7 @@ export default function DrinkScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800' },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -95,4 +96,4 @@ const styles = StyleSheet.create({
   meta: { color: colors.ink, fontSize: 14 },
   hint: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
   link: { color: colors.brand, fontSize: 14, fontWeight: '700' },
-});
+}));

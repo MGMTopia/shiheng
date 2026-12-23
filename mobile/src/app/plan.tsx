@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FoodThumb } from '@/components/food-thumb';
 import { Icon } from '@/components/icons';
-import { Card, Screen } from '@/components/ui';
+import { Card, Screen, Title } from '@/components/ui';
 import { Pill } from '@/components/viz';
 import { colors, radii, sourceColors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -14,6 +14,7 @@ import { AISLE_LABELS, autofillWeek, buildShoppingList, dishAvoidTags } from '@/
 import { useI18n } from '@/i18n/use-i18n';
 import { useKitchen, usePersonalFoods, useProfile, useRecipes } from '@/store/nutrition-store';
 import type { Food, MealType, PlanAvoid, Recipe, Weekday } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 const DAYS: { id: Weekday; zh: string; en: string }[] = [
   { id: 1, zh: '一', en: 'Mon' }, { id: 2, zh: '二', en: 'Tue' }, { id: 3, zh: '三', en: 'Wed' }, { id: 4, zh: '四', en: 'Thu' },
@@ -137,7 +138,7 @@ export default function PlanScreen() {
 
   return <Screen>
     <View style={styles.head}>
-      <Text style={styles.title}>{t('stackPlan')}</Text>
+      <Title style={styles.title}>{t('stackPlan')}</Title>
       <Text style={styles.meta}>{fill(copy.filled, { filled })}</Text>
     </View>
 
@@ -230,7 +231,7 @@ function DishChip({ dish, unit, language, onPress }: { dish: Food; unit: 'kj' | 
   </Pressable>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   head: { gap: 4 },
   title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
   meta: { color: colors.inkMuted, fontSize: 12 },
@@ -270,4 +271,4 @@ const styles = StyleSheet.create({
   shopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   item: { color: colors.ink, fontSize: 14, flex: 1 },
   grams: { color: colors.inkMuted, fontSize: 13, fontWeight: '700' },
-});
+}));

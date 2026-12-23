@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Card, LoadingScreen, Screen, SecondaryButton, SectionTitle } from '@/components/ui';
+import { Card, LoadingScreen, Screen, SecondaryButton, SectionTitle, Title } from '@/components/ui';
 import { colors, spacing } from '@/constants/theme';
 import { useI18n } from '@/i18n/use-i18n';
 import { setDebugFlag } from '@/services/device-storage';
 import { readLocalMetrics } from '@/services/local-metrics';
 import type { LocalMetricName, LocalMetrics } from '@/services/local-metrics';
+import { chromeStyles } from '@/components/chrome';
 
 export default function MetricsScreen() {
   const { t, language, locale } = useI18n();
@@ -48,7 +49,7 @@ export default function MetricsScreen() {
   const rows = (Object.entries(labels) as [LocalMetricName, string][]).filter(([name]) => (metrics.counters[name] ?? 0) > 0);
 
   return <Screen>
-    <View style={styles.header}><Text style={styles.title}>{t('stackMetrics')}</Text><Text style={styles.subtitle}>{copy.subtitle}</Text></View>
+    <View style={styles.header}><Title style={styles.title}>{t('stackMetrics')}</Title><Text style={styles.subtitle}>{copy.subtitle}</Text></View>
     <Card style={styles.notice}><Text style={styles.noticeTitle}>{copy.noticeTitle}</Text><Text style={styles.noticeBody}>{copy.noticeBody}</Text></Card>
     <SectionTitle>{copy.totals}</SectionTitle>
     <Card style={styles.table}>
@@ -65,9 +66,9 @@ export default function MetricsScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   header: { gap: 5 }, title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 13 },
   notice: { backgroundColor: colors.brandSoft, borderColor: '#C1DBC8' }, noticeTitle: { color: colors.brandDark, fontSize: 14, fontWeight: '800', marginBottom: spacing.sm }, noticeBody: { color: colors.ink, fontSize: 13, lineHeight: 21 },
   table: { paddingVertical: 4 }, row: { minHeight: 48, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, border: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   label: { color: colors.ink, fontSize: 14, fontWeight: '600' }, value: { color: colors.brand, fontSize: 18, fontWeight: '800' }, empty: { color: colors.inkMuted, fontSize: 13, lineHeight: 20, paddingVertical: spacing.lg, textAlign: 'center' }, updated: { color: colors.inkMuted, fontSize: 11, textAlign: 'center' },
-});
+}));

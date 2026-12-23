@@ -11,6 +11,7 @@ import { describeServing } from '@/domain/units';
 import { visibleStateTags } from '@/domain/food-state';
 import { t } from '@/i18n/messages';
 import { useProfile } from '@/store/nutrition-store';
+import { chromeStyles } from '@/components/chrome';
 
 type FoodRowProps = { food: Food; onPress: (foodId: string) => void; catalogStatus?: CatalogStatus; dense?: boolean };
 
@@ -56,7 +57,7 @@ const FoodRowInner = memo(function FoodRowInner({ food, onPress, catalogStatus =
   && (prev.food.alternateSources?.length ?? 0) === (next.food.alternateSources?.length ?? 0)
 ));
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   rowDense: { paddingVertical: spacing.sm },
   pressed: { opacity: 0.6 },
@@ -71,4 +72,4 @@ const styles = StyleSheet.create({
   macro: { width: 54, marginLeft: 'auto' },
   side: { alignItems: 'center', gap: 6, minWidth: 28 },
   count: { color: colors.inkMuted, fontSize: 10, fontWeight: '700' },
-});
+}));

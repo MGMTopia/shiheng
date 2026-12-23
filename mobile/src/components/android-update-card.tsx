@@ -5,6 +5,7 @@ import { Card, PrimaryButton, SectionTitle } from '@/components/ui';
 import { colors, spacing } from '@/constants/theme';
 import { useI18n } from '@/i18n/use-i18n';
 import { androidUpdatesEnabled, checkFetchAndReloadAndroidUpdate } from '@/services/android-updates';
+import { chromeStyles } from '@/components/chrome';
 
 export function AndroidUpdateCard() {
   const { currentlyRunning, isUpdateAvailable, isDownloading } = Updates.useUpdates();
@@ -45,10 +46,10 @@ export function AndroidUpdateCard() {
   </>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   card: { gap: spacing.sm },
   status: { color: colors.ink, fontSize: 13, lineHeight: 21 },
   meta: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
   notice: { color: colors.brandDark, fontSize: 12, lineHeight: 18 },
   action: { marginTop: spacing.xs },
-});
+}));

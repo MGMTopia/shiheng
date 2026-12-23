@@ -2,10 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { appAlert } from '@/components/app-alert';
-import { Card, PrimaryButton, Screen, TextButton } from '@/components/ui';
+import { Card, PrimaryButton, Screen, TextButton, Title } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useI18n } from '@/i18n/use-i18n';
 import { incrementLocalMetric } from '@/services/local-metrics';
+import { chromeStyles } from '@/components/chrome';
 
 const FEEDBACK_KEY = '@shiheng/feedback/v1';
 
@@ -124,7 +125,7 @@ export default function FeedbackScreen() {
   ]);
 
   return <Screen>
-    <View style={styles.header}><Text style={styles.title}>{copy.title}</Text><Text style={styles.subtitle}>{copy.subtitle}</Text></View>
+    <View style={styles.header}><Title style={styles.title}>{copy.title}</Title><Text style={styles.subtitle}>{copy.subtitle}</Text></View>
     <Card style={styles.localNotice}><Text style={styles.localTitle}>{copy.localTitle}</Text><Text style={styles.localBody}>{copy.localBody}</Text></Card>
 
     <View style={styles.field}><Text style={styles.label}>{copy.type}</Text><View style={styles.categoryList}>{categories.map((item) => <Pressable key={item.id} onPress={() => setCategory(item.id)} style={[styles.category, category === item.id && styles.categoryActive]}><Text style={[styles.categoryText, category === item.id && styles.categoryTextActive]}>{item.label}</Text></Pressable>)}</View></View>
@@ -137,9 +138,9 @@ export default function FeedbackScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   header: { gap: 5 }, title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 }, subtitle: { color: colors.inkMuted, fontSize: 13 },
   localNotice: { backgroundColor: colors.amberSoft, borderColor: '#E9CF9E' }, localTitle: { color: colors.amber, fontSize: 14, fontWeight: '800', marginBottom: spacing.sm }, localBody: { color: colors.ink, fontSize: 13, lineHeight: 21 },
   field: { gap: spacing.sm }, label: { color: colors.ink, fontSize: 14, fontWeight: '700' }, categoryList: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }, category: { paddingHorizontal: spacing.md, paddingVertical: 10, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }, categoryActive: { backgroundColor: colors.brand, borderColor: colors.brand }, categoryText: { color: colors.inkMuted, fontSize: 13, fontWeight: '600' }, categoryTextActive: { color: colors.white },
   input: { minHeight: 50, paddingHorizontal: spacing.md, paddingVertical: spacing.md, color: colors.ink, fontSize: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radii.md }, messageInput: { minHeight: 140 }, counter: { color: colors.inkMuted, fontSize: 11, textAlign: 'right', marginTop: -4 }, successCard: { backgroundColor: colors.brandSoft, borderColor: '#C1DBC8' }, successText: { color: colors.brandDark, fontSize: 13, fontWeight: '700' }, savedRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md }, savedText: { color: colors.inkMuted, fontSize: 12 }, footer: { color: colors.inkMuted, fontSize: 11, lineHeight: 18, textAlign: 'center', marginBottom: spacing.lg },
-});
+}));

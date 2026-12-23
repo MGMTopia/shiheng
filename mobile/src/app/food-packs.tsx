@@ -1,11 +1,12 @@
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { appAlert } from '@/components/app-alert';
-import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton } from '@/components/ui';
+import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton, Title } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodPacks } from '@/data/food-pack-provider';
 import { enabledPackAttributions } from '@/domain/food-pack';
 import { useI18n } from '@/i18n/use-i18n';
 import { useSession } from '@/store/nutrition-store';
+import { chromeStyles } from '@/components/chrome';
 
 export default function FoodPacksScreen() {
   const { hydrated } = useSession();
@@ -81,7 +82,7 @@ export default function FoodPacksScreen() {
 
   return <Screen>
     <View>
-      <Text style={styles.title}>{t('stackFoodPacks')}</Text>
+      <Title style={styles.title}>{t('stackFoodPacks')}</Title>
       <Text style={styles.subtitle}>{copy.subtitle}</Text>
     </View>
 
@@ -238,7 +239,7 @@ function localizePackMessage(message: string): string {
   return message.replaceAll('澳洲超市包装食品包', 'AU supermarket packaged foods');
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   checkRow: { marginTop: spacing.sm },
@@ -262,4 +263,4 @@ const styles = StyleSheet.create({
   attrTitle: { color: colors.brandDark, fontSize: 13, fontWeight: '800' },
   attrBody: { color: colors.ink, fontSize: 12, lineHeight: 19 },
   message: { color: colors.brandDark, fontSize: 13, lineHeight: 20, textAlign: 'center' },
-});
+}));

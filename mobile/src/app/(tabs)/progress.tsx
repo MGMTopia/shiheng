@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Card, Screen } from '@/components/ui';
-import { colors, overview, spacing } from '@/constants/theme';
+import { Card, Screen, Title } from '@/components/ui';
+import { colors, fonts, overview, spacing } from '@/constants/theme';
 import { useI18n } from '@/i18n/use-i18n';
+import { chromeStyles } from '@/components/chrome';
 
 export default function ProgressScreen() {
   const { t } = useI18n();
@@ -18,7 +19,7 @@ export default function ProgressScreen() {
   ];
   return <Screen>
     <View>
-      <Text style={styles.title}>{t('progressTitle')}</Text>
+      <Title style={styles.title}>{t('progressTitle')}</Title>
       <Text style={styles.body}>{t('progressBody')}</Text>
     </View>
     <Card style={styles.list}>
@@ -31,10 +32,10 @@ export default function ProgressScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
-  title: { color: overview.ink, fontSize: 34, fontWeight: '600', fontFamily: 'Georgia' },
+const styles = chromeStyles(StyleSheet.create({
+  title: { color: overview.ink, fontSize: 34, fontWeight: '600', fontFamily: fonts.serif },
   body: { color: colors.inkMuted, fontSize: 14, lineHeight: 21, marginTop: 6 },
   list: { gap: spacing.sm },
   row: { minHeight: 48, justifyContent: 'center' },
   label: { color: colors.ink, fontSize: 16, fontWeight: '700' },
-});
+}));

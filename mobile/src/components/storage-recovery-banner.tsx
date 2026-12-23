@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useI18n } from '@/i18n/use-i18n';
 import { useSession } from '@/store/nutrition-store';
+import { chromeStyles } from '@/components/chrome';
 
 export function StorageRecoveryBanner() {
   const { loadState, loadError, startFreshAfterFailure, retryLoad, writeError, retryPersist } = useSession();
@@ -41,7 +42,7 @@ export function StorageRecoveryBanner() {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   banner: { backgroundColor: colors.amberSoft, borderRadius: radii.md, padding: spacing.lg, gap: spacing.sm, borderWidth: 1, borderColor: '#E9CF9E' },
   title: { color: colors.amber, fontSize: 14, fontWeight: '800' },
   body: { color: colors.ink, fontSize: 13, lineHeight: 20 },
@@ -50,4 +51,4 @@ const styles = StyleSheet.create({
   buttonText: { color: colors.white, fontSize: 13, fontWeight: '700' },
   ghost: { paddingHorizontal: 10, paddingVertical: 8 },
   ghostText: { color: colors.amber, fontSize: 13, fontWeight: '700' },
-});
+}));

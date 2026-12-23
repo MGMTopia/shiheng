@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FoodHero } from '@/components/food-thumb';
 import { FOOD_PHOTOS } from '@/data/food-images';
 import { Icon } from '@/components/icons';
-import { Card, PrimaryButton, Screen, TextButton } from '@/components/ui';
+import { Card, PrimaryButton, Screen, TextButton, Title } from '@/components/ui';
 import { BarcodeView, Donut, MacroBar, PartsBar, Pill, Reveal, ShareBar, SourceMark } from '@/components/viz';
 import { sourceKind } from '@/domain/source-kind';
 import { colors, nutrientColors, overview, radii, spacing } from '@/constants/theme';
@@ -28,6 +28,7 @@ import { describeServing } from '@/domain/units';
 import { officialSourceLinks, supermarketSearchLinks } from '@/domain/external-links';
 import type { AppLanguage, CatalogStatus, Food, FoodSource, MealType, OilLevel } from '@/types/nutrition';
 import type { MessageKey } from '@/i18n/messages';
+import { chromeStyles } from '@/components/chrome';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const oilLevels: OilLevel[] = ['light', 'normal', 'restaurant'];
@@ -319,7 +320,7 @@ export default function FoodDetailScreen() {
       <FoodHero food={food} />
       <View style={styles.enHead}>
         <View style={styles.flex}>
-          <Text style={styles.enTitle}>{shownName}</Text>
+          <Title style={styles.enTitle}>{shownName}</Title>
           <Text style={styles.enSource}>{localizedShortSource(food, language, copy)}</Text>
         </View>
         <Pressable onPress={() => toggleFavourite(food.id)} style={styles.favoriteButton} hitSlop={6} accessibilityLabel={favouriteFoodIds.includes(food.id) ? copy.unfavourite : copy.favourite}><Icon name="star" color={colors.amber} size={18} filled={favouriteFoodIds.includes(food.id)} /></Pressable>
@@ -337,7 +338,7 @@ export default function FoodDetailScreen() {
       {sharedDish ? <View style={styles.section}><Text style={styles.sectionLabel}>{copy.shareDish}</Text>
         <View style={styles.enStepper}>
           <Pressable onPress={() => changePeople(sharedWith - 1)} style={styles.enStep}><Icon name="minus" color={overview.brand} size={18} /></Pressable>
-          <Text style={styles.enServe}>{copy.howManyPeople}: {sharedWith}</Text>
+          <Text style={styles.enPeople}>{copy.howManyPeople}: {sharedWith}</Text>
           <Pressable onPress={() => changePeople(sharedWith + 1)} style={styles.enStep}><Icon name="plus" color={overview.brand} size={18} /></Pressable>
         </View>
         {sharedWith > 1 ? <View style={styles.chips}>{portionChoices.map((choice) => <Pressable key={choice.label} onPress={() => setPortionShare(choice.value)} style={[styles.chip, Math.abs(portionShare - choice.value) < 0.02 && styles.chipActive]}><Text style={[styles.chipText, Math.abs(portionShare - choice.value) < 0.02 && styles.chipTextActive]}>{choice.value === 1 ? t('wholeServe') : choice.label}</Text></Pressable>)}</View> : null}
@@ -381,7 +382,7 @@ export default function FoodDetailScreen() {
   return <Screen footer={<PrimaryButton label={footerLabel} onPress={save} />}>
     <View style={styles.heading}>
       <View style={styles.titleRow}>
-        <Text style={styles.title}>{shownName}</Text>
+        <Title style={styles.title}>{shownName}</Title>
         <Pressable onPress={() => toggleFavourite(food.id)} style={styles.favoriteButton} hitSlop={6} accessibilityLabel={favouriteFoodIds.includes(food.id) ? copy.unfavourite : copy.favourite}><Icon name="star" color={colors.amber} size={18} filled={favouriteFoodIds.includes(food.id)} /></Pressable>
       </View>
       <View style={styles.subRow}>
@@ -634,7 +635,7 @@ function ingredientColor(category: string | undefined): string {
   }
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   flex: { flex: 1 }, between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
   donutValue: { color: colors.ink, fontSize: 18, fontWeight: '900' }, donutLabel: { color: colors.inkMuted, fontSize: 10, fontWeight: '700' },
   shares: { flexDirection: 'row', gap: spacing.md }, shareCell: { flex: 1, gap: 4 }, shareValue: { color: colors.ink, fontSize: 15, fontWeight: '800' },
@@ -654,17 +655,18 @@ const styles = StyleSheet.create({
   linkText: { color: colors.brand, fontSize: 13, fontWeight: '800' }, sourceToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   heading: { gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6, flexShrink: 1 }, subtitle: { color: colors.inkMuted, fontSize: 12, lineHeight: 17 }, stateTag: { color: colors.inkMuted, fontSize: 12, fontWeight: '600', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: radii.pill, paddingHorizontal: 7, paddingVertical: 1 }, favoriteButton: { marginLeft: 'auto', width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.amberSoft }, favoriteText: { color: colors.amber, fontSize: 12, fontWeight: '700' },
   enHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  enTitle: { color: overview.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.4 },
+  enTitle: { color: overview.ink, fontSize: 34, letterSpacing: -0.4 },
   enSource: { color: colors.inkMuted, fontSize: 14, marginTop: 4 },
   enStepper: { minHeight: 64, borderRadius: 16, borderWidth: 1, borderColor: overview.line, backgroundColor: colors.white, paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   enStep: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   enStepCopy: { flex: 1, alignItems: 'center' },
   enServe: { color: overview.ink, fontSize: 22, fontWeight: '700' },
+  enPeople: { color: overview.ink, fontSize: 16, fontWeight: '600' },
   enMetric: { color: colors.inkMuted, fontSize: 13, marginTop: 2 },
-  enEnergy: { minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: overview.line, backgroundColor: colors.white, paddingHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  enEnergy: { minHeight: 52, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: overview.line, paddingHorizontal: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   enEnergyLabel: { color: overview.ink, fontSize: 16, fontWeight: '600' },
   enEnergyValue: { color: overview.ink, fontSize: 16, fontWeight: '800' },
-  enFold: { minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: overview.line, backgroundColor: colors.white, paddingHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  enFold: { minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: overview.line, paddingHorizontal: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sourceChoice: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.lg, gap: 4, borderWidth: 1, borderColor: colors.border },
   sourceChoiceActive: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
   estimateCard: { backgroundColor: colors.surface, gap: 6 }, estimateEnergy: { color: colors.brandDark, fontSize: 13, fontWeight: '700', marginTop: 2 }, sourceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.sm }, sourceLabel: { color: colors.brandDark, fontSize: 12, fontWeight: '800', flex: 1 },
@@ -690,4 +692,4 @@ const styles = StyleSheet.create({
   mealText: { color: colors.inkMuted, fontSize: 13, fontWeight: '600' }, mealTextActive: { color: colors.white }, nutrientGrid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.md, rowGap: spacing.lg },
   nutrient: { width: '33.333%', gap: 4 }, nutrientLabel: { color: colors.inkMuted, fontSize: 11 }, nutrientValue: { color: colors.ink, fontSize: 18, fontWeight: '800' }, nutrientUnit: { color: colors.inkMuted, fontSize: 10, fontWeight: '500' },
   estimateNote: { color: colors.amber, fontSize: 12, lineHeight: 19, backgroundColor: colors.amberSoft, padding: spacing.md, borderRadius: radii.sm }, notFound: { color: colors.red, fontSize: 14, textAlign: 'center' },
-});
+}));

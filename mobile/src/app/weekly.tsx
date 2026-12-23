@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Share, StyleSheet, Text, View } from 'react-native';
-import { Card, LoadingScreen, Screen, SecondaryButton } from '@/components/ui';
+import { Card, LoadingScreen, Screen, SecondaryButton, Title } from '@/components/ui';
 import { sodiumBreakdown } from '@/domain/sodium';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -10,6 +10,7 @@ import { periodSummary, type PeriodSummary } from '@/domain/trends';
 import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile, useSession } from '@/store/nutrition-store';
 import type { Food, NutritionTargets } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 const COLOUR_SWATCH: Record<VarietyColour, { color: string; zh: string; en: string }> = {
   green: { color: '#4C9A5B', zh: '绿', en: 'G' }, red: { color: '#D2533F', zh: '红', en: 'R' }, orange: { color: '#E8923A', zh: '橙', en: 'O' },
@@ -148,7 +149,7 @@ export default function WeeklyScreen() {
   return <Screen>
     <Card style={styles.hero}>
       <Text style={styles.kicker}>{copy.kicker}</Text>
-      <Text style={styles.title}>{title.title}</Text>
+      <Title style={styles.title}>{title.title}</Title>
       <Text style={styles.heroLine}>{title.line}</Text>
     </Card>
 
@@ -189,7 +190,7 @@ function Stat({ value, label }: { value: string; label: string }) {
   return <View style={styles.stat}><Text style={styles.statValue}>{value}</Text><Text style={styles.hint}>{label}</Text></View>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   hero: { backgroundColor: colors.brandDark, gap: 6 },
   kicker: { color: '#CFE3D6', fontSize: 12, fontWeight: '700' },
   title: { color: colors.white, fontSize: 32, fontWeight: '900', letterSpacing: -0.8 },
@@ -210,4 +211,4 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row', gap: spacing.sm },
   stat: { flex: 1, backgroundColor: colors.surfaceMuted, borderRadius: radii.sm, padding: spacing.md, gap: 2 },
   statValue: { color: colors.ink, fontSize: 22, fontWeight: '900' },
-});
+}));

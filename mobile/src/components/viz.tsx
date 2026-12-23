@@ -2,7 +2,7 @@ import { type ComponentType, type PropsWithChildren, type ReactNode, useState } 
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, G, Rect, type CircleProps, type GProps, type RectProps, type SvgProps } from 'react-native-svg';
 import { Icon, type IconName } from '@/components/icons';
-import { colors, nutrientColors, overview, radii, sourceColors, spacing } from '@/constants/theme';
+import { colors, english, nutrientColors, overview, radii, sourceColors, spacing } from '@/constants/theme';
 import { useProfile } from '@/store/nutrition-store';
 import { formatNumber } from '@/domain/nutrition';
 import { useI18n } from '@/i18n/use-i18n';
@@ -131,9 +131,10 @@ export function Reveal({ label, children }: PropsWithChildren<{ label?: string }
 export function Tile({ icon, label, hint, tint, onPress, style }: { icon: IconName; label: string; hint?: string; tint: { fg: string; bg: string }; onPress: () => void; style?: StyleProp<ViewStyle> }) {
   const language = useProfile().profile.language;
   const light = language === 'zh' || language === 'en';
-  return <Pressable onPress={onPress} style={({ pressed }) => [styles.tile, light && styles.tileZh, pressed && styles.pressed, style]}>
-    <View style={[styles.tileIcon, { backgroundColor: light ? 'transparent' : tint.bg }]}><Icon name={icon} color={light ? overview.brand : tint.fg} size={22} /></View>
-    <Text style={[styles.tileLabel, light && styles.tileLabelZh]} numberOfLines={2}>{label}</Text>
+  const en = language === 'en';
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.tile, light && styles.tileZh, en && styles.tileEn, pressed && styles.pressed, style]}>
+    <View style={[styles.tileIcon, { backgroundColor: light ? 'transparent' : tint.bg }]}><Icon name={icon} color={en ? english.ink : light ? overview.brand : tint.fg} size={en ? 26 : 22} /></View>
+    <Text style={[styles.tileLabel, light && styles.tileLabelZh, en && styles.tileLabelEn]} numberOfLines={2}>{label}</Text>
     {hint ? <Text style={styles.tileHint} numberOfLines={1}>{hint}</Text> : null}
   </Pressable>;
 }
@@ -177,8 +178,10 @@ export function ean13Bits(raw: string): string | null {
 }
 
 export function Pill({ label, icon, active = false, onPress, tone }: { label: string; icon?: IconName; active?: boolean; onPress?: () => void; tone?: { fg: string; bg: string } }) {
-  const fg = active ? colors.white : tone?.fg ?? colors.brandDark;
-  return <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [styles.pill, { backgroundColor: active ? colors.brand : tone?.bg ?? colors.brandSoft }, pressed && styles.pressed]}>
+  const en = useProfile().profile.language === 'en';
+  const fg = active ? colors.white : tone?.fg ?? (en ? english.ink : colors.brandDark);
+  const bg = active ? (en ? english.ink : colors.brand) : tone?.bg ?? (en ? english.background : colors.brandSoft);
+  return <Pressable accessibilityRole={onPress ? 'button' : undefined} onPress={onPress} disabled={!onPress} style={({ pressed }) => [styles.pill, { backgroundColor: bg }, en && styles.pillEn, en && active && styles.pillActiveEn, pressed && styles.pressed]}>
     {icon ? <Icon name={icon} color={fg} size={15} /> : null}
     <Text style={[styles.pillText, { color: fg }]}>{label}</Text>
   </Pressable>;
@@ -228,6 +231,10 @@ const styles = StyleSheet.create({
   tile: { flex: 1, minWidth: 0, backgroundColor: colors.surface, borderRadius: radii.md, paddingVertical: spacing.md, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
   tileZh: { borderRadius: 14, borderWidth: 1, borderColor: overview.line },
   tileLabelZh: { color: overview.ink, fontWeight: '700' },
+  tileEn: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', paddingVertical: spacing.sm },
+  tileLabelEn: { color: english.ink, fontWeight: '500', fontSize: 14 },
+  pillEn: { borderRadius: 10, borderWidth: 1, borderColor: english.line },
+  pillActiveEn: { borderColor: english.ink },
   tileIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tileLabel: { color: colors.ink, fontSize: 13, fontWeight: '800' },
   tileHint: { color: colors.inkMuted, fontSize: 10 },

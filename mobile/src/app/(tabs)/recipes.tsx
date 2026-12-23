@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FoodThumb } from '@/components/food-thumb';
-import { LoadingScreen, Screen } from '@/components/ui';
+import { LoadingScreen, Screen, Title } from '@/components/ui';
 import { MacroBar, Pill, Tile } from '@/components/viz';
 import { colors, overview, radii, sourceColors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -13,6 +13,7 @@ import { useI18n } from '@/i18n/use-i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { usePersonalFoods, useProfile, useRecipes, useSession } from '@/store/nutrition-store';
 import type { AppLanguage, Food, Recipe } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 type Segment = 'dish' | 'set' | 'mine';
 type DishFilter = 'all' | 'protein' | 'veg' | 'light' | 'soup' | 'staple' | 'spicy';
@@ -72,7 +73,7 @@ export default function RecipesScreen() {
 
   return <Screen>
     <View style={styles.head}>
-      <Text style={[styles.title, zh && styles.titleZh]}>{t('recipes')}</Text>
+      <Title style={[styles.title, zh && styles.titleZh]}>{t('recipes')}</Title>
       <Pill icon="plus" label={t('recipesNew')} onPress={() => router.push('/recipe-edit')} />
     </View>
 
@@ -132,7 +133,7 @@ function RecipeCard({ recipe, foodIndex, unit, language, tn }: { recipe: Recipe;
   </Pressable>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   flex: { flex: 1, minWidth: 0, gap: 4 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
@@ -159,4 +160,4 @@ const styles = StyleSheet.create({
   setBar: { width: 80 },
   setRight: { alignItems: 'flex-end', gap: 2 },
   empty: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg },
-});
+}));

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Card, Chip, PrimaryButton, Screen, SectionTitle } from '@/components/ui';
+import { Card, Chip, PrimaryButton, Screen, SectionTitle, Title } from '@/components/ui';
 import { colors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { mergedRecipes } from '@/data/recipes';
@@ -9,6 +9,7 @@ import { displayFoodName, suggestedMealSlot } from '@/domain/nutrition';
 import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, useKitchen, usePersonalFoods, useRecipes } from '@/store/nutrition-store';
 import type { Recipe } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 export default function PrepScreen() {
   const { recipes } = useRecipes();
@@ -81,7 +82,7 @@ export default function PrepScreen() {
 
   return <Screen>
     <View>
-      <Text style={styles.title}>{t('stackPrep')}</Text>
+      <Title style={styles.title}>{t('stackPrep')}</Title>
       <Text style={styles.subtitle}>{copy.subtitle}</Text>
     </View>
     <SectionTitle>{copy.pickRecipe}</SectionTitle>
@@ -112,7 +113,7 @@ export default function PrepScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800' },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -120,4 +121,4 @@ const styles = StyleSheet.create({
   gap: { gap: spacing.sm },
   label: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   link: { color: colors.brand, fontSize: 13, fontWeight: '700' },
-});
+}));

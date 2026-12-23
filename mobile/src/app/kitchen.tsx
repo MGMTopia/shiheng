@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from '@/components/icons';
-import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
+import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, Title } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { aiSource, draftFromDish } from '@/domain/ai-match';
@@ -12,6 +12,7 @@ import { useI18n } from '@/i18n/use-i18n';
 import { askAiJson } from '@/services/ai-client';
 import { aiConfigured, useAiSettings } from '@/services/ai-settings';
 import { useDiary, usePersonalFoods, useProfile, useRecipes } from '@/store/nutrition-store';
+import { chromeStyles } from '@/components/chrome';
 
 const PANTRY = [
   { zh: '鸡蛋', en: 'Eggs' }, { zh: '番茄', en: 'Tomato' }, { zh: '豆腐', en: 'Tofu' }, { zh: '鸡腿肉', en: 'Chicken thigh' },
@@ -183,7 +184,7 @@ export default function KitchenScreen() {
 
   if (!ready) {
     return <Screen>
-      <Text style={styles.title}>{t('stackKitchen')}</Text>
+      <Title style={styles.title}>{t('stackKitchen')}</Title>
       <Card style={styles.gap}>
         <Text style={styles.body}>{copy.needAi}</Text>
         <PrimaryButton label={copy.setupAi} onPress={() => router.push('/ai-settings')} />
@@ -193,7 +194,7 @@ export default function KitchenScreen() {
 
   return <Screen>
     <View>
-      <Text style={styles.title}>{mode === 'fridge' ? copy.titleFridge : copy.titleRecipe}</Text>
+      <Title style={styles.title}>{mode === 'fridge' ? copy.titleFridge : copy.titleRecipe}</Title>
       <Text style={styles.subtitle}>{mode === 'fridge' ? copy.subtitleFridge : copy.subtitleRecipe}</Text>
     </View>
     <View style={styles.row}>
@@ -275,7 +276,7 @@ function localizeAiError(message: string, language: 'zh' | 'en', t: (key: 'aiTim
   return message || fallback;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   body: { color: colors.ink, fontSize: 14, lineHeight: 22 },
@@ -299,4 +300,4 @@ const styles = StyleSheet.create({
   dishMeta: { color: colors.brandDark, fontSize: 13, fontWeight: '700' },
   tag: { color: colors.brandDark, backgroundColor: colors.brandSoft, fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: radii.pill, overflow: 'hidden' },
   why: { color: colors.ink, fontSize: 13, lineHeight: 20, backgroundColor: colors.amberSoft, padding: spacing.sm, borderRadius: radii.sm, overflow: 'hidden' },
-});
+}));

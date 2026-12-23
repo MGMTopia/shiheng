@@ -1,12 +1,27 @@
+import { Platform } from 'react-native';
+
 export const colors = {
   background: '#F5EEDC', surface: '#FFFFFF', surfaceMuted: '#EBF3EA', ink: '#1F2D26', inkMuted: '#5C6B64',
   brand: '#2E7D5B', brandDark: '#1F4F3A', brandSoft: '#EBF3EA', amber: '#B66A12', amberSoft: '#FFF1D8',
   red: '#B6463A', redSoft: '#FBE6E3', blue: '#2E668C', blueSoft: '#E3EFF7', border: '#E4E4D4', white: '#FFFFFF',
 } as const;
 
-/** Chinese overview chrome from the confirmed homepage. English keeps the original beige theme. */
+/** Chinese overview chrome from the confirmed homepage. English uses `english` below. */
 export const overview = {
   background: '#FAFBF9', ink: '#192D27', line: '#E6EBE7', brand: '#104F40',
+} as const;
+
+/**
+ * English editorial chrome: white page, serif headings, hairline-separated sections instead of cards.
+ * Follows the English Today reference; Chinese pages keep the bordered-card overview style.
+ */
+export const english = {
+  background: '#FFFFFF', ink: '#192D27', muted: '#5C6B64', line: '#E6EBE7', brand: '#104F40', soft: '#F3F5F3',
+} as const;
+
+/** Georgia is not installed on Android; its system serif (Noto Serif) stands in. */
+export const fonts = {
+  serif: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, "Times New Roman", serif' }),
 } as const;
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;

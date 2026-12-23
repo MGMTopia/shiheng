@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FoodRow } from '@/components/food-row';
 import { FoodThumb } from '@/components/food-thumb';
 import { Icon } from '@/components/icons';
-import { Card, PrimaryButton, Screen } from '@/components/ui';
+import { Card, PrimaryButton, Screen, Title } from '@/components/ui';
 import { Donut, MacroBar, Pill } from '@/components/viz';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -14,6 +14,7 @@ import { displayFoodName, formatEnergy, totalForEntries } from '@/domain/nutriti
 import { useI18n } from '@/i18n/use-i18n';
 import { usePersonalFoods, useProfile, useRecipes } from '@/store/nutrition-store';
 import type { Recipe, RecipeItem } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 const MINUTES = [10, 20, 30, 45, 60];
 
@@ -73,7 +74,7 @@ export default function RecipeEditScreen() {
   };
 
   return <Screen footer={<PrimaryButton label={copy.save} disabled={!name.trim() || !items.length} onPress={save} />}>
-    <Text style={styles.title}>{base ? copy.editTitle : copy.newTitle}</Text>
+    <Title style={styles.title}>{base ? copy.editTitle : copy.newTitle}</Title>
     <TextInput value={name} onChangeText={setName} placeholder={copy.namePlaceholder} placeholderTextColor={colors.inkMuted} style={styles.nameInput} />
 
     <Card style={styles.summary}>
@@ -126,7 +127,7 @@ function displayRecipeName(recipe: Recipe, language: 'zh' | 'en'): string {
   return displayFoodName(recipe, language);
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
   nameInput: { minHeight: 50, borderRadius: radii.md, backgroundColor: colors.surface, paddingHorizontal: spacing.lg, color: colors.ink, fontSize: 17, fontWeight: '700' },
   summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
@@ -145,4 +146,4 @@ const styles = StyleSheet.create({
   hits: { paddingVertical: 0 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   steps: { minHeight: 110, borderRadius: radii.md, backgroundColor: colors.surface, padding: spacing.lg, color: colors.ink, fontSize: 15, textAlignVertical: 'top' },
-});
+}));

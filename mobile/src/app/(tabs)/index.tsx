@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@/components/icons';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
 import { Card, LoadingScreen, Screen } from '@/components/ui';
 import { Bars, Donut, Pill, Reveal } from '@/components/viz';
-import { colors, nutrientColors, radii, spacing } from '@/constants/theme';
+import { colors, fonts, nutrientColors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { VARIETY_GOAL, daysSinceLastEntry, weeklyTitle, weeklyVariety } from '@/domain/fun';
 import {
@@ -405,7 +405,7 @@ const styles = StyleSheet.create({
   enBrand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   enWordmark: { color: '#192D27', fontSize: 22, fontWeight: '700' },
   enTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  enToday: { color: '#192D27', fontSize: 40, fontWeight: '600', fontFamily: 'Georgia' },
+  enToday: { color: '#192D27', fontSize: 40, fontWeight: '600', fontFamily: fonts.serif },
   enDate: { color: colors.inkMuted, fontSize: 14, marginBottom: 8 },
   enEaten: { color: '#192D27', fontSize: 40, fontWeight: '700', letterSpacing: -1 },
   enTarget: { color: colors.inkMuted, fontSize: 18, fontWeight: '600' },

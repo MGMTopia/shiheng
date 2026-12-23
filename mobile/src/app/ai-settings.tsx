@@ -1,11 +1,12 @@
 import * as Linking from 'expo-linking';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
+import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, Title } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useI18n } from '@/i18n/use-i18n';
 import { testAiConnection } from '@/services/ai-client';
 import { AI_PROVIDERS, AiSettingsSaveError, aiConfigured, saveAiSettings, useAiSettings, type AiSettings } from '@/services/ai-settings';
+import { chromeStyles } from '@/components/chrome';
 
 export default function AiSettingsScreen() {
   const stored = useAiSettings();
@@ -129,7 +130,7 @@ export default function AiSettingsScreen() {
 
   return <Screen>
     <View>
-      <Text style={styles.title}>{t('stackAi')}</Text>
+      <Title style={styles.title}>{t('stackAi')}</Title>
       <Text style={styles.subtitle}>{copy.subtitle}</Text>
     </View>
 
@@ -186,7 +187,7 @@ export default function AiSettingsScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   gap: { gap: spacing.sm },
@@ -200,4 +201,4 @@ const styles = StyleSheet.create({
   eye: { paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
   flex: { flex: 1 },
   switchCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-});
+}));

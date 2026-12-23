@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { colors, overview } from '@/constants/theme';
+import { colors, english, fonts, overview } from '@/constants/theme';
 import { AndroidUpdateGate } from '@/components/android-update-gate';
 import { AppAlertHost } from '@/components/app-alert';
 import { AppErrorBoundary } from '@/components/error-boundary';
@@ -43,8 +43,12 @@ function AppOpenMetric() {
 
 function AppStack() {
   const language = useProfile().profile.language;
-  const background = overview.background;
-  return <Stack screenOptions={{ headerTintColor: overview.ink, headerStyle: { backgroundColor: background }, headerShadowVisible: false, contentStyle: { backgroundColor: background } }}>
+  const en = language === 'en';
+  const background = en ? english.background : overview.background;
+  return <Stack screenOptions={{
+    headerTintColor: overview.ink, headerStyle: { backgroundColor: background }, headerShadowVisible: en, contentStyle: { backgroundColor: background },
+    headerTitleStyle: en ? { fontFamily: fonts.serif, fontWeight: '600', fontSize: 19 } : undefined,
+  }}>
     <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
     <Stack.Screen name="custom-food" options={{ title: t(language, 'stackCustomFood'), presentation: 'modal' }} />
     <Stack.Screen name="data" options={{ title: t(language, 'stackData') }} />

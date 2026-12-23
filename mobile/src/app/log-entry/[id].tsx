@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/icons';
-import { Card, PrimaryButton, Screen, TextButton } from '@/components/ui';
+import { Card, PrimaryButton, Screen, TextButton, Title } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import {
@@ -15,6 +15,7 @@ import type { MealType, OilLevel } from '@/types/nutrition';
 import { describeServing } from '@/domain/units';
 import { describeLoggedSource } from '@/domain/source-copy';
 import type { MessageKey } from '@/i18n/messages';
+import { chromeStyles } from '@/components/chrome';
 
 const meals: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const oilLevels: OilLevel[] = ['light', 'normal', 'restaurant'];
@@ -86,7 +87,7 @@ export default function LogEntryScreen() {
   }
 
   return <Screen>
-    <View><Text style={styles.title}>{t('stackLogEntry')}</Text><Text style={styles.subtitle}>{displayFoodName(food, language)}</Text><Text style={styles.hint}>{describeLoggedSource(food, entry, language)}</Text></View>
+    <View><Title style={styles.title}>{t('stackLogEntry')}</Title><Text style={styles.subtitle}>{displayFoodName(food, language)}</Text><Text style={styles.hint}>{describeLoggedSource(food, entry, language)}</Text></View>
     <View style={styles.section}><Text style={styles.label}>{copy.date}</Text>
       <View style={styles.row}>
         <Pressable onPress={() => setDateKey(shiftDateKey(dateKey, -1))} style={styles.step}><Text style={styles.stepText}>{t('logPrevDay')}</Text></Pressable>
@@ -123,7 +124,7 @@ function oilLevelLabel(level: OilLevel, t: (key: MessageKey) => string): string 
   return t('oilNormal');
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800' }, subtitle: { color: colors.inkMuted, fontSize: 14, marginTop: 4 },
   section: { gap: spacing.sm }, label: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
@@ -135,4 +136,4 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   chipText: { color: colors.inkMuted, fontSize: 13, fontWeight: '700' }, chipTextActive: { color: colors.white },
   hint: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 }, missing: { color: colors.red, textAlign: 'center' },
-});
+}));

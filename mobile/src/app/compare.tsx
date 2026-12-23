@@ -1,13 +1,14 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Card, Screen } from '@/components/ui';
+import { Card, Screen, Title } from '@/components/ui';
 import { colors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { compareFoods } from '@/domain/compare';
 import { displayFoodName, formatEnergy, formatNumber } from '@/domain/nutrition';
 import { useI18n } from '@/i18n/use-i18n';
 import { usePersonalFoods, useProfile } from '@/store/nutrition-store';
+import { chromeStyles } from '@/components/chrome';
 
 export default function CompareScreen() {
   const params = useLocalSearchParams<{ left?: string; right?: string }>();
@@ -70,7 +71,7 @@ export default function CompareScreen() {
 
   return <Screen>
     <View>
-      <Text style={styles.title}>{t('stackCompare')}</Text>
+      <Title style={styles.title}>{t('stackCompare')}</Title>
       <Text style={styles.subtitle}>{copy.subtitle}</Text>
     </View>
     <TextInput value={leftQuery} onChangeText={setLeftQuery} placeholder={copy.left} placeholderTextColor={colors.inkMuted} style={styles.input} />
@@ -94,7 +95,7 @@ function FoodCard({ name, energy, protein, sodium }: { name: string; energy: str
   </Card>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800' },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: spacing.lg, backgroundColor: colors.surface, color: colors.ink },
@@ -105,4 +106,4 @@ const styles = StyleSheet.create({
   meta: { color: colors.inkMuted, fontSize: 12 },
   gap: { gap: 8 },
   line: { color: colors.ink, fontSize: 14, lineHeight: 21 },
-});
+}));

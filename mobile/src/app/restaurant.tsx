@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FoodRow } from '@/components/food-row';
 import { FoodThumb } from '@/components/food-thumb';
 import { Icon } from '@/components/icons';
-import { Card, Screen } from '@/components/ui';
+import { Card, Screen, Title } from '@/components/ui';
 import { MacroBar, Pill, Reveal } from '@/components/viz';
 import { colors, radii, sourceColors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -16,6 +16,7 @@ import { applyOilLevel, displayFoodName, foodSupportsOilLevel, formatEnergy, nut
 import { useI18n } from '@/i18n/use-i18n';
 import { useKitchen, usePersonalFoods, useProfile } from '@/store/nutrition-store';
 import type { Food } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 const CUISINE_EN: Record<string, string> = {
   cantonese: 'Cantonese cafe', sichuan: 'Sichuan and Hunan home-style', noodles: 'Noodle shops', dumplings: 'Dumplings and breakfast',
@@ -170,7 +171,7 @@ export default function RestaurantScreen() {
 
   return <Screen>
     <View style={styles.head}>
-      <Text style={styles.title}>{copy.title}</Text>
+      <Title style={styles.title}>{copy.title}</Title>
       <Reveal label={copy.how}>{copy.howBody}</Reveal>
     </View>
 
@@ -322,7 +323,7 @@ export default function RestaurantScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   head: { gap: spacing.xs },
   flex: { flex: 1, minWidth: 0, gap: 2 },
   placeCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -360,4 +361,4 @@ const styles = StyleSheet.create({
   shop: { color: colors.ink, fontSize: 15, fontWeight: '800' },
   link: { color: colors.brand, fontSize: 13, fontWeight: '700' },
   empty: { color: colors.inkMuted, fontSize: 13, lineHeight: 20 },
-});
+}));

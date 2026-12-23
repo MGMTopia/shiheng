@@ -3,13 +3,14 @@ import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, SectionTitle } from '@/components/ui';
+import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, SectionTitle, Title } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import {
   appleMapsDirectionsUrl, appleMapsSearchUrl, googleMapsDirectionsUrl, googleMapsSearchUrl,
   nearbyMapLinks, nearbyQuery, uberEatsSearchUrl,
 } from '@/domain/external-links';
 import { useI18n } from '@/i18n/use-i18n';
+import { chromeStyles } from '@/components/chrome';
 
 const PLACE_KEY = 'shiheng.nearbyPlace';
 
@@ -94,7 +95,7 @@ export default function NearbyScreen() {
 
   return <Screen>
     <View>
-      <Text style={styles.title}>{copy.title}</Text>
+      <Title style={styles.title}>{copy.title}</Title>
       <Text style={styles.subtitle}>{copy.subtitle}</Text>
     </View>
 
@@ -150,7 +151,7 @@ export default function NearbyScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800' },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   gap: { gap: spacing.md },
@@ -159,4 +160,4 @@ const styles = StyleSheet.create({
   takeawayHint: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   current: { color: colors.ink, fontSize: 16, fontWeight: '800' },
-});
+}));

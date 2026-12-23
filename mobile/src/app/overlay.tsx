@@ -1,13 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Card, LoadingScreen, Notice, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
+import { Card, LoadingScreen, Notice, PrimaryButton, Screen, SecondaryButton, Title } from '@/components/ui';
 import { colors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { useI18n } from '@/i18n/use-i18n';
 import { useKitchen, usePersonalFoods, useSession } from '@/store/nutrition-store';
 import type { Nutrients } from '@/types/nutrition';
 import type { MessageKey } from '@/i18n/messages';
+import { chromeStyles } from '@/components/chrome';
 
 type NutrientField = keyof Nutrients;
 
@@ -84,7 +85,7 @@ function OverlayForm() {
 
   return <Screen>
     <View>
-      <Text style={styles.title}>{t('overlay')}</Text>
+      <Title style={styles.title}>{t('overlay')}</Title>
       <Text style={styles.subtitle}>{copy.subtitle}</Text>
     </View>
     <Card style={styles.gap}>
@@ -138,7 +139,7 @@ function OverlayForm() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800' },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   gap: { gap: spacing.sm },
@@ -148,4 +149,4 @@ const styles = StyleSheet.create({
   fieldLabel: { width: 118 },
   fieldInput: { flex: 1 },
   input: { minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: spacing.md, color: colors.ink, backgroundColor: colors.surface },
-});
+}));

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { appAlert } from '@/components/app-alert';
 import { Icon } from '@/components/icons';
-import { Card, Notice, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
+import { Card, Notice, PrimaryButton, Screen, SecondaryButton, Title } from '@/components/ui';
 import { FoodRow } from '@/components/food-row';
 import { BarcodeView } from '@/components/viz';
 import { cancelScan, deliverScan } from '@/services/scan-bridge';
@@ -18,6 +18,7 @@ import { useI18n } from '@/i18n/use-i18n';
 import { aiConfigured, saveAiSettings, useAiSettings } from '@/services/ai-settings';
 import { lookupBarcodeOnline } from '@/services/online-lookup';
 import { usePersonalFoods } from '@/store/nutrition-store';
+import { chromeStyles } from '@/components/chrome';
 
 type Phase =
   | { kind: 'scanning' }
@@ -114,7 +115,7 @@ export default function ScanScreen() {
   const aiReady = aiConfigured(settings);
 
   return <Screen>
-    <View><Text style={styles.title}>{picking ? t('scanPickTitle') : t('scanTitle')}</Text><Text style={styles.subtitle}>{picking ? t('scanPickSubtitle') : t('scanSubtitle')}</Text></View>
+    <View><Title style={styles.title}>{picking ? t('scanPickTitle') : t('scanTitle')}</Title><Text style={styles.subtitle}>{picking ? t('scanPickSubtitle') : t('scanSubtitle')}</Text></View>
 
     {phase.kind === 'online' ? <Card style={styles.center}>
       <ActivityIndicator color={colors.brand} />
@@ -187,7 +188,7 @@ export default function ScanScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   body: { color: colors.ink, fontSize: 14, lineHeight: 22, marginBottom: spacing.md },
@@ -210,4 +211,4 @@ const styles = StyleSheet.create({
   rescan: { alignItems: 'center', paddingVertical: spacing.sm },
   list: { paddingVertical: 0 },
   code: { paddingBottom: spacing.sm },
-});
+}));

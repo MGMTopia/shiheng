@@ -5,9 +5,9 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { FoodRow } from '@/components/food-row';
 import { FoodThumb } from '@/components/food-thumb';
 import { Icon, type IconName } from '@/components/icons';
-import { Chip, PrimaryButton, Screen } from '@/components/ui';
+import { Chip, PrimaryButton, Screen, Title } from '@/components/ui';
 import { Pill, SourceMark, Tile } from '@/components/viz';
-import { colors, overview, radii, sourceColors, spacing } from '@/constants/theme';
+import { colors, fonts, overview, radii, sourceColors, spacing } from '@/constants/theme';
 import { SEARCH_MAX_RESULTS, statusForFood } from '@/data/catalog-constants';
 import { FEATURED_PHOTO_IDS } from '@/data/food-images';
 import { useFoodRepository } from '@/data/food-repository-context';
@@ -21,6 +21,7 @@ import { useDiary, usePersonalFoods, useProfile } from '@/store/nutrition-store'
 import { removeEnglishDraft, setEnglishDraftMeal, upsertEnglishDraft, useEnglishDraft } from '@/services/english-draft';
 import { incrementLocalMetric } from '@/services/local-metrics';
 import type { CatalogSourceFilter, Food, FoodCategory } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const PAGE = 15;
@@ -120,10 +121,10 @@ export default function SearchScreen() {
 
   const header = <View style={styles.header}>
     <View style={styles.enHead}>
-      <Text style={[styles.title, zh && styles.titleZh, !zh && styles.titleEn]}>{backfillDate ? t('searchBackfillTitle', { date: backfillDate }) : (zh ? t('searchTitle') : t('addFood'))}</Text>
+      <Title style={[styles.title, zh && styles.titleZh, !zh && styles.titleEn]}>{backfillDate ? t('searchBackfillTitle', { date: backfillDate }) : (zh ? t('searchTitle') : t('addFood'))}</Title>
       {!zh ? <View style={styles.enMeals}>{([ 'breakfast', 'lunch', 'dinner', 'snack' ] as const).map((item) => <Chip key={item} label={t(item)} active={meal === item} onPress={() => { setPickedMeal(item); setEnglishDraftMeal(item); }} />)}</View> : null}
     </View>
-    <View style={[styles.searchBox, styles.searchBoxZh]}>
+    <View style={[styles.searchBox, styles.searchBoxZh, !zh && styles.searchBoxEn]}>
       <Icon name="search" color={colors.brand} size={20} />
       <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => incrementLocalMetric(results.length ? 'search_used' : 'search_empty').catch(() => undefined)} placeholder={zh ? t('searchFoodPlaceholder') : 'Search foods'} placeholderTextColor={colors.inkMuted} style={styles.input} autoCapitalize="none" returnKeyType="search" />
       {query ? <Pressable onPress={() => setQuery('')} hitSlop={8}><Icon name="close" color={colors.inkMuted} size={18} /></Pressable>
@@ -131,7 +132,7 @@ export default function SearchScreen() {
     </View>
 
     {!browsing ? <>
-      <View style={styles.tools}>
+      <View style={[styles.tools, !zh && styles.toolsEn]}>
         <Tile icon="barcode" label={zh ? t('searchScan') : 'Scan'} tint={sourceColors.packaged} onPress={() => go('/scan')} />
         {zh ? <Tile icon="sparkle" label={t('sayIt')} tint={sourceColors.official} onPress={() => go('/quick-log')} /> : <Tile icon="camera" label="Photo" tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} />}
         {zh ? <Tile icon="camera" label={t('photo')} tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} /> : <Tile icon="sparkle" label="Voice" tint={sourceColors.official} onPress={() => go('/quick-log')} />}
@@ -139,7 +140,7 @@ export default function SearchScreen() {
       </View>
 
       {quickFoods.length ? <View style={styles.block}>
-        <Text style={styles.section}>{zh ? t('searchRecent') : 'Recent'}</Text>
+        <Text style={[styles.section, !zh && styles.sectionEn]}>{zh ? t('searchRecent') : 'Recent'}</Text>
         {zh ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
           {quickFoods.map((food) => <Pressable key={food.id} onPress={() => openFood(food.id)} style={({ pressed }) => [styles.quick, zh && styles.quickZh, pressed && styles.pressed]}>
             <View><FoodThumb food={food} size={48} /><View style={styles.quickMark}><SourceMark kind={sourceKind(food as Food & { custom?: boolean })} /></View></View>
@@ -164,14 +165,14 @@ export default function SearchScreen() {
       </View> : null}
 
       <View style={styles.block}>
-        <Text style={styles.section}>{t('searchByCategory')}</Text>
+        <Text style={[styles.section, !zh && styles.sectionEn]}>{t('searchByCategory')}</Text>
         <View style={styles.grid}>
           {CATEGORY_TILES.map((tile) => <Tile key={tile.id} icon={tile.icon} label={t(tile.labelKey)} tint={tile.tint} onPress={() => setCategory(tile.id)} style={styles.gridTile} />)}
         </View>
       </View>
 
       <View style={styles.block}>
-        <Text style={styles.section}>{t('categoryMixed')}</Text>
+        <Text style={[styles.section, !zh && styles.sectionEn]}>{t('categoryMixed')}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
           {FEATURED_PHOTO_IDS.map((id) => {
             const food = foodIndex[id];
@@ -238,12 +239,12 @@ export default function SearchScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   list: { flex: 1 },
   header: { gap: spacing.lg, paddingBottom: spacing.sm },
   title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
   titleZh: { color: overview.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.4 },
-  titleEn: { color: overview.ink, fontSize: 34, fontWeight: '600', fontFamily: 'Georgia' },
+  titleEn: { color: overview.ink, fontSize: 34, fontWeight: '600', fontFamily: fonts.serif },
   enHead: { gap: spacing.sm },
   enMeals: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   enRecent: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: overview.line },
@@ -257,6 +258,9 @@ const styles = StyleSheet.create({
   searchBoxZh: { borderRadius: 16, borderColor: overview.line },
   input: { flex: 1, color: colors.ink, fontSize: 15 },
   tools: { flexDirection: 'row', gap: spacing.sm },
+  toolsEn: { gap: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: overview.line, paddingBottom: spacing.sm },
+  searchBoxEn: { borderRadius: 12, borderWidth: 0, backgroundColor: '#F1F3F1' },
+  sectionEn: { fontFamily: fonts.serif, fontWeight: '600', fontSize: 24 },
   block: { gap: spacing.sm },
   section: { color: colors.ink, fontSize: 17, fontWeight: '800' },
   hRow: { gap: spacing.sm, paddingRight: spacing.lg },
@@ -279,4 +283,4 @@ const styles = StyleSheet.create({
   moreText: { color: colors.brand, fontSize: 14, fontWeight: '700' },
   empty: { paddingVertical: spacing.xl, alignItems: 'center', gap: spacing.md },
   emptyTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
-});
+}));

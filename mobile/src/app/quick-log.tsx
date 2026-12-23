@@ -2,8 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from '@/components/icons';
-import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, SourceBadge } from '@/components/ui';
-import { colors, radii, spacing } from '@/constants/theme';
+import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, SourceBadge, Title } from '@/components/ui';
+import { colors, english, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { aiSource, draftFromAiItem, matchQuickLogFood } from '@/domain/ai-match';
 import { mealParsePrompt, mealParseSystem, normalizeMealResult, type AiMealItem } from '@/domain/ai-schema';
@@ -21,6 +21,7 @@ import { listenOnce } from '@/services/speech';
 import { systemMealModel } from '@/services/system-meal-model';
 import type { Food, MealType, OilLevel } from '@/types/nutrition';
 import type { MessageKey } from '@/i18n/messages';
+import { chromeStyles } from '@/components/chrome';
 
 const EXAMPLES_ZH = [
   '早餐两片全麦吐司抹花生酱，一杯拿铁',
@@ -56,6 +57,7 @@ export default function QuickLogScreen() {
   const { addEntry } = useDiary();
   const { profile } = useProfile();
   const { t, language, locale } = useI18n();
+  const en = language === 'en';
   const copy = language === 'en' ? {
     title: 'Log a meal',
     subtitle: 'Say or type what you ate, then check the foods and portions before logging.',
@@ -383,7 +385,7 @@ export default function QuickLogScreen() {
 
   return <Screen>
     <View>
-      <Text style={styles.title}>{copy.title}</Text>
+      <Title style={styles.title}>{copy.title}</Title>
       <Text style={styles.subtitle}>{copy.subtitle}</Text>
     </View>
 
@@ -395,7 +397,7 @@ export default function QuickLogScreen() {
         placeholder={copy.placeholder}
         placeholderTextColor={colors.inkMuted}
         multiline
-        style={styles.input}
+        style={[styles.input, en && styles.inputEn]}
       />
       {!text && !rows.length ? <View style={styles.examples}>{examples.map((example) => <Chip key={example} label={example} onPress={() => changeText(example)} />)}</View> : null}
       {speechTexts.length && !rows.length ? <Text style={styles.hint}>{copy.voiceReview}</Text> : null}
@@ -408,10 +410,10 @@ export default function QuickLogScreen() {
         <Pressable onPress={() => setPhoto(null)} disabled={busy}><Text style={styles.link}>{copy.removePhoto}</Text></Pressable>
       </View> : null}
       <View style={styles.actions}>
-        <Pressable accessibilityRole="button" onPress={() => { void listen(); }} disabled={listening || busy} style={styles.iconButton}><Icon name="sparkle" color={colors.brand} size={20} /><Text style={styles.iconText}>{t('voiceListen')}</Text></Pressable>
-        {ready ? <Pressable onPress={() => { void takePhoto('camera'); }} disabled={busy || listening} style={styles.iconButton}><Icon name="camera" color={colors.brand} size={20} /><Text style={styles.iconText}>{copy.takePhoto}</Text></Pressable> : null}
-        {ready ? <Pressable onPress={() => { void takePhoto('library'); }} disabled={busy || listening} style={styles.iconButton}><Icon name="book" color={colors.brand} size={20} /><Text style={styles.iconText}>{copy.library}</Text></Pressable> : null}
-        <Pressable accessibilityRole="button" onPress={() => { void analyse('default'); }} disabled={busy || listening || (!text.trim() && Boolean(photo))} style={[styles.go, busy && styles.disabled]}>
+        <Pressable accessibilityRole="button" onPress={() => { void listen(); }} disabled={listening || busy} style={[styles.iconButton, en && styles.iconButtonEn]}><Icon name="sparkle" color={en ? english.brand : colors.brand} size={20} /><Text style={[styles.iconText, en && styles.iconTextEn]}>{t('voiceListen')}</Text></Pressable>
+        {ready ? <Pressable onPress={() => { void takePhoto('camera'); }} disabled={busy || listening} style={[styles.iconButton, en && styles.iconButtonEn]}><Icon name="camera" color={en ? english.brand : colors.brand} size={20} /><Text style={[styles.iconText, en && styles.iconTextEn]}>{copy.takePhoto}</Text></Pressable> : null}
+        {ready ? <Pressable onPress={() => { void takePhoto('library'); }} disabled={busy || listening} style={[styles.iconButton, en && styles.iconButtonEn]}><Icon name="book" color={en ? english.brand : colors.brand} size={20} /><Text style={[styles.iconText, en && styles.iconTextEn]}>{copy.library}</Text></Pressable> : null}
+        <Pressable accessibilityRole="button" onPress={() => { void analyse('default'); }} disabled={busy || listening || (!text.trim() && Boolean(photo))} style={[styles.go, en && styles.goEn, busy && styles.disabled]}>
           {busy ? <ActivityIndicator color={colors.white} /> : <Icon name="sparkle" color={colors.white} size={18} />}
           <Text style={styles.goText}>{busy ? copy.analysing : copy.analyse}</Text>
         </Pressable>
@@ -534,7 +536,7 @@ export default function QuickLogScreen() {
             }} />)}</View>
           </> : null}
         </Card>
-        {canMerge ? <Pressable accessibilityRole="button" accessibilityLabel={copy.merge} onPress={() => mergeWithNext(index)} hitSlop={6} style={styles.merge}>
+        {canMerge ? <Pressable accessibilityRole="button" accessibilityLabel={copy.merge} onPress={() => mergeWithNext(index)} hitSlop={6} style={[styles.merge, en && styles.mergeEn]}>
           <Text style={styles.mergeText}>↕ {copy.merge}</Text>
         </Pressable> : null}
         </Fragment>;
@@ -566,7 +568,7 @@ function localizeCaught(problem: unknown, language: 'zh' | 'en', t: (key: Messag
   return message || fallback;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.7 },
   subtitle: { color: colors.inkMuted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   body: { color: colors.ink, fontSize: 14, lineHeight: 22 },
@@ -591,6 +593,11 @@ const styles = StyleSheet.create({
   excluded: { opacity: 0.45 },
   merge: { alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 6, marginVertical: -4, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   mergeText: { color: colors.brand, fontSize: 12, fontWeight: '800' },
+  inputEn: { backgroundColor: english.background, borderWidth: 1, borderColor: english.line },
+  iconButtonEn: { backgroundColor: english.background, borderWidth: 1, borderColor: english.line, borderRadius: 12 },
+  iconTextEn: { color: english.ink, fontWeight: '600' },
+  goEn: { backgroundColor: english.brand, borderRadius: 12 },
+  mergeEn: { borderRadius: 10, borderColor: english.line },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowTitle: { color: colors.ink, fontSize: 17, fontWeight: '800' },
   gramRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -601,4 +608,4 @@ const styles = StyleSheet.create({
   totalCard: { backgroundColor: colors.brandDark, gap: 4 },
   totalLabel: { color: '#CFE3D6', fontSize: 12, fontWeight: '700' },
   total: { color: colors.white, fontSize: 20, fontWeight: '800' },
-});
+}));

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FoodThumb } from '@/components/food-thumb';
-import { Card, Chip, PrimaryButton, Screen, TextButton } from '@/components/ui';
+import { Card, Chip, PrimaryButton, Screen, TextButton, Title } from '@/components/ui';
 import { colors, overview, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { displayFoodName, formatEnergy, localDateKey, nutrientsForServing } from '@/domain/nutrition';
@@ -10,6 +10,7 @@ import { useI18n } from '@/i18n/use-i18n';
 import { clearEnglishDraft, removeEnglishDraft, setEnglishDraftMeal, useEnglishDraft } from '@/services/english-draft';
 import { useDiary, usePersonalFoods, useProfile } from '@/store/nutrition-store';
 import type { MealType } from '@/types/nutrition';
+import { chromeStyles } from '@/components/chrome';
 
 const MEALS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -52,7 +53,7 @@ export default function ReviewDraftScreen() {
   };
 
   return <Screen>
-    <Text style={styles.title}>{t('reviewDraftTitle')}</Text>
+    <Title style={styles.title}>{t('reviewDraftTitle')}</Title>
     <Text style={styles.body}>{t('reviewDraftBody', { meal: t(meal) })}</Text>
     <View style={styles.meals}>{MEALS.map((item) => <Chip key={item} label={t(item)} active={meal === item} onPress={() => setEnglishDraftMeal(item)} />)}</View>
     {draft.map((item) => {
@@ -76,7 +77,7 @@ export default function ReviewDraftScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const styles = chromeStyles(StyleSheet.create({
   title: { color: overview.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.4 },
   body: { color: colors.inkMuted, fontSize: 14, lineHeight: 21 },
   meals: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -86,4 +87,4 @@ const styles = StyleSheet.create({
   meta: { color: colors.inkMuted, fontSize: 13 },
   energy: { color: overview.brand, fontSize: 13, fontWeight: '800' },
   total: { color: overview.ink, fontSize: 22, fontWeight: '800' },
-});
+}));
