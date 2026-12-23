@@ -242,6 +242,7 @@ for (const [id, composition] of Object.entries(compositions.dishCompositions)) {
   const estimate = nutrition.compositionEstimate(foodsById[id], foodsById);
   assert.ok(estimate && estimate.wholeDish.energyKcal > 0, `${id} 应能按食材估算`);
   const ingredientWeight = composition.ingredients.reduce((sum, item) => sum + item.grams, 0);
+  assert.ok(foodsById[id].servingGrams <= composition.yieldGrams, `${id} 的默认份量 ${foodsById[id].servingGrams} g 大于整道菜出锅重量 ${composition.yieldGrams} g`);
   // Cooking loses water; a dish only weighs more than its ingredients when water or broth is added.
   assert.ok(composition.yieldGrams <= ingredientWeight * 1.03 || /汤|水|蒸/.test(composition.note ?? ''), `${id} 出锅重量 ${composition.yieldGrams} g 大于食材合计 ${ingredientWeight} g，且没有说明加了水或汤`);
   const logged = foodsById[id].nutrientsPer100g;

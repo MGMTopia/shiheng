@@ -32,7 +32,7 @@ export const CUISINES: Cuisine[] = [
     { foodId: 'pho-beef', grams: 650 }, { foodId: 'usda-2709154', grams: 550, label: '日式拉面' }, { foodId: 'ausnut-21601008', grams: 600, label: '叻沙' },
   ] },
   { id: 'dumplings', label: '饺子早点', icon: 'sun', tint: amber, dishes: [
-    { foodId: 'dumplings-boiled', grams: 300, label: '水饺（15 个）' }, { foodId: 'xiaolongbao', grams: 180, label: '小笼包（6 个）' },
+    { foodId: 'dumplings-boiled', grams: 300, label: '水饺（15 个）' }, { foodId: 'xiaolongbao', grams: 155, label: '小笼包（6 个）' },
     { foodId: 'youtiao', grams: 70 }, { foodId: 'soy-milk-fresh', grams: 300 }, { foodId: 'congee-pork-egg', grams: 400 },
   ] },
   { id: 'japanese', label: '日料', icon: 'leaf', tint: sea, dishes: [
