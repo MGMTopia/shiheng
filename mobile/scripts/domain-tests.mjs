@@ -241,6 +241,9 @@ for (const [id, composition] of Object.entries(compositions.dishCompositions)) {
   }
   const estimate = nutrition.compositionEstimate(foodsById[id], foodsById);
   assert.ok(estimate && estimate.wholeDish.energyKcal > 0, `${id} 应能按食材估算`);
+  const ingredientWeight = composition.ingredients.reduce((sum, item) => sum + item.grams, 0);
+  // Cooking loses water; a dish only weighs more than its ingredients when water or broth is added.
+  assert.ok(composition.yieldGrams <= ingredientWeight * 1.03 || /汤|水|蒸/.test(composition.note ?? ''), `${id} 出锅重量 ${composition.yieldGrams} g 大于食材合计 ${ingredientWeight} g，且没有说明加了水或汤`);
   const logged = foodsById[id].nutrientsPer100g;
   // One estimate per dish: what goes into the diary is what the ingredient breakdown adds up to.
   assert.ok(Math.abs(logged.energyKcal - estimate.per100g.energyKcal) <= 1, `${id} 入账能量应等于按食材估算（${logged.energyKcal} vs ${estimate.per100g.energyKcal}）`);
@@ -255,13 +258,15 @@ for (const [id, composition] of Object.entries(compositions.dishCompositions)) {
   }
   const referenceIds = references.dishReferences[id] ?? [];
   if (referenceIds.length) {
-    const refEnergy = referenceIds.reduce((sum, refId) => {
-      assert.ok(foodsById[refId], `${id} 的对照 ${refId} 应存在于目录`);
-      return sum + foodsById[refId].nutrientsPer100g.energyKcal;
-    }, 0) / referenceIds.length;
+    const refValues = referenceIds.map((refId) => {
+      const value = references.dishReferenceValue(refId, foodsById);
+      assert.ok(value, `${id} 的对照 ${refId} 应存在于目录或台湾食药署摘录`);
+      return value;
+    });
+    const refEnergy = refValues.reduce((sum, value) => sum + value.energyKcal, 0) / refValues.length;
     const ratio = logged.energyKcal / refEnergy;
     assert.ok(ratio <= 1 + references.DISH_REFERENCE_TOLERANCE && ratio >= 1 / (1 + references.DISH_REFERENCE_TOLERANCE), `${id} 每 100 g ${logged.energyKcal} kcal 与公开同类菜 ${Math.round(refEnergy)} kcal 相差过大`);
-    const salted = referenceIds.map((refId) => foodsById[refId].nutrientsPer100g.sodiumMg ?? 0).filter((value) => value >= references.SALTED_REFERENCE_MIN_SODIUM_MG);
+    const salted = refValues.map((value) => value.sodiumMg ?? 0).filter((value) => value >= references.SALTED_REFERENCE_MIN_SODIUM_MG);
     if (salted.length) {
       const refSodium = salted.reduce((sum, value) => sum + value, 0) / salted.length;
       const sodiumRatio = (logged.sodiumMg ?? 0) / refSodium;

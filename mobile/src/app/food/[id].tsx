@@ -15,7 +15,7 @@ import { packagedFoods } from '@/data/packaged-foods';
 import { foods as seedFoods } from '@/data/seed-foods';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { statusForFood } from '@/data/catalog-constants';
-import { dishReferences } from '@/data/dish-references';
+import { catalogReferenceIds, dishReferences, dishReferenceValue, type DishReferenceValue } from '@/data/dish-references';
 import { pickRepresentative, shortSourceTitle, sourcePriority } from '@/domain/catalog-groups';
 import {
   applyOilLevel, compositionEstimate, dateKeyToRecordedAt, defaultPortionShare, displayFoodName, displaySourceLabel,
@@ -107,7 +107,7 @@ export default function FoodDetailScreen() {
     whatsInside: 'What’s in it',
     yieldAbout: (grams: number) => `Cooked dish about ${grams} g`,
     referenceTitle: (ours: string) => `Checked against published values (this dish: ${ours} / 100 g)`,
-    referenceNote: 'Same kind of dish from AUSNUT or USDA survey recipes. Ours stays within 35% of them; recipes differ, so they will not match exactly.',
+    referenceNote: 'Same kind of dish from AUSNUT or USDA survey recipes, or samples analysed by Taiwan FDA (open data, see Privacy). Ours stays within 35% of them; recipes differ, so they will not match exactly.',
     estimateRelation: 'How does this relate to the numbers above?',
     estimateBody: (catalog: string, whole: string, note: string) => `The numbers above come from these ingredients: raw weights added up, salt and sauces included, then spread over the cooked yield. One serve is ${catalog}; the whole dish is about ${whole}. Your oil, salt and portion can move it either way.${note}`,
     compareGeneric: (name: string, unit: string) => `Compared with plain ${name} (per 100 ${unit})`,
@@ -170,7 +170,7 @@ export default function FoodDetailScreen() {
     whatsInside: '里面有什么',
     yieldAbout: (grams: number) => `整盘出锅约 ${grams} g`,
     referenceTitle: (ours: string) => `对照公开数据（这道菜每 100 g ${ours}）`,
-    referenceNote: '同类菜来自澳洲 AUSNUT 或美国 USDA 的调查配方。这里的估算与它们相差不超过 35%；做法不同，不会完全一致。',
+    referenceNote: '同类菜来自澳洲 AUSNUT、美国 USDA 的调查配方，或台湾食药署的实测样品（开放数据，见隐私说明）。这里的估算与它们相差不超过 35%；做法不同，不会完全一致。',
     estimateRelation: '这和上面的数字什么关系？',
     estimateBody: (catalog: string, whole: string, note: string) => `上面的数字就是由这些食材算出来的：把生食材（含盐和酱料）的重量加起来，再摊到出锅重量。一份 ${catalog}，整盘约 ${whole}。你家的油、盐和份量会让它偏高或偏低。${note}`,
     compareGeneric: (name: string, unit: string) => `和普通的${name}比（每 100 ${unit}）`,
@@ -207,7 +207,7 @@ export default function FoodDetailScreen() {
   const members = useMemo(() => foods.cluster(id, customFoods), [customFoods, foods, id]);
   const foodIndex = useMemo(() => foods.getByIds([
     id,
-    ...members.flatMap((food) => [food.id, ...(food.composition?.ingredients.map((item) => item.foodId) ?? []), ...(dishReferences[food.id] ?? [])]),
+    ...members.flatMap((food) => [food.id, ...(food.composition?.ingredients.map((item) => item.foodId) ?? []), ...catalogReferenceIds(food.id)]),
   ], customFoods), [customFoods, foods, id, members]);
   const defaultId = useMemo(() => (members.length ? pickRepresentative(members).id : id), [id, members]);
   const [activeId, setActiveId] = useState(defaultId);
@@ -264,7 +264,7 @@ export default function FoodDetailScreen() {
   if (!food || !nutrients || !displayNutrients) return <Screen><Card><Text style={styles.notFound}>{copy.notFound}</Text></Card></Screen>;
   const status = statusForFood(food.id, entries, verifiedFoodIds);
   const estimate = compositionEstimate(food, foodIndex);
-  const references = (dishReferences[food.id] ?? []).map((id) => foodIndex[id]).filter((item): item is Food => Boolean(item));
+  const references = (food.composition ? dishReferences[food.id] ?? [] : []).map((refId) => dishReferenceValue(refId, foodIndex)).filter((item): item is DishReferenceValue => Boolean(item));
   const catalogServing = nutrientsForServing(food, 1);
   const draftMode = language === 'en' && draftParam === '1' && !replaceEntryId;
   const save = () => {
@@ -363,6 +363,11 @@ export default function FoodDetailScreen() {
         {estimate ? <Card style={styles.estimateCard}>
           <Text style={styles.sectionLabel}>{copy.whatsInside}</Text>
           <Text style={styles.sourceDate}>{copy.yieldAbout(estimate.yieldGrams)}</Text>
+          {references.length ? <View style={styles.references}>
+            <Text style={styles.referenceTitle}>{copy.referenceTitle(formatEnergy(food.nutrientsPer100g.energyKcal, profile.energyUnit, 0, language))}</Text>
+            {references.map((ref) => <Text key={ref.id} style={styles.sourceDate}>{ref.nameEn} · {formatEnergy(ref.energyKcal, profile.energyUnit, 0, language)} / 100 g</Text>)}
+            <Text style={styles.sourceDate}>{copy.referenceNote}</Text>
+          </View> : null}
         </Card> : null}
         <View style={styles.massRow}>
           <Text style={styles.shareHint}>{copy.orType}</Text>
@@ -477,7 +482,7 @@ export default function FoodDetailScreen() {
       <Reveal label={copy.estimateRelation}>{copy.estimateBody(formatEnergyPair(catalogServing.energyKcal, language), formatEnergyPair(estimate.wholeDish.energyKcal, language), estimateNote)}</Reveal>
       {references.length ? <View style={styles.references}>
         <Text style={styles.referenceTitle}>{copy.referenceTitle(formatEnergy(food.nutrientsPer100g.energyKcal, profile.energyUnit, 0, language))}</Text>
-        {references.map((ref) => <Text key={ref.id} style={styles.sourceDate}>{displayFoodName(ref, language)} · {formatEnergy(ref.nutrientsPer100g.energyKcal, profile.energyUnit, 0, language)} / 100 g</Text>)}
+        {references.map((ref) => <Text key={ref.id} style={styles.sourceDate}>{ref.nameZh} · {formatEnergy(ref.energyKcal, profile.energyUnit, 0, language)} / 100 g</Text>)}
         <Text style={styles.sourceDate}>{copy.referenceNote}</Text>
       </View> : null}
     </Card> : null}
