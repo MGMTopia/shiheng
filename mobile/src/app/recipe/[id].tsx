@@ -8,7 +8,7 @@ import { FoodThumb } from '@/components/food-thumb';
 import { Donut, MacroBar, Pill, Reveal, ShareBar } from '@/components/viz';
 import { colors, nutrientColors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
-import { findRecipe, starterRecipes } from '@/data/recipes';
+import { findRecipe, isPresetRecipe, starterRecipes } from '@/data/recipes';
 import {
   defaultPortionShare, displayFoodName, displaySourceLabel, formatEnergy, formatEnergyPair, nutrientsForServing,
   portionChoices, recipeEnergyPerServe, suggestedMealSlot, totalForEntries,
@@ -29,7 +29,7 @@ export function generateStaticParams() {
 
 export default function RecipeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { recipes, logRecipe, deleteRecipe } = useRecipes();
+  const { recipes, logRecipe, deleteRecipe, resetPresetRecipe } = useRecipes();
   const { profile } = useProfile();
   const { customFoods } = usePersonalFoods();
   const foods = useFoodRepository();
@@ -39,7 +39,8 @@ export default function RecipeDetailScreen() {
     minutes: (value: number) => `${value} min`,
     loggedCount: (count: number) => `Logged ${count} ${count === 1 ? 'time' : 'times'}`,
     mine: 'My recipe',
-    suggested: 'Suggested set',
+    suggested: 'Preset',
+    presetEdited: 'Preset, edited',
     ofToday: 'of today',
     scaledShare: 'Scaled to your share',
     oneServe: 'One serve',
@@ -52,8 +53,9 @@ export default function RecipeDetailScreen() {
     shareHint: 'Split evenly by default, or change it to the share you actually ate.',
     iAteAbout: 'I ate about',
     logTo: 'Log to',
-    saveCopy: 'Save a copy, then edit',
-    copyMine: 'Copy and make it mine',
+    edit: 'Edit',
+    copy: 'Save a copy',
+    resetPreset: 'Restore preset',
     addToPlan: 'Add to week plan',
     youtube: 'Search the method on YouTube',
     sourceTitle: 'Where do these numbers come from?',
@@ -64,7 +66,8 @@ export default function RecipeDetailScreen() {
     minutes: (value: number) => `${value} 分钟`,
     loggedCount: (count: number) => `记过 ${count} 次`,
     mine: '我的菜谱',
-    suggested: '推荐套餐',
+    suggested: '预设',
+    presetEdited: '预设，已改',
     ofToday: '占今天',
     scaledShare: '已按你的份额折算',
     oneServe: '一人份',
@@ -77,8 +80,9 @@ export default function RecipeDetailScreen() {
     shareHint: '默认按人数均分，也可改成你实际吃到的份额。',
     iAteAbout: '我吃了大约',
     logTo: '记录到',
-    saveCopy: '另存一份再改',
-    copyMine: '复制改成我的',
+    edit: '编辑',
+    copy: '另存一份',
+    resetPreset: '恢复预设',
     addToPlan: '排进本周菜单',
     youtube: 'YouTube 搜做法',
     sourceTitle: '数据怎么来的？',
@@ -107,7 +111,7 @@ export default function RecipeDetailScreen() {
     setPortionShare(defaultPortionShare(people));
   };
 
-  const mine = recipe.id.startsWith('household-');
+  const preset = isPresetRecipe(recipe.id);
   const itemEnergy = recipe.items.map((item) => (foodIndex[item.foodId] ? nutrientsForServing(foodIndex[item.foodId], item.servings).energyKcal : 0));
   const maxItem = Math.max(1, ...itemEnergy);
   const recipeName = displayRecipeName(recipe, language);
@@ -115,7 +119,7 @@ export default function RecipeDetailScreen() {
   return <Screen footer={<PrimaryButton label={copy.logMeal(t(meal), formatEnergy(nutrients.energyKcal, profile.energyUnit, 0, language))} onPress={() => { logRecipe(recipe.id, meal, sharedWith, portionShare); router.replace('/(tabs)'); }} />}>
     <View style={styles.heading}>
       <Title style={styles.title}>{recipeName}</Title>
-      <Text style={styles.subtitle}>{[recipe.prepMinutes ? tn('recipesMinutesOne', 'recipesMinutesOther', recipe.prepMinutes) : null, recipe.loggedCount ? tn('recipesLoggedOne', 'recipesLoggedOther', recipe.loggedCount) : null, mine ? copy.mine : copy.suggested].filter(Boolean).join(' · ')}</Text>
+      <Text style={styles.subtitle}>{[recipe.prepMinutes ? tn('recipesMinutesOne', 'recipesMinutesOther', recipe.prepMinutes) : null, recipe.loggedCount ? tn('recipesLoggedOne', 'recipesLoggedOther', recipe.loggedCount) : null, !preset ? copy.mine : recipe.edited ? copy.presetEdited : copy.suggested].filter(Boolean).join(' · ')}</Text>
     </View>
 
     <Card style={styles.summary}>
@@ -166,10 +170,12 @@ export default function RecipeDetailScreen() {
     <View style={styles.section}><Text style={styles.sectionLabel}>{copy.logTo}</Text><View style={styles.meals}>{meals.map((item) => <Pressable key={item} onPress={() => setMeal(item)} style={[styles.meal, meal === item && styles.mealActive]}><Text style={[styles.mealText, meal === item && styles.mealTextActive]}>{t(item)}</Text></Pressable>)}</View></View>
 
     <View style={styles.actions}>
-      <Pill icon="pen" label={mine ? copy.saveCopy : copy.copyMine} onPress={() => router.push({ pathname: '/recipe-edit', params: { from: recipe.id } })} />
+      <Pill icon="pen" label={copy.edit} onPress={() => router.push({ pathname: '/recipe-edit', params: { id: recipe.id } })} />
+      <Pill icon="plus" label={copy.copy} onPress={() => router.push({ pathname: '/recipe-edit', params: { from: recipe.id } })} />
       <Pill icon="calendar" label={copy.addToPlan} onPress={() => router.push('/plan')} />
       <Pill icon="search" label={copy.youtube} onPress={() => { void Linking.openURL(youtubeSearchUrl(`${recipe.nameZh} ${recipe.nameEn} recipe`)); }} />
-      {mine ? <Pill icon="close" label={t('delete')} onPress={() => { deleteRecipe(recipe.id); router.back(); }} /> : null}
+      {preset && recipe.edited ? <Pill icon="shuffle" label={copy.resetPreset} onPress={() => resetPresetRecipe(recipe.id)} /> : null}
+      <Pill icon="close" label={t('delete')} onPress={() => { deleteRecipe(recipe.id); if (router.canGoBack()) router.back(); else router.replace('/recipes'); }} />
     </View>
     <Reveal label={copy.sourceTitle}>{copy.sourceBody(localizedSourceLabel(recipe.source, t, language), formatEnergyPair(recipeEnergyPerServe(recipe, foodIndex), language))}</Reveal>
   </Screen>;

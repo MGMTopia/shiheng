@@ -18,10 +18,10 @@ import { chromeStyles } from '@/components/chrome';
 
 const MINUTES = [10, 20, 30, 45, 60];
 
-/** Build your own set meal from any foods: a starter you tweak, or from scratch. */
+/** Create a recipe, or edit one in place (`id`, presets included). `from` still copies one as a new recipe. */
 export default function RecipeEditScreen() {
-  const { from } = useLocalSearchParams<{ from?: string }>();
-  const { recipes, addRecipe } = useRecipes();
+  const { from, id } = useLocalSearchParams<{ from?: string; id?: string }>();
+  const { recipes, addRecipe, updateRecipe } = useRecipes();
   const { customFoods } = usePersonalFoods();
   const { profile } = useProfile();
   const { tn, language } = useI18n();
@@ -29,6 +29,8 @@ export default function RecipeEditScreen() {
   const copy = language === 'en' ? {
     save: 'Save recipe',
     editTitle: 'Make it my recipe',
+    changeTitle: 'Edit recipe',
+    saveChanges: 'Save changes',
     newTitle: 'New recipe',
     namePlaceholder: 'Recipe name, e.g. Wednesday training dinner',
     whatsInside: 'What’s in it',
@@ -42,6 +44,8 @@ export default function RecipeEditScreen() {
   } : {
     save: '保存菜谱',
     editTitle: '改成我的菜谱',
+    changeTitle: '编辑菜谱',
+    saveChanges: '保存修改',
     newTitle: '新建菜谱',
     namePlaceholder: '菜谱名，例如：周三健身晚餐',
     whatsInside: '里面有什么',
@@ -53,8 +57,10 @@ export default function RecipeEditScreen() {
     sourceLabel: '我自己搭的菜谱，营养按所选食物加总',
     myPrefix: (name: string) => `我的${name}`,
   };
-  const base = useMemo(() => (from ? findRecipe(Array.isArray(from) ? from[0] : from, recipes) : undefined), [from, recipes]);
-  const [name, setName] = useState(base ? copy.myPrefix(displayRecipeName(base, language)) : '');
+  const editId = Array.isArray(id) ? id[0] : id;
+  const editing = useMemo(() => (editId ? findRecipe(editId, recipes) : undefined), [editId, recipes]);
+  const base = useMemo(() => editing ?? (from ? findRecipe(Array.isArray(from) ? from[0] : from, recipes) : undefined), [editing, from, recipes]);
+  const [name, setName] = useState(editing ? displayRecipeName(editing, language) : base ? copy.myPrefix(displayRecipeName(base, language)) : '');
   const [items, setItems] = useState<RecipeItem[]>(base?.items ?? []);
   const [minutes, setMinutes] = useState<number | undefined>(base?.prepMinutes);
   const [steps, setSteps] = useState((base?.steps ?? []).join('\n'));
@@ -65,6 +71,18 @@ export default function RecipeEditScreen() {
 
   const change = (i: number, servings: number) => setItems((current) => current.map((item, n) => (n === i ? { ...item, servings: Math.max(0.25, Math.min(6, servings)) } : item)));
   const save = () => {
+    if (editing) {
+      const trimmed = name.trim();
+      updateRecipe({
+        ...editing,
+        nameZh: language === 'zh' ? trimmed : editing.nameZh,
+        nameEn: language === 'en' ? trimmed : editing.nameEn,
+        items, prepMinutes: minutes,
+        steps: steps.split('\n').map((line) => line.trim()).filter(Boolean),
+      });
+      router.back();
+      return;
+    }
     const recipe = addRecipe({
       nameZh: name.trim(), nameEn: language === 'en' ? name.trim() : (base?.nameEn ?? name.trim()), items, prepMinutes: minutes,
       steps: steps.split('\n').map((line) => line.trim()).filter(Boolean),
@@ -73,8 +91,8 @@ export default function RecipeEditScreen() {
     router.replace({ pathname: '/recipe/[id]', params: { id: recipe.id } });
   };
 
-  return <Screen footer={<PrimaryButton label={copy.save} disabled={!name.trim() || !items.length} onPress={save} />}>
-    <Title style={styles.title}>{base ? copy.editTitle : copy.newTitle}</Title>
+  return <Screen footer={<PrimaryButton label={editing ? copy.saveChanges : copy.save} disabled={!name.trim() || !items.length} onPress={save} />}>
+    <Title style={styles.title}>{editing ? copy.changeTitle : base ? copy.editTitle : copy.newTitle}</Title>
     <TextInput value={name} onChangeText={setName} placeholder={copy.namePlaceholder} placeholderTextColor={colors.inkMuted} style={styles.nameInput} />
 
     <Card style={styles.summary}>

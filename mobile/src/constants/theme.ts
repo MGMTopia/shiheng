@@ -19,9 +19,12 @@ export const english = {
   background: '#FFFFFF', ink: '#192D27', muted: '#5C6B64', line: '#E6EBE7', brand: '#104F40', soft: '#F3F5F3',
 } as const;
 
-/** Georgia is not installed on Android; its system serif (Noto Serif) stands in. */
+/**
+ * Android bundles Noto Serif SemiBold (assets/fonts, SIL OFL 1.1, embedded by the expo-font plugin):
+ * the system 'serif' alias is not a serif on every phone (vivo OriginOS draws it as sans). iOS has Georgia.
+ */
 export const fonts = {
-  serif: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, "Times New Roman", serif' }),
+  serif: Platform.select({ ios: 'Georgia', android: 'NotoSerif', default: 'Georgia, "Times New Roman", serif' }),
 } as const;
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;

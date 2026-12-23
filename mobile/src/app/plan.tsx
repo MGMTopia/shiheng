@@ -22,7 +22,7 @@ const DAYS: { id: Weekday; zh: string; en: string }[] = [
 ];
 const MEALS: MealType[] = ['breakfast', 'lunch', 'dinner'];
 const AVOIDS: PlanAvoid[] = ['beef', 'pork', 'chicken', 'lamb', 'seafood', 'spicy'];
-type PickTab = 'dish' | 'set' | 'mine';
+type PickTab = 'dish' | 'mine';
 
 export default function PlanScreen() {
   const { weekPlan, setPlanSlot, clearPlanSlot, setPlanPrefs, replacePlanSlots } = useKitchen();
@@ -41,7 +41,6 @@ export default function PlanScreen() {
     pickTitle: '{day} {meal}',
     clear: 'Clear',
     dishTab: 'Dishes',
-    setTab: 'Meal sets',
     mineTab: 'My recipes',
     filter: 'Filter dish names',
     mineEmpty: 'Create a recipe or save a meal from the diary, and it will show up here.',
@@ -62,7 +61,6 @@ export default function PlanScreen() {
     pickTitle: '周{day}{meal}吃什么',
     clear: '清除',
     dishTab: '单道菜',
-    setTab: '套餐',
     mineTab: '我的菜谱',
     filter: '筛选菜名',
     mineEmpty: '在「菜谱」里新建或从日志存一餐，就会出现在这里。',
@@ -104,8 +102,7 @@ export default function PlanScreen() {
   const needle = filter.trim().toLowerCase();
 
   const visibleDishes = dishes.filter((dish) => !dishAvoidTags(dish).some((tag) => avoid.includes(tag)) && (!needle || `${dish.nameZh} ${dish.nameEn} ${displayFoodName(dish, language)}`.toLowerCase().includes(needle)));
-  const mine = allRecipes.filter((recipe) => recipe.id.startsWith('household-'));
-  const sets = allRecipes.filter((recipe) => !recipe.id.startsWith('household-'));
+  const mine = allRecipes;
   const slotName = (slot: { recipeId?: string; foodId?: string; label: string }) => {
     if (slot.foodId) {
       const food = foodIndex[slot.foodId] ?? dishes.find((dish) => dish.id === slot.foodId);
@@ -185,7 +182,7 @@ export default function PlanScreen() {
         <Text style={styles.label}>{fill(copy.pickTitle, { day: language === 'en' ? (DAYS.find((day) => day.id === cell.weekday)?.en ?? '') : (DAYS.find((day) => day.id === cell.weekday)?.zh ?? ''), meal: mealLabel(cell.meal) })}</Text>
         {slotAt(cell.weekday, cell.meal) ? <Pressable onPress={() => { clearPlanSlot(cell.weekday, cell.meal); setCell(null); }}><Text style={styles.link}>{copy.clear}</Text></Pressable> : null}
       </View>
-      <View style={styles.tabs}>{([['dish', copy.dishTab], ['set', copy.setTab], ['mine', copy.mineTab]] as const).map(([id, label]) => (
+      <View style={styles.tabs}>{([['dish', copy.dishTab], ['mine', copy.mineTab]] as const).map(([id, label]) => (
         <Pressable key={id} onPress={() => setTab(id)} style={[styles.tab, tab === id && styles.tabActive]}><Text style={[styles.tabText, tab === id && styles.tabTextActive]}>{label}</Text></Pressable>
       ))}</View>
       {tab === 'dish' ? <>
@@ -194,7 +191,7 @@ export default function PlanScreen() {
           {visibleDishes.slice(0, 40).map((dish) => <DishChip key={dish.id} dish={dish} unit={unit} language={language} onPress={() => choose({ foodId: dish.id, label: dish.nameZh })} />)}
         </ScrollView>
       </> : null}
-      {tab !== 'dish' ? (tab === 'set' ? sets : mine).map((recipe) => (
+      {tab === 'mine' ? mine.map((recipe) => (
         <Pressable key={recipe.id} onPress={() => choose({ recipeId: recipe.id, label: recipe.nameZh })} style={styles.recipeRow}>
           <Text style={styles.recipeName}>{recipeName(recipe)}</Text>
           <Text style={styles.meta}>{formatEnergy(recipeEnergyPerServe(recipe, foodIndex), unit, 0, language)}</Text>

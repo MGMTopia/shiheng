@@ -1473,3 +1473,42 @@ console.log('i18n, nutrient quality and migration checks passed.');
   assert.equal(mealItemFromText('  '), undefined);
   console.log('Confirm-screen merge and split checks passed.');
 }
+
+{
+  // Presets and the user's own recipes are one list: presets can be edited in place, removed and restored.
+  const preset = recipes.starterRecipes[0];
+  const own = { ...preset, id: 'household-test', nameZh: '我的测试菜谱', loggedCount: 0 };
+  let saved = [own];
+  assert.equal(recipes.mergedRecipes(saved).length, recipes.starterRecipes.length + 1, 'presets and own recipes share one list');
+
+  saved = recipes.upsertRecipe(saved, { ...preset, nameZh: '改过的预设', items: preset.items.slice(0, 1) });
+  const edited = recipes.findRecipe(preset.id, saved);
+  assert.equal(edited?.nameZh, '改过的预设', 'editing a preset saves in place under its id');
+  assert.equal(edited?.edited, true);
+  assert.equal(recipes.mergedRecipes(saved).filter((item) => item.id === preset.id).length, 1, 'an edited preset is not listed twice');
+
+  saved = recipes.upsertRecipe(saved, { ...own, nameZh: '改名' });
+  assert.equal(recipes.findRecipe(own.id, saved)?.nameZh, '改名', 'own recipes are edited in place, not copied');
+  assert.equal(saved.filter((item) => item.id === own.id).length, 1);
+  assert.equal(recipes.findRecipe(own.id, saved)?.edited, undefined, 'only presets carry the edited flag');
+
+  saved = recipes.resetPresetRecipe(saved, preset.id);
+  assert.equal(recipes.findRecipe(preset.id, saved)?.nameZh, preset.nameZh, 'restore preset drops the edit');
+
+  saved = recipes.removeRecipe(saved, preset.id);
+  assert.equal(recipes.findRecipe(preset.id, saved), undefined, 'a removed preset leaves the list');
+  assert.equal(recipes.hiddenPresetCount(saved), 1);
+  saved = recipes.removeRecipe(saved, own.id);
+  assert.equal(saved.some((item) => item.id === own.id), false, 'removing an own recipe deletes it');
+
+  const reread = persist.parsePersistedState(persist.serializePersistedState({ ...persist.emptySnapshot(), recipes: saved }));
+  assert.equal(reread.snapshot.recipes.find((item) => item.id === preset.id)?.hidden, true, 'a removed preset stays removed after a restart');
+  saved = recipes.restoreHiddenPresets(saved);
+  assert.equal(recipes.hiddenPresetCount(saved), 0);
+  assert.ok(recipes.findRecipe(preset.id, saved), 'restore brings removed presets back');
+
+  const logged = recipes.removeRecipe([{ ...preset, loggedCount: 3 }], preset.id);
+  const back = recipes.restoreHiddenPresets(logged);
+  assert.equal(recipes.findRecipe(preset.id, back)?.loggedCount, 3, 'restoring keeps how often a preset was logged');
+  console.log('Recipe preset checks passed.');
+}

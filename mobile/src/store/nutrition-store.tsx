@@ -3,7 +3,7 @@ import { createContext, PropsWithChildren, useCallback, useContext, useEffect, u
 import type { CustomFood, CustomFoodDraft, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealPlanSlot, MealType, OilLevel, PlaceVisit, PortionMemory, Recipe, UserProfile, WeekPlan } from '@/types/nutrition';
 import { emptyWeekPlan, upsertPlanSlot } from '@/domain/shopping';
 import { recordVisit } from '@/domain/places';
-import { findRecipe } from '@/data/recipes';
+import { findRecipe, removeRecipe, resetPresetRecipe as resetPreset, restoreHiddenPresets as restoreHidden, upsertRecipe } from '@/data/recipes';
 import { dateKeyToRecordedAt, entryPortionShare, localDateKey } from '@/domain/nutrition';
 import {
   CORRUPT_STORAGE_KEY,
@@ -101,6 +101,10 @@ export type RecipesStore = {
   saveRecipeFromMeal: (meal: MealType, dateKey?: string, nameZh?: string) => Recipe | null;
   addRecipe: (recipe: Omit<Recipe, 'id' | 'createdAt' | 'loggedCount' | 'kind'>) => Recipe;
   deleteRecipe: (recipeId: string) => void;
+  /** Save changes to an existing recipe (yours or a preset) under the same id. */
+  updateRecipe: (recipe: Recipe) => void;
+  resetPresetRecipe: (recipeId: string) => void;
+  restoreHiddenPresets: () => void;
 };
 
 export type KitchenStore = {
@@ -604,7 +608,16 @@ export function NutritionProvider({ children }: PropsWithChildren) {
       return recipe;
     },
     deleteRecipe: (recipeId) => {
-      setRecipes((current) => current.filter((recipe) => recipe.id !== recipeId));
+      setRecipes((current) => removeRecipe(current, recipeId));
+    },
+    updateRecipe: (recipe) => {
+      setRecipes((current) => upsertRecipe(current, recipe));
+    },
+    resetPresetRecipe: (recipeId) => {
+      setRecipes((current) => resetPreset(current, recipeId));
+    },
+    restoreHiddenPresets: () => {
+      setRecipes((current) => restoreHidden(current));
     },
   }), [recipes]);
 

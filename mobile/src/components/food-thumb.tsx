@@ -4,6 +4,7 @@ import { colors, radii } from '@/constants/theme';
 import { FOOD_PHOTOS, foodPhoto } from '@/data/food-images';
 import { packagedPhotoUrl } from '@/data/packaged-photo';
 import { currentAppLanguage } from '@/i18n/locale';
+import { Icon, type IconName } from '@/components/icons';
 import type { Food } from '@/types/nutrition';
 
 type PhotoFood = Pick<Food, 'id' | 'category'> & Partial<Pick<Food, 'barcode' | 'imageUrl' | 'nameZh' | 'nameEn'>>;
@@ -21,6 +22,12 @@ const TILE: Record<Food['category'], { bg: string; fg: string }> = {
   condiment: { bg: colors.surfaceMuted, fg: colors.inkMuted },
 };
 
+/** English tiles show the category's line icon: a lone capital letter read as a broken image. */
+const TILE_ICON: Record<Food['category'], IconName> = {
+  staple: 'bowl', protein: 'drumstick', vegetable: 'carrot', fruit: 'apple', dairy: 'milk',
+  mixed: 'pot', snack: 'cookie', drink: 'cup', condiment: 'bottle',
+};
+
 function tileGlyph(food: PhotoFood): string {
   if (currentAppLanguage() === 'en') {
     const latin = (food.nameEn || food.nameZh)?.trim()[0]?.toUpperCase();
@@ -34,7 +41,7 @@ function tileGlyph(food: PhotoFood): string {
  * A stock category photo on a food it does not show (boiled eggs on a steak) misleads, so foods
  * without their own photo get a plain coloured tile instead.
  */
-function hasOwnPhoto(food: PhotoFood): boolean {
+export function hasOwnPhoto(food: PhotoFood): boolean {
   return Boolean(FOOD_PHOTOS[food.id] || packagedPhotoUrl(food));
 }
 
@@ -61,7 +68,9 @@ export function FoodThumb({
     const tile = TILE[food.category] ?? TILE.mixed;
     return (
       <View style={[styles.tile, { width: boxWidth, height: boxHeight, borderRadius: corner, backgroundColor: tile.bg }, style as object]}>
-        <Text style={[styles.tileText, { color: tile.fg, fontSize: Math.round(Math.min(boxWidth, boxHeight) * 0.42) }]}>{tileGlyph(food)}</Text>
+        {currentAppLanguage() === 'en'
+          ? <Icon name={TILE_ICON[food.category] ?? 'pot'} color={tile.fg} size={Math.round(Math.min(boxWidth, boxHeight) * 0.46)} />
+          : <Text style={[styles.tileText, { color: tile.fg, fontSize: Math.round(Math.min(boxWidth, boxHeight) * 0.42) }]}>{tileGlyph(food)}</Text>}
       </View>
     );
   }

@@ -166,9 +166,14 @@ export default function SearchScreen() {
 
       <View style={styles.block}>
         <Text style={[styles.section, !zh && styles.sectionEn]}>{t('searchByCategory')}</Text>
-        <View style={styles.grid}>
+        {zh ? <View style={styles.grid}>
           {CATEGORY_TILES.map((tile) => <Tile key={tile.id} icon={tile.icon} label={t(tile.labelKey)} tint={tile.tint} onPress={() => setCategory(tile.id)} style={styles.gridTile} />)}
-        </View>
+        </View> : <View style={styles.catListEn}>
+          {CATEGORY_TILES.map((tile) => <Pressable key={tile.id} accessibilityRole="button" onPress={() => setCategory(tile.id)} style={({ pressed }) => [styles.catRowEn, pressed && styles.pressed]}>
+            <Icon name={tile.icon} color={overview.ink} size={22} />
+            <Text style={styles.catTextEn} numberOfLines={2}>{t(tile.labelKey)}</Text>
+          </Pressable>)}
+        </View>}
       </View>
 
       <View style={styles.block}>
@@ -177,9 +182,9 @@ export default function SearchScreen() {
           {FEATURED_PHOTO_IDS.map((id) => {
             const food = foodIndex[id];
             if (!food) return null;
-            return <Pressable key={id} onPress={() => openFood(id)} style={styles.photoCard}>
-              <FoodThumb food={food} size={112} radius={16} />
-              <Text style={styles.quickName} numberOfLines={1}>{displayFoodName(food, language)}</Text>
+            return <Pressable key={id} onPress={() => openFood(id)} style={[styles.photoCard, !zh && styles.photoCardEn]}>
+              <FoodThumb food={food} size={zh ? 112 : 136} radius={zh ? 16 : 10} />
+              <Text style={[styles.quickName, !zh && styles.photoNameEn]} numberOfLines={zh ? 1 : 2}>{displayFoodName(food, language)}</Text>
               <Text style={styles.quickMeta}>{formatEnergy(nutrientsForServing(food).energyKcal, unit, 0, language)}</Text>
             </Pressable>;
           })}
@@ -273,6 +278,11 @@ const styles = chromeStyles(StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   gridTile: { flexBasis: '22%', flexGrow: 1 },
   photoCard: { width: 112, gap: 4 },
+  photoCardEn: { width: 136 },
+  photoNameEn: { textAlign: 'left', fontSize: 14, fontWeight: '600', lineHeight: 19 },
+  catListEn: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: overview.line },
+  catRowEn: { width: '50%', minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 12, paddingRight: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: overview.line },
+  catTextEn: { flex: 1, color: overview.ink, fontSize: 16, fontWeight: '500' },
   otherRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   mineCard: { backgroundColor: colors.surface, borderRadius: radii.md, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   groupLabel: { color: colors.inkMuted, fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },

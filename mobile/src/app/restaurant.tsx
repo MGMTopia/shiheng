@@ -4,9 +4,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FoodRow } from '@/components/food-row';
 import { FoodThumb } from '@/components/food-thumb';
 import { Icon } from '@/components/icons';
-import { Card, Screen, Title } from '@/components/ui';
+import { Card, Screen, Segmented, Title } from '@/components/ui';
 import { MacroBar, Pill, Reveal } from '@/components/viz';
-import { colors, radii, sourceColors, spacing } from '@/constants/theme';
+import { colors, fonts, overview, radii, sourceColors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { CHAINS, chainById, chainDishName, chainFoods } from '@/data/chain-foods';
 import { CUISINES, RESTAURANT_SIZES, restaurantServings } from '@/data/restaurant';
@@ -144,6 +144,7 @@ export default function RestaurantScreen() {
   };
   const fromPlace = (item: Place): PlaceRef => ({ placeId: item.id, name: item.nameZh || item.name, chainId: chainIdForPlace(item), cuisineId: cuisineIdForPlace(item) });
   const [size, setSize] = useState<(typeof RESTAURANT_SIZES)[number]['id']>('normal');
+  const en = language === 'en';
   const cuisine = CUISINES.find((item) => item.id === cuisineId) ?? CUISINES[0];
   const factor = RESTAURANT_SIZES.find((item) => item.id === size)?.factor ?? 1;
   const index = useMemo(() => foods.getByIds(CUISINES.flatMap((item) => item.dishes.map((dish) => dish.foodId)), customFoods), [customFoods, foods]);
@@ -186,7 +187,7 @@ export default function RestaurantScreen() {
       <Pressable onPress={() => choosePlace(null)} hitSlop={10}><Icon name="close" color={colors.inkMuted} size={20} /></Pressable>
     </Card> : <View style={styles.block}>
       <View style={styles.between}>
-        <Text style={styles.section}>{copy.nearby}</Text>
+        <Text style={[styles.section, en && styles.sectionEn]}>{copy.nearby}</Text>
         {nearby.state === 'ok' ? <Pressable onPress={lookNearby} hitSlop={8}><Text style={styles.link}>{copy.refresh}</Text></Pressable> : null}
       </View>
       {nearby.state === 'idle' ? <Pressable onPress={lookNearby} style={({ pressed }) => [styles.locate, pressed && styles.pressed]}>
@@ -230,7 +231,7 @@ export default function RestaurantScreen() {
     </View>}
 
     {visit && visitFoods ? <View style={styles.block}>
-      <Text style={styles.section}>{copy.lastOrder}</Text>
+      <Text style={[styles.section, en && styles.sectionEn]}>{copy.lastOrder}</Text>
       <Card style={styles.list}>{[...visit.foods].sort((a, b) => b.count - a.count).slice(0, 5).map((item) => {
         const food = visitFoods[item.foodId];
         return food ? <FoodRow key={item.foodId} food={food} dense onPress={() => open(food, item.servings, false)} /> : null;
@@ -238,8 +239,10 @@ export default function RestaurantScreen() {
     </View> : null}
 
     {!place ? <View style={styles.block}>
-      <Text style={styles.section}>{copy.chains}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cuisines}>
+      <Text style={[styles.section, en && styles.sectionEn]}>{copy.chains}</Text>
+      {en ? <View style={styles.chipsEn}>
+        {CHAINS.map((item) => <Pill key={item.id} label={chainLabel(item)} active={chainView === item.id} onPress={() => setChainView(chainView === item.id ? undefined : item.id)} />)}
+      </View> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cuisines}>
         {CHAINS.map((item) => {
           const active = chainView === item.id;
           return <Pressable key={item.id} onPress={() => setChainView(active ? undefined : item.id)} style={[styles.cuisine, active && { borderColor: sourceColors.packaged.fg, backgroundColor: sourceColors.packaged.bg }]}>
@@ -247,38 +250,47 @@ export default function RestaurantScreen() {
             <Text style={[styles.cuisineText, active && { color: sourceColors.packaged.fg }]} numberOfLines={1}>{chainLabel(item)}</Text>
           </Pressable>;
         })}
-      </ScrollView>
+      </ScrollView>}
     </View> : null}
 
     {chain ? <View style={styles.block}>
       <View style={styles.between}>
-        <Text style={styles.section}>{fill(copy.chainMenu, { name: chainLabel(chain) })}</Text>
+        <Text style={[styles.section, en && styles.sectionEn]}>{fill(copy.chainMenu, { name: chainLabel(chain) })}</Text>
         <Text style={styles.dishMeta}>{fill(copy.officialData, { date: sourceDate(chain.sourceDate) })}</Text>
       </View>
-      <View style={styles.grid}>
+      <View style={en ? styles.listEn : styles.grid}>
         {chainMenu.map((food) => {
           const nutrients = nutrientsForServing(food);
+          if (en) return <Pressable key={food.id} onPress={() => open(food, 1, false)} style={({ pressed }) => [styles.rowEn, pressed && styles.pressed]}>
+            <View style={styles.flex}>
+              <Text style={styles.rowNameEn} numberOfLines={2}>{food.nameEn}</Text>
+              <MacroBar nutrients={nutrients} height={3} style={styles.rowBarEn} />
+            </View>
+            <Text style={styles.rowEnergyEn}>{formatEnergy(nutrients.energyKcal, unit, 0, language)}</Text>
+          </Pressable>;
           return <Pressable key={food.id} onPress={() => open(food, 1, false)} style={({ pressed }) => [styles.dish, pressed && styles.pressed]}>
-            <Text style={styles.dishName} numberOfLines={2}>{language === 'en' ? food.nameEn : chainDishName(chain, food.nameZh)}</Text>
-            {language !== 'en' || food.nameZh === food.nameEn ? <Text style={styles.dishMeta} numberOfLines={1}>{food.nameEn}</Text> : null}
+            <Text style={styles.dishName} numberOfLines={2}>{chainDishName(chain, food.nameZh)}</Text>
+            <Text style={styles.dishMeta} numberOfLines={1}>{food.nameEn}</Text>
             <Text style={styles.dishEnergy}>{formatEnergy(nutrients.energyKcal, unit, 0, language)}</Text>
             <MacroBar nutrients={nutrients} height={4} style={styles.dishBar} />
           </Pressable>;
         })}
       </View>
     </View> : <>
-    <View style={styles.sizes}>{RESTAURANT_SIZES.map((item) => (
+    {en ? <Segmented options={RESTAURANT_SIZES.map((item) => ({ value: item.id, label: SIZE_EN[item.id] ?? item.label }))} value={size} onChange={setSize} /> : <View style={styles.sizes}>{RESTAURANT_SIZES.map((item) => (
       <Pressable key={item.id} onPress={() => setSize(item.id)} style={[styles.size, size === item.id && styles.sizeActive]}>
-        <Text style={[styles.sizeText, size === item.id && styles.sizeTextActive]}>{language === 'en' ? SIZE_EN[item.id] : item.label}</Text>
+        <Text style={[styles.sizeText, size === item.id && styles.sizeTextActive]}>{item.label}</Text>
       </Pressable>
-    ))}</View>
+    ))}</View>}
 
     {query && searchHits.length ? <View style={styles.block}>
-      <Text style={styles.section}>{fill(copy.similar, { query })}</Text>
+      <Text style={[styles.section, en && styles.sectionEn]}>{fill(copy.similar, { query })}</Text>
       <Card style={styles.list}>{searchHits.map((food) => <FoodRow key={food.id} food={food} dense onPress={() => open(food, 1)} />)}</Card>
     </View> : null}
 
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cuisines}>
+    {en ? <View style={styles.chipsEn}>
+      {CUISINES.map((item) => <Pill key={item.id} label={cuisineLabel(item.id, item.label)} active={item.id === cuisineId} onPress={() => setCuisineId(item.id)} />)}
+    </View> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cuisines}>
       {CUISINES.map((item) => {
         const active = item.id === cuisineId;
         return <Pressable key={item.id} onPress={() => setCuisineId(item.id)} style={[styles.cuisine, active && { borderColor: item.tint.fg, backgroundColor: item.tint.bg }]}>
@@ -286,15 +298,24 @@ export default function RestaurantScreen() {
           <Text style={[styles.cuisineText, active && { color: item.tint.fg }]}>{cuisineLabel(item.id, item.label)}</Text>
         </Pressable>;
       })}
-    </ScrollView>
+    </ScrollView>}
 
-    <View style={styles.grid}>
+    <View style={en ? styles.listEn : styles.grid}>
       {cuisine.dishes.map((dish) => {
         const food = index[dish.foodId];
         if (!food) return null;
         const servings = restaurantServings(dish, food.servingGrams);
         const base = nutrientsForServing(food, servings * factor);
         const nutrients = applyOilLevel(base, 'restaurant', foodSupportsOilLevel(food));
+        if (en) return <Pressable key={`${dish.foodId}-${dish.label ?? ''}`} onPress={() => open(food, servings)} style={({ pressed }) => [styles.rowEn, pressed && styles.pressed]}>
+          <FoodThumb food={food} size={52} radius={8} />
+          <View style={styles.flex}>
+            <Text style={styles.rowNameEn} numberOfLines={2}>{dishLabel(dish.label, food)}</Text>
+            <Text style={styles.dishMeta}>{fill(copy.grams, { grams: Math.round(dish.grams * factor) })}</Text>
+            <MacroBar nutrients={nutrients} height={3} style={styles.rowBarEn} />
+          </View>
+          <Text style={styles.rowEnergyEn}>{formatEnergy(nutrients.energyKcal, unit, 0, language)}</Text>
+        </Pressable>;
         return <Pressable key={`${dish.foodId}-${dish.label ?? ''}`} onPress={() => open(food, servings)} style={({ pressed }) => [styles.dish, pressed && styles.pressed]}>
           <FoodThumb food={food} size={56} />
           <Text style={styles.dishName} numberOfLines={1}>{dishLabel(dish.label, food)}</Text>
@@ -309,7 +330,7 @@ export default function RestaurantScreen() {
 
     <View style={styles.block}>
       <View style={styles.between}>
-        <Text style={styles.section}>{copy.mine}</Text>
+        <Text style={[styles.section, en && styles.sectionEn]}>{copy.mine}</Text>
         <Pill icon="plus" label={copy.add} tone={sourceColors.restaurant} onPress={() => router.push({ pathname: '/custom-food', params: { restaurant: '1' } })} />
       </View>
       {mine.length ? shops.map((shop) => <Card key={shop} style={styles.list}>
@@ -361,4 +382,11 @@ const styles = chromeStyles(StyleSheet.create({
   shop: { color: colors.ink, fontSize: 15, fontWeight: '800' },
   link: { color: colors.brand, fontSize: 13, fontWeight: '700' },
   empty: { color: colors.inkMuted, fontSize: 13, lineHeight: 20 },
+  sectionEn: { fontFamily: fonts.serif, fontWeight: '600', fontSize: 22 },
+  chipsEn: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  listEn: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: overview.line },
+  rowEn: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: overview.line },
+  rowNameEn: { color: overview.ink, fontSize: 16, fontWeight: '600' },
+  rowEnergyEn: { color: overview.ink, fontSize: 15, fontWeight: '600' },
+  rowBarEn: { width: 96, marginTop: 4 },
 }));

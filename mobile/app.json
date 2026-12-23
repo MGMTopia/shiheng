@@ -74,6 +74,19 @@
       ],
       "./plugins/with-android-data-cleanup",
       [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "NotoSerif",
+                "fontDefinitions": [{ "path": "./assets/fonts/NotoSerif-SemiBold.ttf", "weight": 600 }]
+              }
+            ]
+          }
+        }
+      ],
+      [
         "expo-sqlite",
         {
           "enableFTS": true

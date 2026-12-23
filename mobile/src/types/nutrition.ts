@@ -124,6 +124,10 @@ export type Recipe = {
   /** How many people the whole dish feeds. */
   serves?: number;
   tags?: string[];
+  /** A preset the user removed from their list; kept so it does not come back. */
+  hidden?: boolean;
+  /** A preset the user edited; "restore" drops this copy. */
+  edited?: boolean;
 };
 
 export type NutritionTargets = {
