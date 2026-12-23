@@ -8,7 +8,7 @@
 | GitHub 自测预发布 | [1.2.0-beta.4（14）](https://github.com/MGMTopia/shiheng/releases/tag/v1.2.0-beta.4-closed-trial)，发布分支和标签对应 `7a613ed`。ARM64 APK 本地 SHA-256 与 GitHub 资产一致 |
 | 工作区 | 发布分支在 beta.4 之后依次提交：离线拆句修复 `33c5b5b`，目录与资料整理 `def3610`，分区损坏恢复与清除范围，当前餐高亮，beta.5 版本号。随后加入界面测试、自用记录表和旧客户端资料包核查，见 [2026-12-23](#2026-12-23-旧客户端资料包界面测试与自用记录) |
 | 媒体与界面 | 发布版已包含深绿底白碗橙点的新图标。中文首页当前餐改为浅绿底加左侧色条，不再与分隔线重叠，保留「现在记一下？」。Web 已核，真机待测 |
-| 自测候选包 | [1.2.0-beta.5（15）预发布](https://github.com/MGMTopia/shiheng/releases/tag/v1.2.0-beta.5-closed-trial)，ARM64 APK 哈希与本地一致，负责人自测中，详见 [1.2.0-beta.5 候选包](#120-beta5-候选包) |
+| 自测候选包 | [1.2.0-beta.7（17）预发布](https://github.com/MGMTopia/shiheng/releases/tag/v1.2.0-beta.7-closed-trial)，ARM64 APK 哈希与本地一致，待负责人自测，详见 [1.2.0-beta.7 候选包](#120-beta7-候选包)。beta.5 仍在 GitHub，beta.6 只在本机和 vivo 测试机 |
 | 实体机验收 | 有 Find X8 Ultra 的离线回退反馈。仍需在实体 Android 核对 1.1.4／1.1.5 原地升级、双语流程和数据恢复。AICore 的真实推理及首次下载需在支持设备上验证 |
 
 小模型仍处于方案比较。安卓 App 自行运行可选下载的小模型，会增加存储、运行内存和耗电，需要用真实设备测中英文拆句和候选准确率。自有电脑托管模型可供个人对照测试，需要用户明确配置和触发，餐食文字会传到该设备。现有实现只有 AICore、离线拆句和手动自定义模型入口。候选方案见 [开发计划](ROADMAP.md#小模型探索)。
@@ -16,6 +16,17 @@
 按用途查本地文件见 [项目目录索引](WORKSPACE.md)。以下保留各阶段和各安装包的现场证据。
 
 **目录整理核验。** Windows 本地 `pnpm run ci` 通过，涵盖类型、Lint、领域测试、国际化、食品库和 Web 导出。核对了 147 个当前文档的本地链接及锚点、25 个归档二进制文件原件，并在独立目录验证了报告生成脚本。此次整理没有重新构建或分发 APK。
+
+## 1.2.0-beta.7 候选包
+
+**2026-12-24 · 已发布 [GitHub 自测预发布](https://github.com/MGMTopia/shiheng/releases/tag/v1.2.0-beta.7-closed-trial)。** 负责人授权「全部做好测试没问题就发包」。标签指向 `65a2952`，该提交的 [GitHub CI](https://github.com/MGMTopia/shiheng/actions/runs/51392045987) 通过。远端仅一个 arm64 APK，重新下载后 SHA-256 与本地一致。Latest 仍为 1.1.4，未合并 main，未发布资料包。
+
+**本地构建。** 构建前 `pnpm run ci` 通过。Windows 11 用原有 closed-trial 上传密钥构建。`mobile/release/shiheng-1.2.0-beta.7-closed-trial.apk` 为 66,887,476 字节，SHA-256 `434432a4db842379868bc32c1284c15d4a764c6caa0d280b60b3cc12c6e6fca3`，另存为同哈希的 `shiheng-1.2.0-beta.7-build17.apk`。
+
+- 已核：`au.shiheng.app`、versionName 1.2.0-beta.7、versionCode 17、最低 API 24、arm64-v8a。apksigner v2 验签通过，证书 SHA-256 `ac260d4c…cda88` 与此前各版相同。权限清单与 beta.6 逐行相同。APK 内置 SQLite（`res/IF.db`）与 `assets/catalog/foods.db` 逐字节一致。OTA 关闭（`expo.modules.updates.ENABLED` 为 false）。
+- 内容：beta.6 之后的确认页合并与拆开、常见口语、英文界面独立风格、家常菜配方统一与 48 道公开对照（含 10 个台湾食药署样品及署名）、出锅重量与默认份量上限。食物库版本 official-1.2.0，已记家常菜会按新数值重算。
+- Web 预览（开发服务器，Windows Chromium，面板隐藏）抽查：中文小笼包与英文烧卖详情页的对照块，小笼包份量 6 个（155 g）。隐私说明署名只核对了文案源码和 i18n 检查。
+- 未测：本包所有改动的真机表现，从 1.1.4 / 1.1.5 覆盖升级，备份恢复，系统语音，放大字体。构建时 vivo X80 未连接，未安装。
 
 ## 1.2.0-beta.5 候选包
 
