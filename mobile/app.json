@@ -2,14 +2,14 @@
   "expo": {
     "name": "食衡",
     "slug": "shiheng",
-    "version": "1.2.0-beta.6",
+    "version": "1.2.0-beta.7",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "shiheng",
     "userInterfaceStyle": "light",
     "android": {
       "package": "au.shiheng.app",
-      "versionCode": 16,
+      "versionCode": 17,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
