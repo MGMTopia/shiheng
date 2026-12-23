@@ -105,6 +105,11 @@ const ZH_UNIT = /^[碗杯盘份块片瓶罐袋包根条个只串]$/;
 const EN_QUANTITY = /^(?:a|an|one|two|three|four|five|half|\d+(?:\.\d+)?(?:g|ml)?|g|grams?|ml|millilitres?|bowls?|cups?|bottles?|slices?|serves?|servings?|packs?|glass(?:es)?|cans?|pieces?|of)$/i;
 const EN_FILLER = /^(?:brekkie|brunch|arvo|tea-time|going|gonna|get|got|but|just|then|was|were|ended|up|having|there|some|really|maybe|about|around|a|an|the|some|of|and|with|plus|then|also|had|have|ate|eat|drank|drink|got|i|my|me|was|were|is|for|to|just|bit|handful|piece|pieces|cup|cups|bowl|bowls|plate|large|small|medium|size|serve|serving|pack|bottle|can|glass|slice|slices|one|two|three|half|lots|lot|little)$/i;
 
+// One cooking verb between two foods. After a raw ingredient it makes one dish (番茄炒鸡蛋); after a
+// ready food it starts the next dish (蛋糕 + 炒鸡蛋).
+const ZH_COOK = /^[炒煮蒸炸烤拌煎卤焖炖烧爆熘烩焗涮]$/;
+const ZH_RAW = /^(?:番茄|西红柿|青椒|辣椒|尖椒|土豆|洋葱|韭菜|黄瓜|木耳|芹菜|蒜苔|蒜薹|蒜苗|豆角|四季豆|茄子|白菜|包菜|卷心菜|西兰花|花菜|菜花|胡萝卜|莴笋|菠菜|生菜|油麦菜|空心菜|苦瓜|丝瓜|秋葵|蘑菇|香菇|金针菇|豆腐|豆芽|鸡蛋|蛋|牛肉|猪肉|羊肉|鸡肉|肉丝|肉片|肉末|虾仁|腊肉|火腿|香肠|鱿鱼|丝瓜|山药|藕|莲藕)$/;
+
 type Gap = { count: string; before: string; standalone: string[]; after: string };
 
 /**
@@ -125,7 +130,8 @@ function readGap(gap: string): Gap {
     chunks.forEach((chunk, index) => {
       if (!chunk || ZH_UNIT.test(chunk)) return;
       const length = [...chunk].length;
-      if (chunks.length === 1 && length === 2) result.after = chunk;
+      if (ZH_COOK.test(chunk) && index === chunks.length - 1) result.after = chunk;
+      else if (chunks.length === 1 && length === 2) result.after = chunk;
       else if (index === 0 && length === 1) result.before = chunk;
       else if (index === chunks.length - 1 && length <= 2) result.after = chunk;
       else if (length >= 2) result.standalone.push(chunk);
@@ -196,7 +202,8 @@ function scanCatalogList(phrase: string, terms: readonly string[]): string[] | u
     let end = i + best.length;
     const compound = phrase.slice(end).match(COMPOUND_TAIL)?.[0];
     if (compound && joinsNext(name)) { name += compound; end += compound.length; }
-    settle(gap, name);
+    if (ZH_COOK.test(gap) && ZH_RAW.test(parts.at(-1) ?? '')) parts[parts.length - 1] += `${gap}${name}`;
+    else settle(gap, name);
     gap = '';
     i = end;
   }
