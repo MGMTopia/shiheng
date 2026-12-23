@@ -15,6 +15,7 @@ import { packagedFoods } from '@/data/packaged-foods';
 import { foods as seedFoods } from '@/data/seed-foods';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { statusForFood } from '@/data/catalog-constants';
+import { dishReferences } from '@/data/dish-references';
 import { pickRepresentative, shortSourceTitle, sourcePriority } from '@/domain/catalog-groups';
 import {
   applyOilLevel, compositionEstimate, dateKeyToRecordedAt, defaultPortionShare, displayFoodName, displaySourceLabel,
@@ -105,6 +106,8 @@ export default function FoodDetailScreen() {
     logTo: 'Log to',
     whatsInside: 'What’s in it',
     yieldAbout: (grams: number) => `Cooked dish about ${grams} g`,
+    referenceTitle: (ours: string) => `Checked against published values (this dish: ${ours} / 100 g)`,
+    referenceNote: 'Same kind of dish from AUSNUT or USDA survey recipes. Ours stays within 35% of them; recipes differ, so they will not match exactly.',
     estimateRelation: 'How does this relate to the numbers above?',
     estimateBody: (catalog: string, whole: string, note: string) => `The numbers above come from these ingredients: raw weights added up, salt and sauces included, then spread over the cooked yield. One serve is ${catalog}; the whole dish is about ${whole}. Your oil, salt and portion can move it either way.${note}`,
     compareGeneric: (name: string, unit: string) => `Compared with plain ${name} (per 100 ${unit})`,
@@ -166,6 +169,8 @@ export default function FoodDetailScreen() {
     logTo: '记到',
     whatsInside: '里面有什么',
     yieldAbout: (grams: number) => `整盘出锅约 ${grams} g`,
+    referenceTitle: (ours: string) => `对照公开数据（这道菜每 100 g ${ours}）`,
+    referenceNote: '同类菜来自澳洲 AUSNUT 或美国 USDA 的调查配方。这里的估算与它们相差不超过 35%；做法不同，不会完全一致。',
     estimateRelation: '这和上面的数字什么关系？',
     estimateBody: (catalog: string, whole: string, note: string) => `上面的数字就是由这些食材算出来的：把生食材（含盐和酱料）的重量加起来，再摊到出锅重量。一份 ${catalog}，整盘约 ${whole}。你家的油、盐和份量会让它偏高或偏低。${note}`,
     compareGeneric: (name: string, unit: string) => `和普通的${name}比（每 100 ${unit}）`,
@@ -202,7 +207,7 @@ export default function FoodDetailScreen() {
   const members = useMemo(() => foods.cluster(id, customFoods), [customFoods, foods, id]);
   const foodIndex = useMemo(() => foods.getByIds([
     id,
-    ...members.flatMap((food) => [food.id, ...(food.composition?.ingredients.map((item) => item.foodId) ?? [])]),
+    ...members.flatMap((food) => [food.id, ...(food.composition?.ingredients.map((item) => item.foodId) ?? []), ...(dishReferences[food.id] ?? [])]),
   ], customFoods), [customFoods, foods, id, members]);
   const defaultId = useMemo(() => (members.length ? pickRepresentative(members).id : id), [id, members]);
   const [activeId, setActiveId] = useState(defaultId);
@@ -259,6 +264,7 @@ export default function FoodDetailScreen() {
   if (!food || !nutrients || !displayNutrients) return <Screen><Card><Text style={styles.notFound}>{copy.notFound}</Text></Card></Screen>;
   const status = statusForFood(food.id, entries, verifiedFoodIds);
   const estimate = compositionEstimate(food, foodIndex);
+  const references = (dishReferences[food.id] ?? []).map((id) => foodIndex[id]).filter((item): item is Food => Boolean(item));
   const catalogServing = nutrientsForServing(food, 1);
   const draftMode = language === 'en' && draftParam === '1' && !replaceEntryId;
   const save = () => {
@@ -469,6 +475,11 @@ export default function FoodDetailScreen() {
         <View key={`${item.foodId}-${item.nameZh}`} style={styles.ingredient}><View style={[styles.ingredientDot, { backgroundColor: ingredientColor(foodIndex[item.foodId]?.category) }]} /><Text style={styles.ingredientText}>{ingredientLabel(item, foodIndex, language)}</Text><Text style={styles.ingredientGrams}>{item.grams}g</Text></View>
       ))}</View>
       <Reveal label={copy.estimateRelation}>{copy.estimateBody(formatEnergyPair(catalogServing.energyKcal, language), formatEnergyPair(estimate.wholeDish.energyKcal, language), estimateNote)}</Reveal>
+      {references.length ? <View style={styles.references}>
+        <Text style={styles.referenceTitle}>{copy.referenceTitle(formatEnergy(food.nutrientsPer100g.energyKcal, profile.energyUnit, 0, language))}</Text>
+        {references.map((ref) => <Text key={ref.id} style={styles.sourceDate}>{displayFoodName(ref, language)} · {formatEnergy(ref.nutrientsPer100g.energyKcal, profile.energyUnit, 0, language)} / 100 g</Text>)}
+        <Text style={styles.sourceDate}>{copy.referenceNote}</Text>
+      </View> : null}
     </Card> : null}
 
     {generic ? <Card style={styles.estimateCard}>
@@ -640,6 +651,8 @@ const styles = chromeStyles(StyleSheet.create({
   donutValue: { color: colors.ink, fontSize: 18, fontWeight: '900' }, donutLabel: { color: colors.inkMuted, fontSize: 10, fontWeight: '700' },
   shares: { flexDirection: 'row', gap: spacing.md }, shareCell: { flex: 1, gap: 4 }, shareValue: { color: colors.ink, fontSize: 15, fontWeight: '800' },
   fold: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm },
+  references: { marginTop: spacing.sm, gap: 2, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm },
+  referenceTitle: { color: colors.ink, fontSize: 12, fontWeight: '700' },
   ingredients: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   ingredient: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.surfaceMuted, borderRadius: radii.pill, paddingHorizontal: 10, paddingVertical: 6 },
   ingredientDot: { width: 8, height: 8, borderRadius: 4 }, ingredientText: { color: colors.ink, fontSize: 13, fontWeight: '700' }, ingredientGrams: { color: colors.inkMuted, fontSize: 12 },

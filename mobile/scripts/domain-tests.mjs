@@ -226,6 +226,9 @@ assert.ok(tomatoEstimate.wholeDish.fatG > 8, '按食材估算应计入用油脂�
 
 const compositions = await import('../src/data/dish-compositions.ts');
 const compositionIds = Object.keys(compositions.dishCompositions);
+const references = await import('../src/data/dish-references.ts');
+assert.ok(Object.keys(references.dishReferences).length >= 30, '应有一批家常菜对照公开数据');
+assert.ok(Object.keys(references.dishReferences).every((id) => compositions.dishCompositions[id]), '对照只给有构成的菜');
 assert.ok(compositionIds.length >= 80, '应收录一批高频复合菜构成');
 for (const [id, composition] of Object.entries(compositions.dishCompositions)) {
   assert.ok(foodsById[id], `复合菜 ${id} 应存在于目录`);
@@ -249,6 +252,15 @@ for (const [id, composition] of Object.entries(compositions.dishCompositions)) {
   if (!sweetOrWestern.includes(id)) {
     assert.ok((logged.sodiumMg ?? 0) >= 100 && (logged.sodiumMg ?? 0) <= 800, `${id} 每 100 g 钠 ${logged.sodiumMg} mg 超出咸味家常菜合理范围`);
     assert.ok(composition.ingredients.some((item) => ['ausnut-31301002', 'soy-sauce', 'oyster-sauce', 'ausnut-25201008', 'chilli-sauce', 'ausnut-18603005', 'canned-tuna', 'ausnut-12402005'].includes(item.foodId)), `${id} 是咸味菜，构成里应有盐或咸味调料`);
+  }
+  const referenceIds = references.dishReferences[id] ?? [];
+  if (referenceIds.length) {
+    const refEnergy = referenceIds.reduce((sum, refId) => {
+      assert.ok(foodsById[refId], `${id} 的对照 ${refId} 应存在于目录`);
+      return sum + foodsById[refId].nutrientsPer100g.energyKcal;
+    }, 0) / referenceIds.length;
+    const ratio = logged.energyKcal / refEnergy;
+    assert.ok(ratio <= 1 + references.DISH_REFERENCE_TOLERANCE && ratio >= 1 / (1 + references.DISH_REFERENCE_TOLERANCE), `${id} 每 100 g ${logged.energyKcal} kcal 与公开同类菜 ${Math.round(refEnergy)} kcal 相差过大`);
   }
   assert.ok(composition.ingredients.every((item) => item.foodId !== 'chilli-sauce' || !/豆瓣|黄豆酱|辣椒油|咖喱/.test(item.label ?? '')), `${id} 豆瓣酱、辣椒油、咖喱块不应再用辣椒酱代替`);
 }
