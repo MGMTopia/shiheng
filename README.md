@@ -12,6 +12,7 @@
 | 食品来源、单位、条码与更新 | [食品数据规范](docs/DATA.md) · [中文名称规范](mobile/assets/catalog/zh-names-guide.md) |
 | 权限、联网、AI 与清除范围 | [隐私与权限](docs/PRIVACY.md) |
 | 测试包、版本号、验签、分发 | [发包流程](docs/RELEASE.md) |
+| 做 iOS 版要补什么、费用与顺序 | [iOS 上手清单](docs/IOS.md) |
 | 旧方案为何保留或调整、研究报告 | [历史资料与取舍依据](docs/archive/README.md) |
 | Agent 应更新哪些文件 | [协作约定](AGENTS.md) · [移动端约定](mobile/AGENTS.md) |
 
