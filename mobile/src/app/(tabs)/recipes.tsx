@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FoodThumb } from '@/components/food-thumb';
 import { LoadingScreen, Screen, Segmented, Title } from '@/components/ui';
-import { MacroBar, Pill, Tile } from '@/components/viz';
+import { MacroBar, Pill, Tile, useLargeText } from '@/components/viz';
 import { colors, overview, radii, sourceColors, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { hiddenPresetCount, isPresetRecipe, mergedRecipes } from '@/data/recipes';
@@ -56,6 +56,7 @@ export default function RecipesScreen() {
   const { profile } = useProfile();
   const unit = profile.energyUnit;
   const { t, tn, language } = useI18n();
+  const largeText = useLargeText();
   const zh = language === 'zh';
   const foods = useFoodRepository();
   const [segment, setSegment] = useState<Segment>('dish');
@@ -77,7 +78,7 @@ export default function RecipesScreen() {
       <Pill icon="plus" label={t('recipesNew')} onPress={() => router.push('/recipe-edit')} />
     </View>
 
-    <View style={styles.tools}>
+    <View style={[styles.tools, largeText && styles.wrap]}>
       <Tile icon="calendar" label={t('plan')} hint={t('recipesPlanHint')} tint={sourceColors.official} onPress={() => router.push('/plan')} />
       <Tile icon="pot" label={t('prep')} hint={t('recipesPrepHint')} tint={sourceColors.estimate} onPress={() => router.push('/prep')} />
       <Tile icon="sparkle" label={t('stackKitchen')} hint={t('recipesKitchenHint')} tint={sourceColors.mine} onPress={() => router.push('/kitchen')} />
@@ -149,6 +150,7 @@ const styles = chromeStyles(StyleSheet.create({
   title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
   titleZh: { color: overview.ink, fontSize: 30, fontWeight: '700', letterSpacing: -0.4 },
   tools: { flexDirection: 'row', gap: spacing.sm },
+  wrap: { flexWrap: 'wrap' },
   tabs: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radii.pill, padding: 4 },
   tabsZh: { borderRadius: 16, borderWidth: 1, borderColor: overview.line },
   tab: { flex: 1, paddingVertical: 9, borderRadius: radii.pill, alignItems: 'center' },

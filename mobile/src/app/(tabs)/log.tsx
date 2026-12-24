@@ -1,5 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { rowMotion } from '@/components/motion';
 import { useState } from 'react';
 import { appAlert } from '@/components/app-alert';
 import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton, Title } from '@/components/ui';
@@ -114,7 +116,7 @@ export default function LogScreen() {
         ) : null}
         <Card style={styles.mealCard}>
           {mealEntries.length === 0 ? <Text style={styles.empty}>{t('logNotYet')}</Text> : mealCards.map((card, cardIndex) => (
-            <View key={card.id} style={cardIndex < mealCards.length - 1 ? styles.cardBlock : undefined}>
+            <Animated.View key={card.id} {...rowMotion} style={cardIndex < mealCards.length - 1 ? styles.cardBlock : undefined}>
               {card.entries.map((entry, index) => {
                 const food = foodIndex[entry.foodId];
                 if (!food) return <View key={entry.id} style={[styles.entryRow, index < card.entries.length - 1 && styles.entryBorder]}>
@@ -140,7 +142,7 @@ export default function LogScreen() {
                   <View style={styles.entryActions}><TextButton label={t('logEdit')} onPress={() => router.push({ pathname: '/log-entry/[id]', params: { id: entry.id } })} /><TextButton label={t('delete')} tone="danger" onPress={() => deleteEntry(entry.id)} /></View>
                 </View>;
               })}
-            </View>
+            </Animated.View>
           ))}
         </Card>
         {mealEntries.length > 0 ? <TextButton label={t('logSaveRecipe')} onPress={() => {

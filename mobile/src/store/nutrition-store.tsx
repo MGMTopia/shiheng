@@ -29,6 +29,7 @@ import {
 import { defaultFirstName, deviceAppLanguage, rememberAppLanguage } from '@/i18n/locale';
 import { clearAiSettings } from '@/services/ai-settings';
 import { setStoredItem } from '@/services/device-storage';
+import { confirmTap } from '@/services/haptics';
 import { clearLocalMetrics, incrementLocalMetric } from '@/services/local-metrics';
 
 export { defaultProfile };
@@ -409,6 +410,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     portionMemory,
     undoLabel,
     addEntry: (input) => {
+      confirmTap();
       const recordedAt = recordedAtFor(input);
       const id = newId();
       setEntries((current) => [...current, {
@@ -538,6 +540,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
     logRecipe: (recipeId, meal, sharedWith, portionShare, dateKey) => {
       const recipe = findRecipe(recipeId, snapshotRef.current.recipes);
       if (!recipe?.items.length) return;
+      confirmTap();
       const people = sharedWith ?? recipe.defaultSharedWith ?? 1;
       const share = portionShare ?? recipe.defaultPortionShare ?? 1;
       const mealGroupId = newId('meal-');

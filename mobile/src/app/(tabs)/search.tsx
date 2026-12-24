@@ -6,7 +6,7 @@ import { FoodRow } from '@/components/food-row';
 import { FoodThumb } from '@/components/food-thumb';
 import { Icon, type IconName } from '@/components/icons';
 import { Chip, PrimaryButton, Screen, Title } from '@/components/ui';
-import { Pill, SourceMark, Tile } from '@/components/viz';
+import { Pill, SourceMark, Tile, useLargeText } from '@/components/viz';
 import { colors, fonts, overview, radii, sourceColors, spacing } from '@/constants/theme';
 import { SEARCH_MAX_RESULTS, statusForFood } from '@/data/catalog-constants';
 import { FEATURED_PHOTO_IDS } from '@/data/food-images';
@@ -57,6 +57,7 @@ export default function SearchScreen() {
   const unit = profile.energyUnit;
   const { t, language, locale } = useI18n();
   const zh = language === 'zh';
+  const largeText = useLargeText();
   const draft = useEnglishDraft();
   const draftIds = new Set(draft.map((item) => item.foodId));
   const [pickedMeal, setPickedMeal] = useState(suggestedMealSlot());
@@ -132,10 +133,10 @@ export default function SearchScreen() {
     </View>
 
     {!browsing ? <>
-      <View style={[styles.tools, !zh && styles.toolsEn]}>
-        <Tile icon="barcode" label={zh ? t('searchScan') : 'Scan'} tint={sourceColors.packaged} onPress={() => go('/scan')} />
-        {zh ? <Tile icon="sparkle" label={t('sayIt')} tint={sourceColors.official} onPress={() => go('/quick-log')} /> : <Tile icon="camera" label="Photo" tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} />}
-        {zh ? <Tile icon="camera" label={t('photo')} tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} /> : <Tile icon="sparkle" label="Voice" tint={sourceColors.official} onPress={() => go('/quick-log')} />}
+      <View style={[styles.tools, !zh && styles.toolsEn, largeText && styles.wrap]}>
+        <Tile icon="barcode" label={t('searchScan')} tint={sourceColors.packaged} onPress={() => go('/scan')} />
+        {zh ? <Tile icon="sparkle" label={t('sayIt')} tint={sourceColors.official} onPress={() => go('/quick-log')} /> : <Tile icon="camera" label={t('photo')} tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} />}
+        {zh ? <Tile icon="camera" label={t('photo')} tint={sourceColors.estimate} onPress={() => go('/quick-log', { mode: 'photo' })} /> : <Tile icon="sparkle" label={t('sayIt')} tint={sourceColors.official} onPress={() => go('/quick-log')} />}
         {zh ? <Tile icon="store" label={t('todayEatOut')} tint={sourceColors.restaurant} onPress={() => go('/restaurant')} /> : null}
       </View>
 
@@ -263,6 +264,7 @@ const styles = chromeStyles(StyleSheet.create({
   searchBoxZh: { borderRadius: 16, borderColor: overview.line },
   input: { flex: 1, color: colors.ink, fontSize: 15 },
   tools: { flexDirection: 'row', gap: spacing.sm },
+  wrap: { flexWrap: 'wrap' },
   toolsEn: { gap: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: overview.line, paddingBottom: spacing.sm },
   searchBoxEn: { borderRadius: 12, borderWidth: 0, backgroundColor: '#F1F3F1' },
   sectionEn: { fontFamily: fonts.serif, fontWeight: '600', fontSize: 24 },

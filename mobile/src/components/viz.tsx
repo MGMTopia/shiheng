@@ -1,7 +1,9 @@
 import { type ComponentType, type PropsWithChildren, type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, G, Rect, type CircleProps, type GProps, type RectProps, type SvgProps } from 'react-native-svg';
+import Animated from 'react-native-reanimated';
 import { Icon, type IconName } from '@/components/icons';
+import { revealMotion } from '@/components/motion';
 import { colors, english, nutrientColors, overview, radii, sourceColors, spacing } from '@/constants/theme';
 import { useProfile } from '@/store/nutrition-store';
 import { formatNumber } from '@/domain/nutrition';
@@ -123,8 +125,17 @@ export function Reveal({ label, children }: PropsWithChildren<{ label?: string }
     <Pressable onPress={() => setOpen((value) => !value)} hitSlop={8} style={styles.revealButton}>
       <Icon name="info" color={colors.brand} size={14} /><Text style={styles.revealLabel}>{open ? t('revealCollapse') : (label ?? t('revealWhy'))}</Text>
     </Pressable>
-    {open ? <Text style={styles.revealText}>{children}</Text> : null}
+    {open ? <Animated.View {...revealMotion}><Text style={styles.revealText}>{children}</Text></Animated.View> : null}
   </View>;
+}
+
+/**
+ * True when the system text size is clearly above default. Four-across tiles then
+ * become two-across rows, so a two-character word is never split over two lines.
+ * Rows of tiles should add `flexWrap: 'wrap'` when this is true.
+ */
+export function useLargeText(): boolean {
+  return useWindowDimensions().fontScale >= 1.15;
 }
 
 /** Square entry with an icon on a coloured ground: categories, tools, cuisines. */
@@ -132,10 +143,13 @@ export function Tile({ icon, label, hint, tint, onPress, style }: { icon: IconNa
   const language = useProfile().profile.language;
   const light = language === 'zh' || language === 'en';
   const en = language === 'en';
-  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.tile, light && styles.tileZh, en && styles.tileEn, pressed && styles.pressed, style]}>
-    <View style={[styles.tileIcon, { backgroundColor: light ? 'transparent' : tint.bg }]}><Icon name={icon} color={en ? english.ink : light ? overview.brand : tint.fg} size={en ? 26 : 22} /></View>
-    <Text style={[styles.tileLabel, light && styles.tileLabelZh, en && styles.tileLabelEn]} numberOfLines={2}>{label}</Text>
-    {hint ? <Text style={styles.tileHint} numberOfLines={1}>{hint}</Text> : null}
+  const large = useLargeText();
+  const iconView = <View style={[styles.tileIcon, large && styles.tileIconRow, { backgroundColor: light ? 'transparent' : tint.bg }]}><Icon name={icon} color={en ? english.ink : light ? overview.brand : tint.fg} size={en ? 26 : 22} /></View>;
+  const labelView = <Text style={[styles.tileLabel, light && styles.tileLabelZh, en && styles.tileLabelEn, large && styles.tileLabelRow]} numberOfLines={2}>{label}</Text>;
+  const hintView = hint ? <Text style={[styles.tileHint, large && styles.tileLabelRow]} numberOfLines={large ? 2 : 1}>{hint}</Text> : null;
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.tile, light && styles.tileZh, en && styles.tileEn, large && styles.tileRow, pressed && styles.pressed, style, large && styles.tileRowWidth]}>
+    {iconView}
+    {large ? <View style={styles.tileRowText}>{labelView}{hintView}</View> : <>{labelView}{hintView}</>}
   </Pressable>;
 }
 
@@ -236,7 +250,12 @@ const styles = StyleSheet.create({
   pillEn: { borderRadius: 10, borderWidth: 1, borderColor: english.line },
   pillActiveEn: { borderColor: english.ink },
   tileIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  tileLabel: { color: colors.ink, fontSize: 13, fontWeight: '800' },
+  tileLabel: { color: colors.ink, fontSize: 13, fontWeight: '800', textAlign: 'center' },
+  tileRow: { flexDirection: 'row', justifyContent: 'flex-start', paddingHorizontal: spacing.md, gap: spacing.sm },
+  tileRowWidth: { flexBasis: '45%', flexGrow: 1 },
+  tileRowText: { flex: 1, minWidth: 0, gap: 2 },
+  tileIconRow: { width: 32, height: 32 },
+  tileLabelRow: { textAlign: 'left' },
   tileHint: { color: colors.inkMuted, fontSize: 10 },
   partsTrack: { flexDirection: 'row', height: 14, borderRadius: 7, overflow: 'hidden', gap: 2 },
   barcode: { alignItems: 'center', gap: 4, alignSelf: 'flex-start', backgroundColor: colors.white, padding: spacing.sm, borderRadius: radii.sm },

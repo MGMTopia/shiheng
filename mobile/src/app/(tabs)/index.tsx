@@ -6,7 +6,8 @@ import { FoodThumb } from '@/components/food-thumb';
 import { Icon, type IconName } from '@/components/icons';
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
 import { Card, LoadingScreen, Screen } from '@/components/ui';
-import { Bars, Donut, Pill, Reveal } from '@/components/viz';
+import { useTweenedNumber } from '@/components/motion';
+import { Bars, Donut, Pill, Reveal, useLargeText } from '@/components/viz';
 import { colors, fonts, nutrientColors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { VARIETY_GOAL, daysSinceLastEntry, weeklyTitle, weeklyVariety } from '@/domain/fun';
@@ -59,7 +60,6 @@ export default function TodayScreen() {
   const [hideAdvice, setHideAdvice] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
-  if (!hydrated) return <LoadingScreen />;
 
   const slot = suggestedMealSlot();
   const todayEntries = entriesForDate(entries);
@@ -73,8 +73,12 @@ export default function TodayScreen() {
   const hello = hour < 5 ? t('todayLate') : hour < 11 ? t('todayMorning') : hour < 14 ? t('todayNoon') : hour < 18 ? t('todayAfternoon') : t('todayEvening');
   const date = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', weekday: 'long' }).format(now);
   const target = profile.targets.energyKcal;
-  const left = target - total.energyKcal;
-  const energyShare = percent(total.energyKcal, target);
+  // NaN until the diary has loaded, so opening the app shows the total at once instead of counting up from zero.
+  const largeText = useLargeText();
+  const eatenShown = useTweenedNumber(hydrated ? total.energyKcal : Number.NaN);
+  const left = target - eatenShown;
+  const energyShare = percent(eatenShown, target);
+  if (!hydrated) return <LoadingScreen />;
   const daysAway = daysSinceLastEntry(entries);
   const comeback = daysAway == null || daysAway < 2 ? null : daysAway < 7 ? t('todayComebackShort', { days: daysAway }) : t('todayComebackLong');
   const week = periodSummary(entries, foodIndex, profile.targets, 7);
@@ -123,7 +127,7 @@ export default function TodayScreen() {
   ] : []).filter(Boolean) as { label: string; icon: IconName; tone: { fg: string; bg: string } }[];
 
   if (!zh) {
-    const eaten = formatEnergy(total.energyKcal, profile.energyUnit, 0, language);
+    const eaten = formatEnergy(eatenShown, profile.energyUnit, 0, language);
     const targetLabel = formatEnergy(target, profile.energyUnit, 0, language);
     const remain = formatEnergy(Math.abs(left), profile.energyUnit, 0, language);
     const shortDate = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(now);
@@ -199,9 +203,9 @@ export default function TodayScreen() {
         <View style={styles.flex}>
           <Text style={styles.heroLabel}>{left >= 0 ? t('todayLeftToday') : t('todayOverToday')}</Text>
           <Text style={styles.heroValue}>{formatEnergy(Math.abs(left), profile.energyUnit, 0, language).replace(/ (kJ|kcal)$/, '')}<Text style={styles.heroUnit}> {profile.energyUnit === 'kj' ? 'kJ' : 'kcal'}</Text></Text>
-          <Text style={styles.heroMeta}>{t('todayEatenTarget', { eaten: formatEnergy(total.energyKcal, profile.energyUnit, 0, language), target: formatEnergy(target, profile.energyUnit, 0, language) })}</Text>
+          <Text style={styles.heroMeta}>{t('todayEatenTarget', { eaten: formatEnergy(eatenShown, profile.energyUnit, 0, language), target: formatEnergy(target, profile.energyUnit, 0, language) })}</Text>
         </View>
-        <Donut value={total.energyKcal} target={target} size={84} stroke={9} color="#9BE0B0" track="rgba(255,255,255,0.15)"><Text style={styles.dialValue}>{formatNumber(energyShare, 0, language)}%</Text></Donut>
+        <Donut value={eatenShown} target={target} size={84} stroke={9} color="#9BE0B0" track="rgba(255,255,255,0.15)"><Text style={styles.dialValue}>{formatNumber(energyShare, 0, language)}%</Text></Donut>
       </View>
       <View style={styles.macros}>
         <Macro label={t('protein')} value={nutrientNumber(total.proteinG)} target={profile.targets.proteinG} color="#9BE0B0" language={language} />
@@ -211,11 +215,11 @@ export default function TodayScreen() {
       </View>
     </View>
 
-    <View style={styles.actions}>{actions.map((action) => (
-      <Pressable key={action.label} onPress={action.onPress} style={({ pressed }) => [styles.action, action.primary && !zh && styles.actionPrimary, zh && styles.actionZh, pressed && styles.pressed]}>
+    <View style={[styles.actions, largeText && styles.actionsWrap]}>{actions.map((action) => (
+      <Pressable key={action.label} onPress={action.onPress} style={({ pressed }) => [styles.action, action.primary && !zh && styles.actionPrimary, zh && styles.actionZh, largeText && styles.actionRow, pressed && styles.pressed]}>
         <View style={[styles.actionIcon, action.primary && !zh && styles.actionIconPrimary, zh && styles.actionIconZh]}><Icon name={action.icon} color={zh ? '#104F40' : action.primary ? colors.brandDark : colors.brand} size={22} filled={action.primary && !zh} /></View>
-        <Text style={[styles.actionLabel, action.primary && !zh && styles.actionLabelPrimary, zh && styles.actionLabelZh]}>{action.label}</Text>
-        {zh ? null : <Text style={[styles.actionHint, action.primary && styles.actionHintPrimary]}>{action.hint}</Text>}
+        <Text style={[styles.actionLabel, action.primary && !zh && styles.actionLabelPrimary, zh && styles.actionLabelZh]} numberOfLines={largeText ? 2 : undefined}>{action.label}</Text>
+        {zh || largeText ? null : <Text style={[styles.actionHint, action.primary && styles.actionHintPrimary]}>{action.hint}</Text>}
       </Pressable>
     ))}</View>
     {!ai ? <Pressable onPress={() => router.push('/ai-settings')}><Text style={styles.aiHint}>{t('todayAiHint')}</Text></Pressable> : null}
@@ -341,6 +345,8 @@ const styles = StyleSheet.create({
   macroTrack: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
   macroFill: { height: '100%' },
   actions: { flexDirection: 'row', gap: spacing.sm },
+  actionsWrap: { flexWrap: 'wrap' },
+  actionRow: { flexBasis: '45%', flexGrow: 1, flexDirection: 'row', justifyContent: 'flex-start', paddingHorizontal: spacing.md, gap: spacing.sm },
   action: { flex: 1, backgroundColor: colors.surface, borderRadius: radii.md, paddingVertical: spacing.md, alignItems: 'center', gap: 4 },
   actionPrimary: { backgroundColor: '#DDF0E2' },
   actionIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandSoft, alignItems: 'center', justifyContent: 'center' },

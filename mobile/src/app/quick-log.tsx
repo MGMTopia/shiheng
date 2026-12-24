@@ -1,6 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { rowMotion } from '@/components/motion';
 import { Icon } from '@/components/icons';
 import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, SourceBadge, Title } from '@/components/ui';
 import { colors, english, radii, spacing } from '@/constants/theme';
@@ -457,7 +459,7 @@ export default function QuickLogScreen() {
         const next = prepared[index + 1]?.row;
         const canMerge = Boolean(next) && !row.ingredientsNeeded && !next?.ingredientsNeeded;
         const candidateLabels = row.candidates.map((food) => displayFoodName(food, language));
-        return <Fragment key={row.key}><Card style={[styles.rowCard, !row.included && styles.excluded]}>
+        return <Animated.View key={row.key} {...rowMotion}><Card style={[styles.rowCard, !row.included && styles.excluded]}>
           <View style={styles.rowHead}>
             <View style={styles.flex}>
               <Text style={styles.rowTitle}>{rowName}</Text>
@@ -539,7 +541,7 @@ export default function QuickLogScreen() {
         {canMerge ? <Pressable accessibilityRole="button" accessibilityLabel={copy.merge} onPress={() => mergeWithNext(index)} hitSlop={6} style={[styles.merge, en && styles.mergeEn]}>
           <Text style={styles.mergeText}>↕ {copy.merge}</Text>
         </Pressable> : null}
-        </Fragment>;
+        </Animated.View>;
       })}
       <Card style={styles.totalCard}>
         <Text style={styles.totalLabel}>{copy.mealTotal}</Text>
