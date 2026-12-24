@@ -85,6 +85,21 @@ export type Food = {
 export type CustomFoodDraft = Omit<Food, 'id' | 'source'>;
 export type CustomFood = Food & { custom: true; createdAt: string };
 
+/**
+ * What one diary entry counted when it was logged: final amounts after servings, oil and the
+ * person's share. Later catalog updates, personal corrections, a removed pack or a deleted custom
+ * food do not change it; the person can choose to apply newer values from the food's page.
+ */
+export type EntrySnapshot = {
+  nutrients: Nutrients;
+  groups: FoodGroupTotals;
+  nameZh: string;
+  nameEn: string;
+  category: FoodCategory;
+  dataset?: FoodSourceDataset;
+  takenAt: string;
+};
+
 export type FoodLogEntry = {
   id: string;
   foodId: string;
@@ -96,6 +111,8 @@ export type FoodLogEntry = {
   portionShare?: number;
   mealGroupId?: string;
   recipeId?: string;
+  /** Missing on entries from older versions until the app fills it in. */
+  snapshot?: EntrySnapshot;
 };
 
 export type RecipeItem = {

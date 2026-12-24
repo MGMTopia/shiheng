@@ -8,10 +8,7 @@ import { Card, LoadingScreen, PrimaryButton, Screen, SectionTitle, TextButton, T
 import { StorageRecoveryBanner } from '@/components/storage-recovery-banner';
 import { colors, overview, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
-import {
-  closestPortionLabel, displayFoodName, entriesForDate, entryPortionShare, foodGroupServes, formatEnergy, formatEnergyPair, formatNumber,
-  latestMealBefore, localDateKey, mealCardsForDate, shiftDateKey, totalForEntries,
-} from '@/domain/nutrition';
+import { closestPortionLabel, displayFoodName, entriesForDate, entryPortionShare, foodGroupServes, formatEnergy, formatEnergyPair, formatNumber, latestMealBefore, localDateKey, mealCardsForDate, shiftDateKey, totalForEntries, withSnapshotFoods } from '@/domain/nutrition';
 import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile, useRecipes, useSession } from '@/store/nutrition-store';
 import type { AppLanguage, Food, FoodLogEntry, MealType, OilLevel } from '@/types/nutrition';
@@ -63,7 +60,7 @@ export default function LogScreen() {
   const todayKey = localDateKey();
   const yesterdayKey = shiftDateKey(dateKey, -1);
   const today = entriesForDate(entries, dateKey);
-  const foodIndex = foods.getByIds(entries.map((entry) => entry.foodId), customFoods);
+  const foodIndex = withSnapshotFoods(foods.getByIds(entries.map((entry) => entry.foodId), customFoods), entries);
   const total = totalForEntries(today, foodIndex);
   const groups = foodGroupServes(today, foodIndex);
   const cards = mealCardsForDate(entries, dateKey);
@@ -133,7 +130,7 @@ export default function LogScreen() {
                   <View style={styles.entryMain}>
                     <Text style={styles.entryName}>{displayFoodName(food, language)}</Text>
                     <Text style={styles.entryMeta}>
-                      {describeServing(food, entry.servings * share, language).full}
+                      {food.tags.includes('snapshot') ? `× ${Math.round(entry.servings * share * 100) / 100}` : describeServing(food, entry.servings * share, language).full}
                       {people > 1 ? ` · ${t('logShared', { people, share: portionShareLabel(share, t('wholeServe')) })}` : ''}
                       {oil ? ` · ${oil}` : ''}
                     </Text>

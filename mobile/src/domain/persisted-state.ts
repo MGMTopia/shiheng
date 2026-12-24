@@ -355,7 +355,8 @@ function migratePayload(payload: UnknownRecord, version: number): UnknownRecord 
 
 function normalizePayload(payload: UnknownRecord, migratedFrom: number): RestoreResult {
   const dropped = emptyDropped();
-  const entries = filterItems(payload.entries, isFoodLogEntry, () => { dropped.entries += 1; });
+  // A damaged snapshot is dropped on its own; the entry stays and is counted again from current data.
+  const entries = filterItems(payload.entries, isFoodLogEntry, () => { dropped.entries += 1; }).map(withValidSnapshot);
   const customFoods = filterItems(payload.customFoods, isCustomFood, () => { dropped.customFoods += 1; });
   const recipes = filterItems(payload.recipes, isRecipe, () => { dropped.recipes += 1; });
   const favouriteFoodIds = filterIds(payload.favouriteFoodIds, () => { dropped.ids += 1; });
@@ -533,6 +534,25 @@ function isCustomFood(value: unknown): value is CustomFood {
     && typeof food.createdAt === 'string'
     && (food.barcode == null || (typeof food.barcode === 'string' && food.barcode.trim().length > 0))
     && (food.brand == null || typeof food.brand === 'string');
+}
+
+function withValidSnapshot(entry: FoodLogEntry): FoodLogEntry {
+  if (entry.snapshot == null || isEntrySnapshot(entry.snapshot)) return entry;
+  const { snapshot: _invalid, ...rest } = entry;
+  return rest;
+}
+
+function isEntrySnapshot(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const snapshot = value as UnknownRecord;
+  const groups = snapshot.groups as UnknownRecord | undefined;
+  return isNutrients(snapshot.nutrients)
+    && !!groups && typeof groups === 'object'
+    && (['vegetableServes', 'grainServes', 'proteinServes', 'fruitServes'] as const).every((key) => typeof groups[key] === 'number' && Number.isFinite(groups[key]) && (groups[key] as number) >= 0)
+    && typeof snapshot.nameZh === 'string' && typeof snapshot.nameEn === 'string'
+    && typeof snapshot.category === 'string' && (FOOD_CATEGORIES as readonly string[]).includes(snapshot.category)
+    && (snapshot.dataset == null || typeof snapshot.dataset === 'string')
+    && typeof snapshot.takenAt === 'string';
 }
 
 function isNutrients(value: unknown): value is Nutrients {

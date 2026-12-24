@@ -11,11 +11,7 @@ import { Bars, Donut, Pill, Reveal, useLargeText } from '@/components/viz';
 import { colors, fonts, nutrientColors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { VARIETY_GOAL, daysSinceLastEntry, weeklyTitle, weeklyVariety } from '@/domain/fun';
-import {
-  FRUIT_SERVE_TARGET, displayFoodName, entriesForDate, entryPortionShare, foodGroupServes, formatEnergy, formatNumber, frequentFoodIds,
-  latestMealBefore, localDateKey, mealCardsForDate, nextMealSuggestion, nutrientNumber, percent, recentFoodIds,
-  suggestedMealSlot, totalForEntries,
-} from '@/domain/nutrition';
+import { displayFoodName, entriesForDate, entryPortionShare, foodGroupServes, formatEnergy, formatNumber, frequentFoodIds, FRUIT_SERVE_TARGET, latestMealBefore, localDateKey, mealCardsForDate, nextMealSuggestion, nutrientNumber, percent, recentFoodIds, suggestedMealSlot, totalForEntries, withSnapshotFoods } from '@/domain/nutrition';
 import { periodDays, periodSummary } from '@/domain/trends';
 import { describeServing } from '@/domain/units';
 import { useI18n } from '@/i18n/use-i18n';
@@ -63,7 +59,7 @@ export default function TodayScreen() {
 
   const slot = suggestedMealSlot();
   const todayEntries = entriesForDate(entries);
-  const foodIndex = foods.getByIds([...entries.map((entry) => entry.foodId), ...favouriteFoodIds], customFoods);
+  const foodIndex = withSnapshotFoods(foods.getByIds([...entries.map((entry) => entry.foodId), ...favouriteFoodIds], customFoods), entries);
   const total = totalForEntries(todayEntries, foodIndex);
   const groups = foodGroupServes(todayEntries, foodIndex);
   const cards = mealCardsForDate(todayEntries);

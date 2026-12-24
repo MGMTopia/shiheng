@@ -7,6 +7,7 @@ import { AndroidUpdateGate } from '@/components/android-update-gate';
 import { AppAlertHost } from '@/components/app-alert';
 import { AppErrorBoundary } from '@/components/error-boundary';
 import { CatalogProvider } from '@/data/catalog-provider';
+import { EntrySnapshotKeeper } from '@/components/entry-snapshot-keeper';
 import { t } from '@/i18n/messages';
 import { NutritionProvider, useProfile } from '@/store/nutrition-store';
 import { incrementLocalMetric } from '@/services/local-metrics';
@@ -86,6 +87,7 @@ export default function RootLayout() {
         <ThemeProvider value={appTheme}>
         <StatusBar style="dark" />
         <AppOpenMetric />
+        <EntrySnapshotKeeper />
         <AndroidUpdateGate />
         <FirstUseGate />
         <AppStack />

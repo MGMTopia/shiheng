@@ -1,4 +1,4 @@
-import { entryIntake, nutrientNumber } from '@/domain/nutrition';
+import { entryNutrients, nutrientNumber, snapshotFood } from '@/domain/nutrition';
 import type { Food, FoodLogEntry } from '@/types/nutrition';
 
 export type SodiumSource = {
@@ -16,9 +16,10 @@ export function sodiumBreakdown(entries: FoodLogEntry[], foodsById: Record<strin
   const totals = new Map<string, SodiumSource>();
   let totalMg = 0;
   for (const entry of entries) {
-    const food = foodsById[entry.foodId];
-    if (!food) continue;
-    const sodiumMg = nutrientNumber(entryIntake(food, entry).sodiumMg);
+    const food = foodsById[entry.foodId] ?? snapshotFood(entry);
+    const intake = entryNutrients(entry, food);
+    if (!food || !intake) continue;
+    const sodiumMg = nutrientNumber(intake.sodiumMg);
     if (sodiumMg <= 0) continue;
     totalMg += sodiumMg;
     const current = totals.get(food.id);

@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FoodHero } from '@/components/food-thumb';
+import { OutdatedEntriesNotice } from '@/components/outdated-entries-notice';
 import { FOOD_PHOTOS } from '@/data/food-images';
 import { Icon } from '@/components/icons';
 import { Card, PrimaryButton, Screen, TextButton, Title } from '@/components/ui';
@@ -360,6 +361,7 @@ export default function FoodDetailScreen() {
           <MacroBar nutrients={nutrients} height={10} labelled />
           <Text style={styles.sourceDate}>{localizedSourceLabel(food.source, t, language)}</Text>
         </Card>
+        <OutdatedEntriesNotice food={food} language={language} />
         {estimate ? <Card style={styles.estimateCard}>
           <Text style={styles.sectionLabel}>{copy.whatsInside}</Text>
           <Text style={styles.sourceDate}>{copy.yieldAbout(estimate.yieldGrams)}</Text>
@@ -431,6 +433,7 @@ export default function FoodDetailScreen() {
         </View>)}
       </View> : null}
     </Card>
+    <OutdatedEntriesNotice food={food} language={language} />
 
     <View style={styles.section}>
       <Text style={styles.sectionLabel}>{copy.howMuch}</Text>

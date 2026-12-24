@@ -1,5 +1,5 @@
 import type {
-  CatalogStatus, DishComposition, EnergyUnit, Food, FoodGroupTotals, FoodLogEntry, FoodSource, MealCard, MealType,
+  CatalogStatus, DishComposition, EnergyUnit, EntrySnapshot, Food, FoodGroupTotals, FoodLogEntry, FoodSource, MealCard, MealType,
   Nutrients, NutritionTargets, OilLevel, Recipe,
 } from '@/types/nutrition';
 
@@ -152,10 +152,101 @@ export function entryIntake(food: Food, entry: FoodLogEntry): Nutrients {
   return scaleNutrients(oiled, entryPortionShare(entry));
 }
 
+/**
+ * The one place that answers "what did this entry count?". A saved snapshot wins; an entry without
+ * one (older data, or just logged) is worked out from the food as it is now.
+ */
+export function entryNutrients(entry: FoodLogEntry, food: Food | undefined): Nutrients | null {
+  if (entry.snapshot) return entry.snapshot.nutrients;
+  return food ? entryIntake(food, entry) : null;
+}
+
+export function entryGroups(entry: FoodLogEntry, food: Food | undefined): FoodGroupTotals | null {
+  if (entry.snapshot) return entry.snapshot.groups;
+  if (!food) return null;
+  const qty = entry.servings * entryPortionShare(entry);
+  const add = groupContribution(food);
+  return {
+    vegetableServes: add.vegetableServes * qty,
+    grainServes: add.grainServes * qty,
+    proteinServes: add.proteinServes * qty,
+    fruitServes: add.fruitServes * qty,
+  };
+}
+
+/** A different food or amount means the entry is counted again; a new date or meal does not. */
+export function entryAmountChanged(before: FoodLogEntry, after: FoodLogEntry): boolean {
+  return before.foodId !== after.foodId
+    || before.servings !== after.servings
+    || (before.oilLevel ?? 'normal') !== (after.oilLevel ?? 'normal')
+    || (before.sharedWith ?? 1) !== (after.sharedWith ?? 1)
+    || Math.abs(entryPortionShare(before) - entryPortionShare(after)) > 1e-9;
+}
+
+const round3 = (value: number) => Math.round(value * 1000) / 1000;
+
+export function buildEntrySnapshot(food: Food, entry: FoodLogEntry, takenAt = new Date().toISOString()): EntrySnapshot {
+  const nutrients = mapNutrients(entryIntake(food, entry), (value) => value == null ? null : round3(value));
+  const groups = entryGroups({ ...entry, snapshot: undefined }, food) ?? emptyFoodGroups();
+  return {
+    nutrients,
+    groups: {
+      vegetableServes: round3(groups.vegetableServes),
+      grainServes: round3(groups.grainServes),
+      proteinServes: round3(groups.proteinServes),
+      fruitServes: round3(groups.fruitServes),
+    },
+    nameZh: food.nameZh,
+    nameEn: food.nameEn,
+    category: food.category,
+    dataset: food.source.dataset,
+    takenAt,
+  };
+}
+
+/** True when the food's current values would count differently from what the entry saved. */
+export function snapshotIsOutdated(entry: FoodLogEntry, food: Food): boolean {
+  if (!entry.snapshot) return false;
+  const fresh = buildEntrySnapshot(food, entry, entry.snapshot.takenAt).nutrients;
+  const saved = entry.snapshot.nutrients;
+  return (Object.keys(fresh) as (keyof Nutrients)[]).some((key) => {
+    const a = fresh[key];
+    const b = saved[key];
+    if (a == null || b == null) return a !== b;
+    return Math.abs(a - b) > Math.max(0.05, Math.abs(b) * 0.005);
+  });
+}
+
+/**
+ * Stand-in food for an entry whose food is no longer available (pack removed, custom food
+ * deleted), so screens can still show its name. Its numbers are for one logged entry; totals use
+ * the snapshot, not these.
+ */
+export function snapshotFood(entry: FoodLogEntry): Food | undefined {
+  const snapshot = entry.snapshot;
+  if (!snapshot) return undefined;
+  return {
+    id: entry.foodId, nameZh: snapshot.nameZh, nameEn: snapshot.nameEn, aliases: [], category: snapshot.category,
+    servingLabel: '1', servingGrams: 100, nutrientsPer100g: snapshot.nutrients, tags: ['snapshot'],
+    source: { type: 'demo', label: 'Saved with the entry', region: 'AU', confidence: 'estimate', updatedAt: snapshot.takenAt, dataset: snapshot.dataset },
+  };
+}
+
+/** Adds stand-ins for logged foods the catalog no longer has. */
+export function withSnapshotFoods(foodIndex: Record<string, Food>, entries: FoodLogEntry[]): Record<string, Food> {
+  let result = foodIndex;
+  for (const entry of entries) {
+    if (result[entry.foodId] || !entry.snapshot) continue;
+    if (result === foodIndex) result = { ...foodIndex };
+    result[entry.foodId] = snapshotFood(entry)!;
+  }
+  return result;
+}
+
 export function totalForEntries(entries: FoodLogEntry[], foodIndex: Record<string, Food>): Nutrients {
   return entries.reduce((total, entry) => {
-    const food = foodIndex[entry.foodId];
-    return food ? addNutrients(total, entryIntake(food, entry)) : total;
+    const intake = entryNutrients(entry, foodIndex[entry.foodId]);
+    return intake ? addNutrients(total, intake) : total;
   }, emptyNutrients());
 }
 
@@ -181,15 +272,13 @@ export function groupContribution(food: Food): FoodGroupTotals {
 
 export function foodGroupServes(entries: FoodLogEntry[], foodIndex: Record<string, Food>): FoodGroupTotals {
   return entries.reduce((total, entry) => {
-    const food = foodIndex[entry.foodId];
-    if (!food) return total;
-    const qty = entry.servings * entryPortionShare(entry);
-    const add = groupContribution(food);
+    const add = entryGroups(entry, foodIndex[entry.foodId]);
+    if (!add) return total;
     return {
-      vegetableServes: total.vegetableServes + add.vegetableServes * qty,
-      grainServes: total.grainServes + add.grainServes * qty,
-      proteinServes: total.proteinServes + add.proteinServes * qty,
-      fruitServes: total.fruitServes + add.fruitServes * qty,
+      vegetableServes: total.vegetableServes + add.vegetableServes,
+      grainServes: total.grainServes + add.grainServes,
+      proteinServes: total.proteinServes + add.proteinServes,
+      fruitServes: total.fruitServes + add.fruitServes,
     };
   }, emptyFoodGroups());
 }

@@ -1,10 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CustomFood, CustomFoodDraft, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealPlanSlot, MealType, OilLevel, PlaceVisit, PortionMemory, Recipe, UserProfile, WeekPlan } from '@/types/nutrition';
+import type { CustomFood, CustomFoodDraft, EntrySnapshot, FoodLogEntry, FoodOverlay, FoodSource, MealPrepBatch, MealPlanSlot, MealType, OilLevel, PlaceVisit, PortionMemory, Recipe, UserProfile, WeekPlan } from '@/types/nutrition';
 import { emptyWeekPlan, upsertPlanSlot } from '@/domain/shopping';
 import { recordVisit } from '@/domain/places';
 import { findRecipe, removeRecipe, resetPresetRecipe as resetPreset, restoreHiddenPresets as restoreHidden, upsertRecipe } from '@/data/recipes';
-import { dateKeyToRecordedAt, entryPortionShare, localDateKey } from '@/domain/nutrition';
+import { dateKeyToRecordedAt, entryAmountChanged, entryPortionShare, localDateKey } from '@/domain/nutrition';
 import {
   CORRUPT_STORAGE_KEY,
   DIARY_STORAGE_KEY,
@@ -80,6 +80,8 @@ export type DiaryStore = {
   copyEntry: (id: string, dateKey?: string) => void;
   copyMeal: (meal: MealType, fromDateKey?: string, toDateKey?: string) => string[];
   clearEntries: () => void;
+  /** Saves what entries counted. A null value removes the snapshot so it is taken again from current data. */
+  setEntrySnapshots: (updates: Record<string, EntrySnapshot | null>) => void;
 };
 
 export type ProfileStore = {
@@ -436,7 +438,12 @@ export function NutritionProvider({ children }: PropsWithChildren) {
       return id;
     },
     updateEntry: (id, patch) => {
-      setEntries((current) => current.map((entry) => entry.id === id ? { ...entry, ...patch } : entry));
+      setEntries((current) => current.map((entry) => {
+        if (entry.id !== id) return entry;
+        const next = { ...entry, ...patch };
+        // A changed amount or food is counted again from current data; a new date or meal keeps it.
+        return entryAmountChanged(entry, next) ? { ...next, snapshot: undefined } : next;
+      }));
       incrementLocalMetric('entry_updated').catch(() => undefined);
     },
     deleteEntry: (id) => {
@@ -464,6 +471,7 @@ export function NutritionProvider({ children }: PropsWithChildren) {
         id: newId(),
         recordedAt: dateKey ? dateKeyToRecordedAt(dateKey) : new Date().toISOString(),
         mealGroupId: undefined,
+        snapshot: undefined,
       }];
     }),
     copyMeal: (meal, fromDateKey = localDateKey(), toDateKey = localDateKey()) => {
@@ -476,12 +484,23 @@ export function NutritionProvider({ children }: PropsWithChildren) {
         id: newId(),
         recordedAt,
         mealGroupId,
+        snapshot: undefined,
       }));
       incrementLocalMetric('meal_copied', copied.length).catch(() => undefined);
       setEntries((current) => [...current, ...copied]);
       return copied.map((entry) => entry.id);
     },
     clearEntries: () => setEntries([]),
+    setEntrySnapshots: (updates) => {
+      if (!Object.keys(updates).length) return;
+      setEntries((current) => current.map((entry) => {
+        if (!(entry.id in updates)) return entry;
+        const snapshot = updates[entry.id];
+        if (snapshot) return { ...entry, snapshot };
+        const { snapshot: _removed, ...rest } = entry;
+        return rest;
+      }));
+    },
   }), [entries, portionMemory, undoLabel]);
 
   const profileValue = useMemo<ProfileStore>(() => ({

@@ -7,7 +7,7 @@ import {
   type PersistedSnapshot,
   type RestoreResult,
 } from '@/domain/persisted-state';
-import { displayFoodName, entryIntake, localDateKey, mealLabels } from '@/domain/nutrition';
+import { displayFoodName, entryNutrients, localDateKey, mealLabels, snapshotFood } from '@/domain/nutrition';
 
 export const BACKUP_KIND = 'shiheng-personal-backup';
 export const BACKUP_FORMAT_VERSION = 1;
@@ -144,8 +144,9 @@ export function diaryToCsv(entries: FoodLogEntry[], foodsById: Record<string, Fo
   const rows = [...entries]
     .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
     .map((entry) => {
-      const food = foodsById[entry.foodId];
-      const intake = food ? entryIntake(food, entry) : null;
+      const current = foodsById[entry.foodId];
+      const food = current ?? snapshotFood(entry);
+      const intake = entryNutrients(entry, current);
       return [
         localDateKey(new Date(entry.recordedAt)),
         language === 'en'
@@ -155,7 +156,7 @@ export function diaryToCsv(entries: FoodLogEntry[], foodsById: Record<string, Fo
         csvCell(food ? displayFoodName(food, language) : entry.foodId),
         csvCell(food?.nameEn ?? ''),
         entry.servings,
-        food ? food.servingGrams * entry.servings : '',
+        current ? current.servingGrams * entry.servings : '',
         entry.portionShare ?? '',
         entry.sharedWith ?? '',
         entry.oilLevel ?? '',
@@ -165,7 +166,7 @@ export function diaryToCsv(entries: FoodLogEntry[], foodsById: Record<string, Fo
         intake?.carbsG ?? '',
         intake?.fibreG ?? '',
         intake?.sodiumMg ?? '',
-        csvCell(food?.source.dataset ?? ''),
+        csvCell(entry.snapshot?.dataset ?? food?.source.dataset ?? ''),
       ].join(',');
     });
   return [header.join(','), ...rows].join('\n');

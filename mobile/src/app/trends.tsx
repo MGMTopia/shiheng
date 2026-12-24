@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Card, LoadingScreen, Screen, SectionTitle, Title } from '@/components/ui';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
-import { FRUIT_SERVE_TARGET, entriesForDate, foodGroupServes, formatEnergy, formatNumber, localDateKey, nextMealSuggestion, shiftDateKey, totalForEntries } from '@/domain/nutrition';
+import { entriesForDate, foodGroupServes, formatEnergy, formatNumber, FRUIT_SERVE_TARGET, localDateKey, nextMealSuggestion, shiftDateKey, totalForEntries, withSnapshotFoods } from '@/domain/nutrition';
 import { sodiumBreakdown } from '@/domain/sodium';
 import { periodSummary, type PeriodLength, type PeriodSummary } from '@/domain/trends';
 import { useI18n } from '@/i18n/use-i18n';
@@ -95,7 +95,7 @@ export default function TrendsScreen() {
   if (!hydrated) return <LoadingScreen />;
 
   const todayKey = localDateKey();
-  const foodIndex = foods.getByIds(entries.map((entry) => entry.foodId), customFoods);
+  const foodIndex = withSnapshotFoods(foods.getByIds(entries.map((entry) => entry.foodId), customFoods), entries);
   const todayEntries = entriesForDate(entries, todayKey);
   const todayTotal = totalForEntries(todayEntries, foodIndex);
   const todayGroups = foodGroupServes(todayEntries, foodIndex);

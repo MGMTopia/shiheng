@@ -7,7 +7,7 @@ import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { aiSource, draftFromDish } from '@/domain/ai-match';
 import { dishesPrompt, dishesSystem, normalizeDishes, recipeFromTextPrompt, type AiDish } from '@/domain/ai-schema';
-import { entriesForDate, foodGroupServes, formatEnergy, formatNumber, nutrientNumber, totalForEntries } from '@/domain/nutrition';
+import { entriesForDate, foodGroupServes, formatEnergy, formatNumber, nutrientNumber, totalForEntries, withSnapshotFoods } from '@/domain/nutrition';
 import { useI18n } from '@/i18n/use-i18n';
 import { askAiJson } from '@/services/ai-client';
 import { aiConfigured, useAiSettings } from '@/services/ai-settings';
@@ -116,7 +116,7 @@ export default function KitchenScreen() {
   const [saved, setSaved] = useState<Record<number, string>>({});
 
   const today = entriesForDate(entries);
-  const index = foods.getByIds(today.map((entry) => entry.foodId), customFoods);
+  const index = withSnapshotFoods(foods.getByIds(today.map((entry) => entry.foodId), customFoods), today);
   const total = totalForEntries(today, index);
   const groups = foodGroupServes(today, index);
   const fill = (template: string, params: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));

@@ -73,6 +73,7 @@
         }
       ],
       "./plugins/with-android-data-cleanup",
+      "./plugins/with-async-storage-size",
       [
         "expo-font",
         {

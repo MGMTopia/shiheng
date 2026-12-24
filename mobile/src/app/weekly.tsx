@@ -5,7 +5,7 @@ import { sodiumBreakdown } from '@/domain/sodium';
 import { colors, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
 import { VARIETY_GOAL, walkMinutes, weeklyVariety, type VarietyColour, type WeeklyVariety } from '@/domain/fun';
-import { displayFoodName, formatEnergy, formatNumber, frequentFoodIds, localDateKey, shiftDateKey } from '@/domain/nutrition';
+import { displayFoodName, formatEnergy, formatNumber, frequentFoodIds, localDateKey, shiftDateKey, withSnapshotFoods } from '@/domain/nutrition';
 import { periodSummary, type PeriodSummary } from '@/domain/trends';
 import { useI18n } from '@/i18n/use-i18n';
 import { useDiary, usePersonalFoods, useProfile, useSession } from '@/store/nutrition-store';
@@ -105,7 +105,7 @@ export default function WeeklyScreen() {
   };
   const fill = (template: string, params: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
   if (!hydrated) return <LoadingScreen />;
-  const index = foods.getByIds(entries.map((entry) => entry.foodId), customFoods);
+  const index = withSnapshotFoods(foods.getByIds(entries.map((entry) => entry.foodId), customFoods), entries);
   const summary = periodSummary(entries, index, profile.targets, 7);
   const variety = weeklyVariety(entries, index, undefined, (id) => foods.getById(id, customFoods));
   const title = weeklyTitleCopy(language, summary, profile.targets, variety);

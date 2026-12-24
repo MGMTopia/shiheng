@@ -30,6 +30,11 @@ export function describeLoggedSource(
       ? 'This food is missing from the library. Choose it again before logging.'
       : '这项食品已不在库中，记入前需要重新选择。';
   }
+  if (food.tags.includes('snapshot')) {
+    return language === 'en'
+      ? 'No longer in the library. Counted with the values saved when you logged it.'
+      : '已不在食物库，按记录时保存的数值计入。';
+  }
   const share = entryPortionShare(entry);
   const parts = [localizedShortSource(food, language), describeServing(food, entry.servings * share, language).metric];
   if (share < 0.99) {

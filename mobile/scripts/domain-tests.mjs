@@ -1548,3 +1548,59 @@ console.log('i18n, nutrient quality and migration checks passed.');
   assert.deepEqual(tolerance.shorterChineseQueries('beef pho'), [], 'English is not shortened');
   console.log('Shorter dish-name checks passed.');
 }
+
+{
+  // 记录快照：记入时的数值保存下来，之后食物库更新、本机修正、资料包卸载或删除自建食品都不改变过去的总量。
+  const persist = await import('../src/domain/persisted-state.ts');
+  const sodiumModule = await import('../src/domain/sodium.ts');
+  const backupModule = await import('../src/domain/backup.ts');
+  const food = foodsById['tomato-egg'];
+  const entry = { id: 'snap-1', foodId: food.id, servings: 1.5, meal: 'dinner', recordedAt: '2026-12-01T10:00:00.000Z', oilLevel: 'light', sharedWith: 3, portionShare: 0.5 };
+  const live = nutrition.entryIntake(food, entry);
+  const snapshot = nutrition.buildEntrySnapshot(food, entry, '2026-12-01T10:00:00.000Z');
+  assert.ok(Math.abs(snapshot.nutrients.energyKcal - live.energyKcal) < 0.001, '快照应等于记入时的计算（保留三位小数）');
+  assert.ok(Math.abs(snapshot.groups.vegetableServes - nutrition.foodGroupServes([entry], { [food.id]: food }).vegetableServes) < 0.001, '快照应保存食物分组份数');
+  const saved = { ...entry, snapshot };
+
+  // 食物数值变了：有快照的记录不变，没有快照的旧记录照旧按当前数值算。
+  const changed = { ...food, nutrientsPer100g: { ...food.nutrientsPer100g, energyKcal: food.nutrientsPer100g.energyKcal * 2 } };
+  closeTo(nutrition.totalForEntries([saved], { [food.id]: changed }).energyKcal, snapshot.nutrients.energyKcal, '有快照的记录不随食物数值变化');
+  assert.ok(nutrition.totalForEntries([entry], { [food.id]: changed }).energyKcal > live.energyKcal * 1.9, '没有快照的记录按当前数值算');
+  assert.equal(nutrition.snapshotIsOutdated(saved, food), false, '数值没变时不提示');
+  assert.equal(nutrition.snapshotIsOutdated(saved, changed), true, '数值变了要提示');
+  assert.equal(nutrition.snapshotIsOutdated(entry, changed), false, '没有快照的记录不提示');
+
+  // 食物不在了：总量、分组、钠、CSV 和名称都靠快照。
+  closeTo(nutrition.totalForEntries([saved], {}).energyKcal, snapshot.nutrients.energyKcal, '食物不在了仍按快照计入');
+  assert.equal(nutrition.totalForEntries([entry], {}).energyKcal, 0, '没有快照又找不到食物时不计入');
+  closeTo(nutrition.foodGroupServes([saved], {}).proteinServes, snapshot.groups.proteinServes, '食物不在了分组仍按快照');
+  const index = nutrition.withSnapshotFoods({}, [saved, entry]);
+  assert.equal(index[food.id].nameZh, food.nameZh, '找不到的食物用快照名称代替');
+  assert.ok(index[food.id].tags.includes('snapshot'), '代替品要标明来自快照');
+  const real = { [food.id]: food };
+  assert.equal(nutrition.withSnapshotFoods(real, [saved]), real, '食物还在时不替换');
+  closeTo(sodiumModule.sodiumBreakdown([saved], {}).totalMg, snapshot.nutrients.sodiumMg ?? 0, '钠统计用快照');
+  const csv = backupModule.diaryToCsv([saved], {}, 'zh').split('\n')[1];
+  assert.ok(csv.includes(food.nameZh) && csv.includes(String(snapshot.nutrients.energyKcal)), 'CSV 用快照的名称和数值');
+
+  // 存储与备份：快照随记录保存和恢复；损坏的快照只去掉快照，记录保留；旧版记录没有快照照常读。
+  const state = persist.emptySnapshot();
+  state.entries = [saved, entry, { ...entry, id: 'snap-bad', snapshot: { nutrients: { energyKcal: 'x' } } }];
+  const restored = persist.parsePersistedState(persist.serializePersistedState(state));
+  assert.equal(restored.status, 'ok');
+  assert.equal(restored.snapshot.entries.length, 3, '三条记录都应保留');
+  assert.deepEqual(restored.snapshot.entries[0].snapshot, snapshot, '快照原样恢复');
+  assert.equal(restored.snapshot.entries[1].snapshot, undefined, '旧记录没有快照');
+  assert.equal(restored.snapshot.entries[2].snapshot, undefined, '损坏的快照被去掉');
+  assert.equal(restored.dropped.entries, 0, '损坏的快照不算丢记录');
+  const slices = persist.serializePersistedSlices(state);
+  const split = persist.parseSplitPersistedState({ ...slices, migrationComplete: true });
+  assert.deepEqual(split.snapshot.entries[0].snapshot, snapshot, '分区存储也保留快照');
+  const base = { id: 'a', foodId: 'x', servings: 1, meal: 'lunch', recordedAt: '2026-12-01T00:00:00.000Z' };
+  assert.equal(nutrition.entryAmountChanged(base, { ...base, meal: 'dinner', recordedAt: '2026-12-02T00:00:00.000Z' }), false, '改日期或餐次保留快照');
+  assert.equal(nutrition.entryAmountChanged(base, { ...base, sharedWith: 1, portionShare: 1, oilLevel: 'normal' }), false, '编辑页填入默认值不算改动');
+  assert.equal(nutrition.entryAmountChanged(base, { ...base, servings: 1.5 }), true, '改份量要重算');
+  assert.equal(nutrition.entryAmountChanged(base, { ...base, oilLevel: 'light' }), true, '改用油要重算');
+  assert.equal(nutrition.entryAmountChanged(base, { ...base, foodId: 'y' }), true, '换食物要重算');
+  console.log('Entry snapshot checks passed.');
+}
