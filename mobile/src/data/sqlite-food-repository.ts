@@ -3,6 +3,7 @@ import type { FoodRepository, FoodSearchQuery } from '@/data/food-repository-typ
 import { attachCustomSources, buildClusterIndex, collapseSearchHits } from '@/domain/catalog-groups';
 import { compareFoodBrowseOrder, FOOD_CATEGORY_ORDER } from '@/domain/food-category';
 import { bestCatalogSearchScore, matchesFoodQuery } from '@/domain/nutrition';
+import { buildVocabulary, searchQueryVariants, searchWithTolerance } from '@/domain/search-variants';
 import { extractIngredientTokens, normalizeFoodQuery } from '@/domain/search';
 import type { Food } from '@/types/nutrition';
 import { canonicalGtin, sameGtin } from '@/domain/gtin';
@@ -23,6 +24,7 @@ const FOOD_CACHE_LIMIT = 1500;
 const foodCache = new Map<string, Food>();
 
 export function createSqliteFoodRepository(sql: SqlQuery): FoodRepository {
+  let vocabulary: Map<string, number> | undefined;
   const featuredIds = new Set(
     sql.all<{ id: string }>('SELECT id FROM foods WHERE is_featured = 1').map((row) => row.id),
   );
@@ -74,13 +76,20 @@ export function createSqliteFoodRepository(sql: SqlQuery): FoodRepository {
         SELECT DISTINCT term FROM terms WHERE length(term) BETWEEN 2 AND 64 AND instr(?, lower(term)) > 0`,
       [text.toLowerCase()]).map(({ term }) => term);
     },
-    search(options: FoodSearchQuery) {
+    search(options: FoodSearchQuery): Food[] {
+      return searchWithTolerance(options, searchOnce, () => {
+        vocabulary ??= buildVocabulary(sql.all<{ name_en: string }>('SELECT name_en FROM foods').map((row) => row.name_en));
+        return vocabulary;
+      });
+
+      function searchOnce(options: FoodSearchQuery): Food[] {
       const {
         customFoods = [], query = '', category = 'all', favouriteFoodIds = [],
         entries = [], verifiedFoodIds = [], limit = SEARCH_PAGE_SIZE,
       } = options;
       const source = resolveSource(options);
       const needle = query.trim();
+      const variants = searchQueryVariants(needle);
       const logged = new Set(loggedFoodIds(entries));
       const verified = new Set(verifiedFoodIds);
       const customIds = new Set(customFoods.map((food) => food.id));
@@ -93,7 +102,7 @@ export function createSqliteFoodRepository(sql: SqlQuery): FoodRepository {
       } else if (!needle) {
         rows = loadFiltered(sql, source, category, logged, verified, 400);
       } else {
-        const candidateIds = searchCandidateIds(sql, needle, source, category, logged, verified);
+        const candidateIds = [...new Set(variants.flatMap((variant) => searchCandidateIds(sql, variant, source, category, logged, verified)))];
         const hitRows = loadRowsByIds(candidateIds);
         const clusterIds = [...new Set(hitRows.map((row) => row.cluster_id))];
         const clustered = loadClusterRows(clusterIds);
@@ -108,19 +117,21 @@ export function createSqliteFoodRepository(sql: SqlQuery): FoodRepository {
         ? buildClusterIndex(catalog)
         : new Map(rows.map((row) => [row.id, row.cluster_id]));
       const matches = catalog
-        .filter((food) => (category === 'all' || food.category === category) && matchesFoodQuery(food, query))
+        .filter((food) => (category === 'all' || food.category === category) && variants.some((variant) => matchesFoodQuery(food, variant)))
         .filter((food) => matchesSource(food, source, logged, verified))
         .filter((food) => needle.length > 0 || browseAll || featuredIds.has(food.id) || customIds.has(food.id));
 
       const collapsed = collapseSearchHits(matches, catalog, index, source === 'common' ? undefined : source);
       const byId = new Map(catalog.map((food) => [food.id, food]));
       const ctx = { favouriteFoodIds, logged, featuredIds, customIds };
+      const bestScore = (food: Food) => Math.max(...variants.map((variant) => bestCatalogSearchScore(food, byId, variant, ctx)));
       collapsed.sort((a, b) => {
         if (source === 'all' && !needle) return compareFoodBrowseOrder(a, b);
-        const delta = bestCatalogSearchScore(b, byId, query, ctx) - bestCatalogSearchScore(a, byId, query, ctx);
+        const delta = bestScore(b) - bestScore(a);
         return delta !== 0 ? delta : a.nameEn.localeCompare(b.nameEn);
       });
       return needle.length > 0 || browseAll ? collapsed.slice(0, pageSize) : collapsed;
+      }
     },
 
     getById(id, customFoods = []) {

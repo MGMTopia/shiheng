@@ -1512,3 +1512,31 @@ console.log('i18n, nutrient quality and migration checks passed.');
   assert.equal(recipes.findRecipe(preset.id, back)?.loggedCount, 3, 'restoring keeps how often a preset was logged');
   console.log('Recipe preset checks passed.');
 }
+
+{
+  const tolerance = await import('../src/domain/search-variants.ts');
+  const { createMemoryFoodRepository } = await import('../src/data/memory-food-repository.ts');
+  const repo = createMemoryFoodRepository();
+  const top = (query) => repo.search({ query, limit: 5 }).map((food) => food.id);
+  assert.equal(tolerance.toSimplified('蛋炒飯雞蛋牛肉麵'), '蛋炒饭鸡蛋牛肉面');
+  assert.deepEqual(tolerance.searchQueryVariants('番茄炒蛋'), ['番茄炒蛋'], 'a simplified query is searched as typed only');
+  for (const query of ['番茄炒蛋', '西红柿炒鸡蛋', '蕃茄炒蛋', 'tomato egg']) {
+    assert.ok(top(query).includes('tomato-egg'), `${query} finds tomato and egg stir-fry`);
+  }
+  assert.deepEqual(tolerance.alternateQueries('宫爆鸡丁'), ['宫保鸡丁']);
+  assert.deepEqual(tolerance.alternateQueries('a coke please'), ['a cola please'], 'English swaps match whole words');
+  assert.deepEqual(tolerance.alternateQueries('chocolate'), [], 'no swap inside a longer word');
+  const vocab = tolerance.buildVocabulary(['Broccoli, steamed', 'Chicken breast', 'Chicken thigh', 'Sandwich, ham']);
+  assert.equal(tolerance.correctSpelling('brocoli', vocab), 'broccoli');
+  assert.equal(tolerance.correctSpelling('chikcen sandwhich', vocab), 'chicken sandwich', 'transposed and swapped letters are fixed');
+  assert.equal(tolerance.correctSpelling('chicken', vocab), undefined, 'known words are left alone');
+  assert.equal(tolerance.correctSpelling('zzzzqq', vocab), undefined, 'unrelated words are not forced to a match');
+  const calls = [];
+  const fake = (options) => { calls.push(options.query); return options.query === 'broccoli' ? ['hit'] : []; };
+  assert.deepEqual(tolerance.searchWithTolerance({ query: 'brocoli' }, fake, () => vocab), ['hit']);
+  assert.deepEqual(calls, ['brocoli', 'broccoli'], 'the spelling fix runs only after the typed query found nothing');
+  calls.length = 0;
+  tolerance.searchWithTolerance({ query: 'broccoli' }, fake, () => { throw new Error('vocabulary must not load when the search already found something'); });
+  assert.deepEqual(calls, ['broccoli']);
+  console.log('Search tolerance checks passed.');
+}

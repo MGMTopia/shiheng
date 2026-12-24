@@ -1,11 +1,18 @@
 import { compositeDishes, foods } from '@/data/foods';
 import { createFoodIndex, findByBarcode, foodCluster, searchCatalog } from '@/data/catalog';
 import type { FoodRepository, FoodSearchQuery } from '@/data/food-repository-types';
+import { buildVocabulary, searchWithTolerance, toSimplified } from '@/domain/search-variants';
+
+let vocabulary: Map<string, number> | undefined;
 
 export function createMemoryFoodRepository(): FoodRepository {
   return {
     search(query: FoodSearchQuery) {
-      return searchCatalog(query);
+      return searchWithTolerance(
+        query,
+        (options) => searchCatalog({ ...options, query: toSimplified(options.query ?? '') }),
+        () => (vocabulary ??= buildVocabulary(foods.map((food) => food.nameEn))),
+      );
     },
     mealTerms(text) {
       const query = text.toLowerCase();
