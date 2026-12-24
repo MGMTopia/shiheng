@@ -30,7 +30,7 @@ const ALTERNATES: [string, string][] = [
   ['红萝卜', '胡萝卜'], ['青瓜', '黄瓜'], ['芫荽', '香菜'], ['米线', '米粉'], ['苞米', '玉米'],
   ['抄手', '馄饨'], ['馄饨', '云吞'], ['云吞', '馄饨'], ['水饺', '饺子'], ['奇异果', '猕猴桃'],
   ['猕猴桃', '奇异果'], ['鳄梨', '牛油果'], ['鲑鱼', '三文鱼'], ['山芋', '红薯'], ['茭瓜', '西葫芦'],
-  ['生抽', '酱油'], ['老抽', '酱油'],
+  ['生抽', '酱油'], ['老抽', '酱油'], ['尖椒', '青椒'],
   ['coke', 'cola'], ['soda', 'soft drink'], ['courgette', 'zucchini'], ['cilantro', 'coriander'],
   ['scallion', 'spring onion'], ['ketchup', 'tomato sauce'], ['fries', 'chips'], ['cookies', 'biscuit'],
   ['cookie', 'biscuit'], ['biscuits', 'cookie'], ['candy', 'lolly'], ['lollies', 'lolly'],
@@ -136,7 +136,25 @@ export function searchWithTolerance<Q extends { query?: string }, R>(
     const found = searchOnce({ ...options, query: alternate });
     if (found.length) return found;
   }
+  for (const shorter of shorterChineseQueries(typed)) {
+    const found = searchOnce({ ...options, query: shorter });
+    if (found.length) return found;
+  }
   if (!/[a-z]{4,}/i.test(typed)) return hits;
   const corrected = correctSpelling(typed, vocabulary());
   return corrected ? searchOnce({ ...options, query: corrected }) : hits;
+}
+
+/**
+ * For a Chinese dish name the library lacks, the same name with leading words
+ * dropped, longest first: 酸辣土豆丝 → 辣土豆丝 → 土豆丝, 红烧排骨 → … → 排骨.
+ * The head of a Chinese dish name is usually the flavour or method; the tail is
+ * what it is. Stops at two characters.
+ */
+export function shorterChineseQueries(query: string): string[] {
+  const text = toSimplified(query.trim());
+  if (!/^[\u4e00-\u9fff]{3,12}$/.test(text)) return [];
+  const out: string[] = [];
+  for (let start = 1; text.length - start >= 2; start += 1) out.push(text.slice(start));
+  return out;
 }

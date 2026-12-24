@@ -1540,3 +1540,11 @@ console.log('i18n, nutrient quality and migration checks passed.');
   assert.deepEqual(calls, ['broccoli']);
   console.log('Search tolerance checks passed.');
 }
+
+{
+  const tolerance = await import('../src/domain/search-variants.ts');
+  assert.deepEqual(tolerance.shorterChineseQueries('酸辣土豆丝'), ['辣土豆丝', '土豆丝', '豆丝']);
+  assert.deepEqual(tolerance.shorterChineseQueries('排骨'), [], 'two characters are not shortened');
+  assert.deepEqual(tolerance.shorterChineseQueries('beef pho'), [], 'English is not shortened');
+  console.log('Shorter dish-name checks passed.');
+}
