@@ -1,5 +1,5 @@
 import * as Linking from 'expo-linking';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useScrollToTop } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FoodRow } from '@/components/food-row';
@@ -115,6 +115,8 @@ export default function SearchScreen() {
   const categoryTile = CATEGORY_TILES.find((tile) => tile.id === category);
   const categoryLabel = categoryTile ? t(categoryTile.labelKey) : undefined;
   const listRef = useRef<FlatList<Food>>(null);
+  // Tapping the tab again while on it scrolls back to the search box.
+  useScrollToTop(listRef);
 
   const renderItem = useCallback(({ item }: { item: Food }) => (
     <View style={[styles.itemWrap, zh && styles.itemWrapZh]}><FoodRow food={item} catalogStatus={statusForFood(item.id, entries, verifiedFoodIds)} onPress={openFood} /></View>
@@ -238,6 +240,7 @@ export default function SearchScreen() {
         {canLoadMore ? <Pressable onPress={() => setLimit((current) => Math.min(current + PAGE, SEARCH_MAX_RESULTS))} style={styles.moreButton}><Text style={styles.moreText}>{t('searchLoadMore', { count: PAGE })}</Text><Icon name="chevronDown" color={colors.brand} size={16} /></Pressable> : null}
       </View>}
       keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
       initialNumToRender={12}
       maxToRenderPerBatch={8}
       windowSize={7}

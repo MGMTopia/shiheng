@@ -1,4 +1,5 @@
-import { PropsWithChildren, ReactNode } from 'react';
+import { PropsWithChildren, ReactNode, useRef } from 'react';
+import { useScrollToTop } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, english, fonts, overview, radii, shadows, spacing } from '@/constants/theme';
@@ -22,9 +23,12 @@ export function Screen({ children, scroll = true, footer, backgroundColor }: Pro
   const language = useProfile().profile.language;
   const light = language === 'zh' || language === 'en';
   const bg = backgroundColor ?? (language === 'en' ? english.background : light ? overview.background : colors.background);
+  const scrollRef = useRef<ScrollView>(null);
+  // On a tab screen, tapping its tab again scrolls back to the top.
+  useScrollToTop(scrollRef);
   const content = <View style={[styles.screenContent, !scroll && styles.fill]}>{children}</View>;
   return <SafeAreaView edges={footer ? ['top', 'bottom'] : ['top']} style={[styles.safeArea, { backgroundColor: bg }]}>{scroll
-    ? <ScrollView contentContainerStyle={footer ? styles.scrollContentWithFooter : styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{content}</ScrollView>
+    ? <ScrollView ref={scrollRef} contentContainerStyle={footer ? styles.scrollContentWithFooter : styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{content}</ScrollView>
     : content}{footer ? <View style={[styles.footer, { backgroundColor: bg, borderTopColor: light ? overview.line : colors.border }]}>{footer}</View> : null}</SafeAreaView>;
 }
 

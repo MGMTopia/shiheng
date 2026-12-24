@@ -17,6 +17,10 @@
 
 **目录整理核验。** Windows 本地 `pnpm run ci` 通过，涵盖类型、Lint、领域测试、国际化、食品库和 Web 导出。核对了 147 个当前文档的本地链接及锚点、25 个归档二进制文件原件，并在独立目录验证了报告生成脚本。此次整理没有重新构建或分发 APK。
 
+### 2026-12-25 记餐页滚动条（beta.9 之后，未出包）
+
+负责人用 beta.9 英文 Library 截图指出右侧灰色竖线不好看。原因：其他页面的 ScrollView 已隐藏滚动条，只有记餐页的 FlatList 没隐藏，而且它画在内容列内侧，压住了分类细线。已隐藏；并让所有底部标签页「再点一次当前标签回到顶部」（expo-router `useScrollToTop`），作为快速定位手段。完整 CI 通过；Web 生产导出确认记餐页滚动条宽度为 0、滚到 348 后再点「记餐」回到 0。真机未测。
+
 ## 1.2.0-beta.9 候选包
 
 **2026-12-25 · 已发布 [GitHub 自测预发布](https://github.com/MGMTopia/shiheng/releases/tag/v1.2.0-beta.9-closed-trial)。** 负责人授权「先出 beta9」。标签指向 `ea62225`，该提交的 [GitHub CI](https://github.com/MGMTopia/shiheng/actions/runs/51665380050) 通过。远端仅一个 arm64 APK，重新下载后 SHA-256 与本地一致。Latest 仍为 1.1.4，未合并 main，未发布资料包。
