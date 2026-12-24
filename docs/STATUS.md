@@ -8,7 +8,7 @@
 | GitHub 自测预发布 | [1.2.0-beta.4（14）](https://github.com/MGMTopia/shiheng/releases/tag/v1.2.0-beta.4-closed-trial)，发布分支和标签对应 `7a613ed`。ARM64 APK 本地 SHA-256 与 GitHub 资产一致 |
 | 工作区 | 发布分支在 beta.4 之后依次提交：离线拆句修复 `33c5b5b`，目录与资料整理 `def3610`，分区损坏恢复与清除范围，当前餐高亮，beta.5 版本号。随后加入界面测试、自用记录表和旧客户端资料包核查，见 [2026-12-23](#2026-12-23-旧客户端资料包界面测试与自用记录) |
 | 媒体与界面 | 发布版已包含深绿底白碗橙点的新图标。中文首页当前餐改为浅绿底加左侧色条，不再与分隔线重叠，保留「现在记一下？」。Web 已核，真机待测 |
-| 自测候选包 | [1.2.0-beta.8（18）预发布](https://github.com/MGMTopia/shiheng/releases/tag/v1.2.0-beta.8-closed-trial)，ARM64 APK 哈希与本地一致，待负责人自测，详见 [1.2.0-beta.8 候选包](#120-beta8-候选包)。beta.7 负责人已在 vivo X80 上试用并反馈英文界面与菜谱问题。beta.5 仍在 GitHub，beta.6 只在本机和 vivo 测试机 |
+| 自测候选包 | [1.2.0-beta.9（19）预发布](https://github.com/MGMTopia/shiheng/releases/tag/v1.2.0-beta.9-closed-trial)，ARM64 APK 哈希与本地一致，待负责人自测，详见 [1.2.0-beta.9 候选包](#120-beta9-候选包)。计时开始由负责人决定；beta.10 或正式版前须先完成 agent 真机验收与合并前资料包检查（见 ROADMAP）。
 | 实体机验收 | 有 Find X8 Ultra 的离线回退反馈。仍需在实体 Android 核对 1.1.4／1.1.5 原地升级、双语流程和数据恢复。AICore 的真实推理及首次下载需在支持设备上验证 |
 
 小模型仍处于方案比较。安卓 App 自行运行可选下载的小模型，会增加存储、运行内存和耗电，需要用真实设备测中英文拆句和候选准确率。自有电脑托管模型可供个人对照测试，需要用户明确配置和触发，餐食文字会传到该设备。现有实现只有 AICore、离线拆句和手动自定义模型入口。候选方案见 [开发计划](ROADMAP.md#小模型探索)。
@@ -17,7 +17,16 @@
 
 **目录整理核验。** Windows 本地 `pnpm run ci` 通过，涵盖类型、Lint、领域测试、国际化、食品库和 Web 导出。核对了 147 个当前文档的本地链接及锚点、25 个归档二进制文件原件，并在独立目录验证了报告生成脚本。此次整理没有重新构建或分发 APK。
 
-### 2026-12-25 大字体、动效、文案与搜索容错（未出包）
+## 1.2.0-beta.9 候选包
+
+**2026-12-25 · 已发布 [GitHub 自测预发布](https://github.com/MGMTopia/shiheng/releases/tag/v1.2.0-beta.9-closed-trial)。** 负责人授权「先出 beta9」。标签指向 `ea62225`，该提交的 [GitHub CI](https://github.com/MGMTopia/shiheng/actions/runs/51665380050) 通过。远端仅一个 arm64 APK，重新下载后 SHA-256 与本地一致。Latest 仍为 1.1.4，未合并 main，未发布资料包。
+
+- 本地构建：`mobile/release/shiheng-1.2.0-beta.9-closed-trial.apk`，67,932,053 字节，SHA-256 `f52b6df1d75d16c2186d98b791a6f176e1e19657f92719dfbefc4e99f2d4ecfc`，另存为同哈希的 `shiheng-1.2.0-beta.9-build19.apk`。
+- 已核：`au.shiheng.app`、versionName 1.2.0-beta.9、versionCode 19、最低 API 24、arm64-v8a；证书 SHA-256 `ac260d4c…cda88` 与此前各版相同；权限与 beta.8 逐行相同，新增 expo-haptics 后成品仍无 VIBRATE；内置 SQLite 与 Noto Serif 与源码逐字节一致；OTA 关闭。
+- 内容：见下节「大字体、动效、文案与搜索容错」。
+- 未测：本包所有改动的真机表现，覆盖升级与备份恢复，系统语音。
+
+### 2026-12-25 大字体、动效、文案与搜索容错
 
 负责人看过 beta.8 中文记餐页大字体截图（「说一/句」「下馆/子」「家常/菜」断行），要求修大字体、加克制的动效、统一文案、核对模糊搜索与资料包定位。
 
