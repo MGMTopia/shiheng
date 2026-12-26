@@ -88,6 +88,28 @@ export function draftFromAiItem(item: AiMealItem, grams = item.grams): CustomFoo
   };
 }
 
+/** A dish the library does not know: the user types the energy of the amount they ate. Other nutrients stay unknown (null), never 0. */
+export function draftFromManualEnergy(item: AiMealItem, grams: number, kcal: number): CustomFoodDraft {
+  const g = Math.max(1, Math.round(grams));
+  return {
+    nameZh: item.nameZh,
+    nameEn: item.nameEn,
+    aliases: item.searchTerms,
+    category: item.category,
+    servingLabel: '1 份',
+    servingGrams: g,
+    nutrientsPer100g: {
+      energyKcal: Math.round((kcal / g) * 100 * 10) / 10,
+      proteinG: null, carbsG: null, fatG: null, fibreG: null, sodiumMg: null, saturatedFatG: null, sugarG: null,
+    },
+    tags: ['custom', 'manual', ...(item.liquid ? ['drink'] : [])],
+  };
+}
+
+export function manualEnergySource(label = '你填写的热量'): FoodSource {
+  return { type: 'recipe', label, region: 'AU/CN', confidence: 'estimate', updatedAt: new Date().toISOString().slice(0, 10), dataset: 'user-entry' };
+}
+
 export function draftFromLabel(label: AiLabelResult, barcode?: string): CustomFoodDraft {
   const code = barcode || label.barcode;
   return {

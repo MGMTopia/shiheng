@@ -7,10 +7,10 @@ import { Icon } from '@/components/icons';
 import { Card, Chip, Notice, PrimaryButton, Screen, SecondaryButton, SourceBadge, Title } from '@/components/ui';
 import { colors, english, radii, spacing } from '@/constants/theme';
 import { useFoodRepository } from '@/data/food-repository-context';
-import { aiSource, draftFromAiItem, matchQuickLogFood } from '@/domain/ai-match';
+import { aiSource, draftFromAiItem, draftFromManualEnergy, manualEnergySource, matchQuickLogFood } from '@/domain/ai-match';
 import { mealParsePrompt, mealParseSystem, normalizeMealResult, type AiMealItem } from '@/domain/ai-schema';
 import { mealItemFromText, parseMealLocally } from '@/domain/local-meal';
-import { displayFoodName, entryIntake, foodSupportsOilLevel, formatEnergy, formatNumber, localDateKey, servingMassUnit, suggestedMealSlot } from '@/domain/nutrition';
+import { KJ_PER_KCAL, displayFoodName, entryIntake, foodSupportsOilLevel, formatEnergy, formatNumber, localDateKey, servingMassUnit, suggestedMealSlot } from '@/domain/nutrition';
 import { joinItemNames, quickLogPortion, splitItemChoices } from '@/domain/quick-log';
 import { localizedShortSource } from '@/domain/source-copy';
 import { readMealText, type SystemStatus } from '@/domain/system-meal';
@@ -46,6 +46,7 @@ function newGroupId(): string {
 type Row = {
   key: string; item: AiMealItem; grams: number; choice: string; candidates: Food[];
   included: boolean; oilLevel: OilLevel; portionShare: number; amountScope?: AiMealItem['amountScope']; wholeConfirmed?: boolean;
+  manualKcal?: number;
   reference?: true; ingredientsNeeded?: true; uncertainTranscript?: true; ambiguous?: true;
 };
 
@@ -71,6 +72,8 @@ export default function QuickLogScreen() {
     analyse: 'Read',
     hintReady: 'Tip: the microphone on the phone keyboard can dictate this.',
     hintLocal: 'You can also use keyboard dictation.',
+    photoNeedsAi: 'Photo recognition needs a free AI key. Without one you can still type or speak the meal.',
+    photoSetup: 'Set up AI (about a minute)',
     setupModel: 'Set up a custom model (optional)',
     useCustomModel: 'Read with my custom model',
     customDisclosure: 'This button sends the current text and any attached photo to your configured provider.',
@@ -99,7 +102,13 @@ export default function QuickLogScreen() {
     voiceLanguage: 'Speech language',
     voiceReview: 'Check the transcript, then tap Read. Speaking again replaces the text.',
     voiceAlternatives: 'Other transcripts',
-    notFound: 'Not found in the library, so this item will not be logged. You can search or enter it yourself.',
+    notFound: 'Not found in the library. Search, enter the energy yourself, or skip it.',
+    manualOpen: 'Enter the energy myself',
+    manualLabel: (unit: string) => `Energy of what you ate (${unit})`,
+    manualOk: 'Use this',
+    manualClear: 'Search instead',
+    manualSource: 'Energy entered by you',
+    manualUsing: 'Using the energy you entered. Other nutrients are unknown.',
     aiEstimate: 'AI estimate from a common method',
     skip: 'Skip',
     restore: 'Restore',
@@ -125,6 +134,8 @@ export default function QuickLogScreen() {
     analyse: '识别',
     hintReady: '提示：手机键盘上的麦克风可以直接语音输入。',
     hintLocal: '也可以用手机键盘听写。',
+    photoNeedsAi: '拍照认菜需要先接一个免费的 AI Key。没接也能照常打字或说一说记餐。',
+    photoSetup: '去设置 AI（约 1 分钟）',
     setupModel: '设置自定义模型（可选）',
     useCustomModel: '用我的自定义模型识别',
     customDisclosure: '点击此按钮会把当前文字和所选照片发给你配置的服务商。',
@@ -153,7 +164,13 @@ export default function QuickLogScreen() {
     voiceLanguage: '语音语言',
     voiceReview: '核对转写文字后，点「识别」。重说会替换当前文字。',
     voiceAlternatives: '其他转写结果',
-    notFound: '库里没找到，这一项先不记。可以去「搜一搜」或手动建档',
+    notFound: '库里没找到。可以搜一搜、自己填热量，或者不记这一项',
+    manualOpen: '自己填热量',
+    manualLabel: (unit: string) => `你吃的这份的热量（${unit}）`,
+    manualOk: '就按这个',
+    manualClear: '改回搜索',
+    manualSource: '你填写的热量',
+    manualUsing: '按你填的热量计入，其他营养素未知。',
     aiEstimate: 'AI 按常见做法估算',
     skip: '不记',
     restore: '恢复',
@@ -179,6 +196,8 @@ export default function QuickLogScreen() {
   const [offlineReason, setOfflineReason] = useState<SystemStatus>();
   const [rows, setRows] = useState<Row[]>([]);
   const [pickerKey, setPickerKey] = useState('');
+  const [manualKey, setManualKey] = useState('');
+  const [manualText, setManualText] = useState('');
   const [pickerQuery, setPickerQuery] = useState('');
   const [splittingKey, setSplittingKey] = useState('');
   const [meal, setMeal] = useState<MealType>(suggestedMealSlot());
@@ -334,14 +353,15 @@ export default function QuickLogScreen() {
   const update = (key: string, patch: Partial<Row>) => setRows((current) => current.map((row) => row.key === key ? { ...row, ...patch } : row));
   const prepared = rows.map((row) => {
     const chosen = row.candidates.find((food) => food.id === row.choice);
-    const pickFirst = !chosen && Boolean(row.item.placeholder);
-    const draft = chosen || pickFirst ? undefined : draftFromAiItem(row.item, row.grams);
-    const food = chosen ?? (draft ? { ...draft, id: row.key, source: aiSource() } : undefined);
+    const manual = !chosen && row.item.placeholder && !row.ingredientsNeeded && row.manualKcal ? row.manualKcal : undefined;
+    const pickFirst = !chosen && Boolean(row.item.placeholder) && !manual;
+    const draft = chosen || pickFirst ? undefined : manual ? draftFromManualEnergy(row.item, row.grams, manual) : draftFromAiItem(row.item, row.grams);
+    const food = chosen ?? (draft ? { ...draft, id: row.key, source: manual ? manualEnergySource(copy.manualSource) : aiSource() } : undefined);
     const oilLevel = food && foodSupportsOilLevel(food) && chosen ? row.oilLevel : undefined;
     const share = row.amountScope === 'whole' ? row.portionShare : 1;
     const portion = food ? quickLogPortion(food, row.grams, share, sharedWith, oilLevel) : undefined;
     const intake = food && portion ? entryIntake(food, { ...portion, id: row.key, meal, recordedAt: '' }) : undefined;
-    return { row, chosen, pickFirst, draft, food, portion, intake };
+    return { row, chosen, pickFirst, manual: Boolean(manual), draft, food, portion, intake };
   });
   const included = prepared.filter(({ row, portion }) => row.included && portion);
   const waiting = prepared.filter(({ row, pickFirst }) => row.included && pickFirst && !row.ingredientsNeeded).length;
@@ -427,6 +447,10 @@ export default function QuickLogScreen() {
       </View>
       <Text style={styles.hint}>{t('voicePrivacy')}</Text>
       <Text style={styles.hint}>{ready ? copy.hintReady : copy.hintLocal}</Text>
+      {!ready && params.mode === 'photo' ? <>
+        <Notice>{copy.photoNeedsAi}</Notice>
+        <SecondaryButton label={copy.photoSetup} onPress={() => router.push('/ai-settings')} />
+      </> : null}
       {systemStatus === 'downloadable' ? <>
         <Text style={styles.hint}>{copy.downloadDisclosure}</Text>
         <SecondaryButton label={copy.enableSystem} onPress={() => { void downloadSystemModel(); }} disabled={busy || listening} />
@@ -450,7 +474,7 @@ export default function QuickLogScreen() {
         <Text style={styles.rowTitle}>{sharedWith}</Text>
         <Pressable onPress={() => setSharedWith((value) => Math.min(12, value + 1))} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
       </View>
-      {prepared.map(({ row, chosen, pickFirst, intake }, index) => {
+      {prepared.map(({ row, chosen, pickFirst, manual, intake }, index) => {
         const unit = chosen ? servingMassUnit(chosen) : row.item.liquid ? 'ml' : 'g';
         const showSplit = sharedWith > 1 || row.amountScope === 'whole';
         const splitChoices = [...new Set([1 / Math.max(2, sharedWith), 0.5, 0.25, row.portionShare])].filter((share) => share < 1);
@@ -466,10 +490,10 @@ export default function QuickLogScreen() {
               <Text style={styles.hint}>{chosen ? copy.catalogPick(displayFoodName(chosen, language))
                 : row.ingredientsNeeded ? copy.hotPotIngredients
                   : row.uncertainTranscript ? copy.uncertainPrawn
-                  : pickFirst ? (row.ambiguous ? copy.pickAmbiguous : row.candidates.length ? copy.pickClosest : copy.notFound) : copy.aiEstimate}</Text>
+                  : pickFirst ? (row.ambiguous ? copy.pickAmbiguous : row.candidates.length ? copy.pickClosest : copy.notFound) : manual ? copy.manualSource : copy.aiEstimate}</Text>
               {chosen && row.reference ? <Text style={styles.hint}>{copy.cookedReference}</Text> : null}
             </View>
-            {chosen ? <SourceBadge confidence={chosen.source.confidence} dataset={chosen.source.dataset} /> : pickFirst ? null : <SourceBadge confidence="estimate" dataset="ai-estimate" />}
+            {chosen ? <SourceBadge confidence={chosen.source.confidence} dataset={chosen.source.dataset} /> : pickFirst ? null : <SourceBadge confidence="estimate" dataset={manual ? 'user-entry' : 'ai-estimate'} />}
             {splits.length ? <Pressable accessibilityRole="button" onPress={() => setSplittingKey(splittingKey === row.key ? '' : row.key)} hitSlop={8}><Text style={styles.link}>{copy.split}</Text></Pressable> : null}
             {row.ingredientsNeeded ? null : <Pressable onPress={() => update(row.key, { included: !row.included })} hitSlop={8}><Text style={[styles.link, !row.included && styles.muted]}>{row.included ? copy.skip : copy.restore}</Text></Pressable>}
           </View>
@@ -496,7 +520,7 @@ export default function QuickLogScreen() {
           </View>
           </>}
           {intake ? <Text style={styles.hint}>{[[copy.protein, intake.proteinG], [copy.carbs, intake.carbsG], [copy.fat, intake.fatG]].map(([label, value]) => `${label} ${typeof value === 'number' ? `${formatNumber(value, 1, language)}g` : '—'}`).join(' · ')}{row.item.note ? ` · ${row.item.note}` : ''}</Text> : null}
-          {pickFirst ? null : <Text style={styles.hint}>{t('sourceLine')} · {chosen ? localizedShortSource(chosen, language) : copy.aiEstimate}</Text>}
+          {pickFirst ? null : <Text style={styles.hint}>{t('sourceLine')} · {chosen ? localizedShortSource(chosen, language) : manual ? copy.manualSource : copy.aiEstimate}</Text>}
           {showSplit && !row.ingredientsNeeded ? <View style={styles.examples}>
             <Chip label={t('shareJustMine')} active={row.amountScope !== 'whole'} onPress={() => update(row.key, { amountScope: 'personal', portionShare: 1 })} />
             <Chip label={`${t('shareMine')} 100%`} active={row.amountScope === 'whole' && row.wholeConfirmed && row.portionShare === 1} onPress={() => update(row.key, { amountScope: 'whole', portionShare: 1, wholeConfirmed: true })} />
@@ -522,6 +546,21 @@ export default function QuickLogScreen() {
             })}
           </View> : null}
           {pickFirst || row.reference ? <SecondaryButton label={row.ingredientsNeeded ? copy.hotPotSearch : t('searchFoodPlaceholder')} onPress={() => { setPickerKey(row.key); setPickerQuery(row.ingredientsNeeded ? '' : rowName); }} /> : null}
+          {pickFirst && !row.ingredientsNeeded ? (manualKey === row.key ? <View style={styles.examples}>
+            <Text style={styles.hint}>{copy.manualLabel(profile.energyUnit === 'kj' ? 'kJ' : 'kcal')}</Text>
+            <TextInput value={manualText} onChangeText={setManualText} keyboardType="decimal-pad" accessibilityLabel={copy.manualOpen} style={styles.gramInput} />
+            <Chip label={copy.manualOk} onPress={() => {
+              const value = Number(manualText.replace(',', '.'));
+              if (!Number.isFinite(value) || value <= 0 || value > 20000) return;
+              update(row.key, { manualKcal: profile.energyUnit === 'kj' ? value / KJ_PER_KCAL : value, included: true });
+              setManualKey('');
+            }} />
+            <Chip label={t('cancel')} onPress={() => setManualKey('')} />
+          </View> : <SecondaryButton label={copy.manualOpen} onPress={() => { setManualKey(row.key); setManualText(''); setPickerKey(''); }} />) : null}
+          {row.manualKcal && !chosen ? <>
+            <Text style={styles.hint}>{copy.manualUsing}</Text>
+            <Pressable onPress={() => update(row.key, { manualKcal: undefined })} hitSlop={8}><Text style={styles.link}>{copy.manualClear}</Text></Pressable>
+          </> : null}
           {pickerKey === row.key ? <>
             <TextInput value={pickerQuery} onChangeText={setPickerQuery} placeholder={row.ingredientsNeeded ? copy.hotPotPlaceholder : undefined} accessibilityLabel={t('searchFoodPlaceholder')} style={styles.gramInput} />
             <View style={styles.examples}>{pickerMatches.map((food) => <Chip key={food.id} label={displayFoodName(food, language)} onPress={() => {

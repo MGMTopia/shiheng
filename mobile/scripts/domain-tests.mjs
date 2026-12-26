@@ -1603,4 +1603,16 @@ console.log('i18n, nutrient quality and migration checks passed.');
   assert.equal(nutrition.entryAmountChanged(base, { ...base, oilLevel: 'light' }), true, '改用油要重算');
   assert.equal(nutrition.entryAmountChanged(base, { ...base, foodId: 'y' }), true, '换食物要重算');
   console.log('Entry snapshot checks passed.');
+{
+  const { draftFromManualEnergy, manualEnergySource } = await import('../src/domain/ai-match.ts');
+  const item = { nameZh: '辛拉面', nameEn: 'Shin ramyun', grams: 150, category: 'mixed', searchTerms: [], per100g: { energyKcal: 0, proteinG: null, carbsG: null, fatG: null, fibreG: null, sodiumMg: null, saturatedFatG: null, sugarG: null }, placeholder: true };
+  const draft = draftFromManualEnergy(item, 150, 600);
+  assert.equal(draft.nutrientsPer100g.energyKcal, 400, 'typed kcal is spread over the typed grams');
+  assert.equal(draft.nutrientsPer100g.proteinG, null, 'unknown nutrients stay null, not 0');
+  assert.equal(draft.servingGrams, 150);
+  assert.equal(manualEnergySource().dataset, 'user-entry');
+  assert.equal(draftFromManualEnergy(item, 0, 100).servingGrams, 1, 'zero grams is clamped');
+  console.log('Manual energy checks passed.');
+}
+
 }

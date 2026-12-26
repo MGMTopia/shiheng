@@ -398,3 +398,11 @@ Windows 11，分支 `release/shiheng-1.2.0-beta.4`，Node 24.19.0。以下均为
 2026-12-21 本轮重跑 `pnpm typecheck`、`pnpm lint`、`pnpm test:domain`、`pnpm i18n:check`、`pnpm catalog:check` 通过。Android 模拟器为 `tiktok_feed`，x86_64，Android 15。实体 Android、iOS、OTA、资料包 GitHub Release 和 14 天自用仍未做。历史记录见 [原交接](archive/食衡-临时开发计划与Agent交接.md)。
 
 后续每次交付更新本页对应行，记录日期、提交或产物哈希、设备和语言、操作、观察结果、未测项与脱敏证据位置。旧包哈希不得用于新包。
+
+## 2026-12-26 快速记餐：没匹配的项不再卡住
+
+- 真机反馈：确认页里所有项都没匹配上时，「记入」是 0 项，只能搜索或放弃。
+- 修复：没匹配的项多一个「自己填热量」，按你吃的这份填一个热量即可记入；蛋白质、碳水、脂肪记为未知（不是 0），来源标「你填写的热量」，能量单位跟随设置（kJ 或 kcal）。
+- 「拍一拍」在没接 AI Key 时原本点进去什么也没有（相机和相册按钮被隐藏）。现在会说明需要先接 AI，并给出去设置的入口。
+- 验证：Web 导出（localhost），输入一个库里没有的菜，填 1500 kJ 后记入，今日显示已吃 1,500 kJ，快照蛋白质为 null。`pnpm run ci` 通过，新增领域测试 Manual energy checks。
+- 未测：真机；英文界面的这几处文案只做了类型检查。
