@@ -1614,5 +1614,42 @@ console.log('i18n, nutrient quality and migration checks passed.');
   assert.equal(draftFromManualEnergy(item, 0, 100).servingGrams, 1, 'zero grams is clamped');
   console.log('Manual energy checks passed.');
 }
+{
+  const { parseMealLocally } = await import('../src/domain/local-meal.ts');
+  const { sharedPeopleFromText } = await import('../src/domain/quick-log.ts');
+  const grams = (text, terms = [], lang = /[\u3400-\u9fff]/.test(text) ? 'zh' : 'en') => parseMealLocally(text, lang, terms).items.map((item) => item.grams);
+  // A number is counted once: the word and the digit spelling agree.
+  for (const [a, b, g] of [['2 eggs', 'two eggs', 120], ['3 eggs', 'three eggs', 180], ['4 eggs', 'four eggs', 240], ['2 bowls of rice', 'two bowls of rice', 400], ['2 slices of toast', 'two slices of toast', 60], ['2 cups of coffee', 'two cups of coffee', 500]]) {
+    assert.deepEqual(grams(a), [g], `${a} is ${g} g`);
+    assert.deepEqual(grams(b), [g], `${b} is ${g} g`);
+  }
+  assert.deepEqual(grams('两个鸡蛋'), grams('2个鸡蛋'));
+  assert.deepEqual(grams('三个鸡蛋'), [180]);
+  assert.deepEqual(grams('两碗米饭'), [400]);
+  assert.deepEqual(grams('半碗米饭'), [100]);
+  assert.deepEqual(grams('1/2碗米饭'), [100], 'a written fraction is half a bowl, not two bowls');
+  assert.deepEqual(grams('half a bottle of coke'), [300]);
+  // Amounts the user typed are kept as typed.
+  assert.deepEqual(grams('1克盐'), [1]);
+  assert.deepEqual(grams('两片吐司加了3克黄油'), [60, 3]);
+  assert.deepEqual(grams('200 g raw chicken breast', ['chicken breast', 'chicken']), [200]);
+  assert.deepEqual(grams('鸡胸肉一斤'), [500]);
+  assert.deepEqual(grams('0.5 kg chicken'), [500]);
+  assert.deepEqual(grams('0克米饭'), [], 'zero grams is not eaten');
+  // A spoken correction keeps only the last amount.
+  assert.deepEqual(grams('一碗饭，不对，半碗饭'), [100]);
+  assert.deepEqual(grams('100g rice, sorry 50g rice'), [50]);
+  // A spread on toast is a spoonful and the verb is not part of the toast.
+  const breakfast = parseMealLocally('早餐两片全麦吐司抹花生酱，一杯拿铁', 'zh', ['全麦吐司', '吐司', '花生酱', '拿铁']).items;
+  assert.deepEqual(breakfast.map((item) => item.nameZh), ['全麦吐司', '花生酱', '拿铁']);
+  assert.equal(breakfast[1].grams, 15);
+  assert.deepEqual(parseMealLocally('抹茶拿铁', 'zh', ['抹茶', '拿铁']).items.map((item) => item.nameZh), ['抹茶', '拿铁'], 'the word 抹茶 stays whole');
+  // "four people" is a headcount, not four pieces.
+  assert.equal(sharedPeopleFromText('晚饭四个人吃番茄炒蛋'), 4);
+  assert.equal(sharedPeopleFromText('dinner for three people'), 3);
+  assert.equal(sharedPeopleFromText('我吃了两个鸡蛋'), 1);
+  assert.equal(parseMealLocally('晚饭四个人吃番茄炒蛋、清蒸鱼，我吃了一碗米饭', 'zh', ['番茄炒蛋', '清蒸鱼', '米饭']).items.map((item) => item.grams)[0], 150);
+  console.log('Quantity and headcount checks passed.');
+}
 
 }

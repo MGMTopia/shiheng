@@ -50,7 +50,7 @@ export function findMealIngredient(name: string): Ingredient | undefined {
   return ingredientPatterns.find(({ exact }) => exact.test(name.trim()))?.food;
 }
 
-const amountPrefix = /^(?:(?:整盘|整道菜|总共|whole dish|whole plate)\s*)?(?:\d+(?:\.\d+)?\s*(?:毫升|克|[片个份碗杯]|millilitres?\b|grams?\b|ml\b|g\b)|[一二两三四五六七八九十半]\s*[片个份碗杯])\s*(?:of\b\s*)?/i;
+const amountPrefix = /^(?:(?:整盘|整道菜|总共|whole dish|whole plate)\s*)?(?:\d+(?:\.\d+)?(?:\s*\/\s*\d+)?\s*(?:毫升|公斤|千克|克|斤|[片个份碗杯瓶罐]|millilitres?\b|kilograms?\b|grams?\b|kg\b|ml\b|g\b)|[一二两三四五六七八九十半]\s*[片个份碗杯瓶罐斤克])\s*(?:of\b\s*)?/i;
 
 /** Prefer a complete segmentation by actual names. A partial hit inside an unknown dish is insufficient. */
 function splitCatalogList(phrase: string, catalogTerms: readonly string[]): string[] | undefined {
@@ -99,10 +99,10 @@ const FILLING = /^(?:ham|tuna|salmon|cheese|bacon|turkey|fish|veg(?:gie|etable)?
 const joinsNext = (name: string) => Boolean(findMealIngredient(name) || FILLING.test(name.trim()));
 
 // Words that are not food: verbs, pronouns, particles, places and vague amounts. Dropped between foods.
-const ZH_FILLER = /[一二两三四五六七八九十几\d]*个?人分|分着吃|一起吃|下午茶|孩子|小孩|朋友|老公|老婆|妈妈|爸爸|他们|她们|我们|我|你|他|她|吃了|喝了|吃|喝|点了|买了|叫了|打了|来了|整了|搞了|弄了|随便|顺便|垫了垫|垫了|一顿|还有|然后|另外|外加|再加|加了|加|和|跟|与|以及|就是|大概|大约|左右|一些|一点|一下|十几|几|多|嗯|那个|这个|食堂|外卖|今天|昨天|只|就|还|也|又|再|了|的|个|吧|呢|啊|吗|点/g;
-const ZH_COUNT = /(?:\d+(?:\.\d+)?\s*(?:毫升|克|ml|g)|[一二两俩三四五六七八九十半\d]+\s*[碗杯盘份块片瓶罐袋包根条个只串两]|俩)/i;
-const ZH_UNIT = /^[碗杯盘份块片瓶罐袋包根条个只串]$/;
-const EN_QUANTITY = /^(?:a|an|one|two|three|four|five|half|\d+(?:\.\d+)?(?:g|ml)?|g|grams?|ml|millilitres?|bowls?|cups?|bottles?|slices?|serves?|servings?|packs?|glass(?:es)?|cans?|pieces?|of)$/i;
+const ZH_FILLER = /[二两俩三四五六七八九十\d]+个?人(?!份)|抹上|抹了|夹着|蘸着|[一二两三四五六七八九十几\d]*个?人分|分着吃|一起吃|下午茶|孩子|小孩|朋友|老公|老婆|妈妈|爸爸|他们|她们|我们|我|你|他|她|吃了|喝了|吃|喝|点了|买了|叫了|打了|来了|整了|搞了|弄了|随便|顺便|垫了垫|垫了|一顿|还有|然后|另外|外加|再加|加了|加|和|跟|与|以及|就是|大概|大约|左右|一些|一点|一下|十几|几|多|嗯|那个|这个|食堂|外卖|今天|昨天|只|就|还|也|又|再|了|的|个|吧|呢|啊|吗|点/g;
+const ZH_COUNT = /(?:\d+\s*\/\s*\d+\s*[碗杯盘份块片瓶罐袋包根条个只串]|\d+(?:\.\d+)?\s*(?:毫升|公斤|千克|克|斤|kg|ml|g)|[一二两俩三四五六七八九十半\d]+\s*(?:个(?!人)|[碗杯盘份块片瓶罐袋包根条只串两斤克])|俩)/i;
+const ZH_UNIT = /^[碗杯盘份块片瓶罐袋包根条个只串斤克]$/;
+const EN_QUANTITY = /^(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|half|\d+(?:\.\d+)?(?:\/\d+)?(?:g|ml|kg)?|g|kg|grams?|ml|millilitres?|bowls?|cups?|bottles?|slices?|serves?|servings?|packs?|glass(?:es)?|cans?|pieces?|of)$/i;
 const EN_FILLER = /^(?:grabbed|grab|ordered|snacked|smashed|devoured|myself|couple|few|kinda|sorta|like|yummy|brekkie|brunch|arvo|tea-time|going|gonna|get|got|but|just|then|was|were|ended|up|having|there|some|really|maybe|about|around|a|an|the|some|of|and|with|plus|then|also|had|have|ate|eat|drank|drink|got|i|my|me|was|were|is|for|to|just|bit|handful|piece|pieces|cup|cups|bowl|bowls|plate|large|small|medium|size|serve|serving|pack|bottle|can|glass|slice|slices|one|two|three|half|lots|lot|little)$/i;
 
 // One cooking verb between two foods. After a raw ingredient it makes one dish (番茄炒鸡蛋); after a
@@ -142,9 +142,21 @@ function readGap(gap: string): Gap {
   // Quantity words said right before the next food ("two", "a bowl of", "90 g") travel with it.
   const quantity: string[] = [];
   for (let n = words.length - 1; n >= 0 && EN_QUANTITY.test(words[n]); n -= 1) quantity.unshift(words[n]);
-  const count = quantity.some((word) => !/^(?:a|an|of)$/i.test(word)) ? quantity.join(' ') : '';
-  const kept = words.filter((word) => !EN_FILLER.test(word) && !/^\d/.test(word) && !/^(?:g|grams?|ml)$/i.test(word));
-  const stuck = kept.length && words.at(-1) === kept.at(-1) ? kept.at(-1)! : '';
+  const trailing = quantity.some((word) => !/^(?:a|an|of)$/i.test(word)) ? quantity.join(' ') : '';
+  // The words already moved into `count` must not also stay as a modifier ("four four eggs").
+  let spoken = trailing ? words.slice(0, words.length - quantity.length) : words;
+  let count = trailing;
+  if (!count) {
+    // "200 g raw chicken": an amount followed by a modifier still belongs to the food after it.
+    const at = words.findIndex((word) => /^\d/.test(word));
+    if (at >= 0) {
+      const unit = /^(?:g|kg|grams?|ml|millilitres?)$/i.test(words[at + 1] ?? '') ? words[at + 1] : '';
+      count = [words[at], unit].filter(Boolean).join(' ');
+      spoken = words.filter((_, index) => index !== at && !(unit && index === at + 1));
+    }
+  }
+  const kept = spoken.filter((word) => !EN_FILLER.test(word) && !/^\d/.test(word) && !/^(?:g|kg|grams?|ml)$/i.test(word));
+  const stuck = kept.length && spoken.at(-1) === kept.at(-1) ? kept.at(-1)! : '';
   const rest = (stuck ? kept.slice(0, -1) : kept).join(' ');
   return { count, before: '', standalone: rest.length >= 3 ? [rest] : [], after: stuck };
 }
@@ -171,7 +183,8 @@ function scanCatalogList(phrase: string, terms: readonly string[]): string[] | u
   let i = 0;
   const settle = (text: string, nextFood: string) => {
     const { count, before, standalone, after } = readGap(text);
-    if (before && parts.length) parts[parts.length - 1] += before;
+    // 抹 / 夹 / 蘸 after a food say how the next food is eaten (吐司抹花生酱); they are not part of the name.
+    if (before && parts.length) { if (!/^[抹夹蘸]$/.test(before)) parts[parts.length - 1] += before; }
     else if (before) return settle(text.replace(before, ''), `${before}${nextFood}`);
     parts.push(...standalone);
     if (!nextFood) {

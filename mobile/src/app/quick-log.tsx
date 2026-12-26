@@ -11,7 +11,7 @@ import { aiSource, draftFromAiItem, draftFromManualEnergy, manualEnergySource, m
 import { mealParsePrompt, mealParseSystem, normalizeMealResult, type AiMealItem } from '@/domain/ai-schema';
 import { mealItemFromText, parseMealLocally } from '@/domain/local-meal';
 import { KJ_PER_KCAL, displayFoodName, entryIntake, foodSupportsOilLevel, formatEnergy, formatNumber, localDateKey, servingMassUnit, suggestedMealSlot } from '@/domain/nutrition';
-import { joinItemNames, quickLogPortion, splitItemChoices } from '@/domain/quick-log';
+import { joinItemNames, quickLogPortion, sharedPeopleFromText, splitItemChoices } from '@/domain/quick-log';
 import { localizedShortSource } from '@/domain/source-copy';
 import { readMealText, type SystemStatus } from '@/domain/system-meal';
 import { AiError, askAiJson } from '@/services/ai-client';
@@ -121,7 +121,7 @@ export default function QuickLogScreen() {
     aiChip: 'AI estimate',
     mealTotal: 'My meal total',
     waiting: (count: number) => `${count} ${count === 1 ? 'item still needs' : 'items still need'} a matching food and will not be logged.`,
-    logMeal: (meal: string, count: number) => `Add to ${meal} (${count} ${count === 1 ? 'item' : 'items'})`,
+    logMeal: (meal: string, count: number, skipped = 0) => `Add to ${meal} (${count} ${count === 1 ? 'item' : 'items'}${skipped ? `, skipping ${skipped}` : ''})`,
     localSummary: (count: number) => `Split on this device into ${count} ${count === 1 ? 'item' : 'items'}. Nutrition uses catalog values only.`,
   } : {
     title: '记一餐',
@@ -183,7 +183,7 @@ export default function QuickLogScreen() {
     aiChip: 'AI 估算',
     mealTotal: '我这一餐合计',
     waiting: (count: number) => `还有 ${count} 项没选对应的食物，不会记入。`,
-    logMeal: (meal: string, count: number) => `记入${meal}（${count} 项）`,
+    logMeal: (meal: string, count: number, skipped = 0) => `记入${meal}（${count} 项${skipped ? `，跳过 ${skipped} 项` : ''}）`,
     localSummary: (count: number) => `本机拆成 ${count} 项，营养只用食物库的数值。`,
   };
   const examples = language === 'en' ? EXAMPLES_EN : EXAMPLES_ZH;
@@ -306,6 +306,8 @@ export default function QuickLogScreen() {
     setPickerKey('');
     setPickerQuery('');
     const targetDate = dateKey ?? localDateKey();
+    const people = sharedPeopleFromText(transcript);
+    if (people > 1) setSharedWith(people);
     try {
       if (source === 'default') {
         const model = systemMealModel;
@@ -470,9 +472,9 @@ export default function QuickLogScreen() {
       <View style={styles.examples}>{MEALS.map((item) => <Chip key={item} label={t(item)} active={meal === item} onPress={() => setMeal(item)} />)}</View>
       <View style={styles.gramRow}>
         <Text style={styles.hint}>{t('sharePeople')}</Text>
-        <Pressable onPress={() => setSharedWith((value) => Math.max(1, value - 1))} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${t('sharePeople')} −1`} onPress={() => setSharedWith((value) => Math.max(1, value - 1))} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
         <Text style={styles.rowTitle}>{sharedWith}</Text>
-        <Pressable onPress={() => setSharedWith((value) => Math.min(12, value + 1))} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${t('sharePeople')} +1`} onPress={() => setSharedWith((value) => Math.min(12, value + 1))} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
       </View>
       {prepared.map(({ row, chosen, pickFirst, manual, intake }, index) => {
         const unit = chosen ? servingMassUnit(chosen) : row.item.liquid ? 'ml' : 'g';
@@ -505,7 +507,7 @@ export default function QuickLogScreen() {
           {row.ingredientsNeeded && pickFirst ? null : <>
           <Text style={styles.hint}>{amountLabel(row.amountScope)}{row.item.estimatedAmount ? ` · ${copy.amountEstimate}` : ''}</Text>
           <View style={styles.gramRow}>
-            <Pressable onPress={() => update(row.key, { grams: Math.max(1, Math.min(row.grams - 1, Math.round(row.grams * 0.8))) })} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${amountLabel(row.amountScope)} −`} onPress={() => update(row.key, { grams: Math.max(1, Math.min(row.grams - 1, Math.round(row.grams * 0.8))) })} style={styles.step}><Icon name="minus" color={colors.brand} size={16} /></Pressable>
             <TextInput
               value={String(row.grams)}
               accessibilityLabel={amountLabel(row.amountScope)}
@@ -514,7 +516,7 @@ export default function QuickLogScreen() {
               style={styles.gramInput}
             />
             <Text style={styles.unit}>{unit}</Text>
-            <Pressable onPress={() => update(row.key, { grams: Math.min(3000, Math.max(row.grams + 1, Math.round(row.grams * 1.25))) })} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${amountLabel(row.amountScope)} +`} onPress={() => update(row.key, { grams: Math.min(3000, Math.max(row.grams + 1, Math.round(row.grams * 1.25))) })} style={styles.step}><Icon name="plus" color={colors.brand} size={16} /></Pressable>
             <View style={styles.flex} />
             <Text style={styles.energy}>{intake ? formatEnergy(intake.energyKcal, profile.energyUnit, 0, language) : '—'}</Text>
           </View>
@@ -587,7 +589,7 @@ export default function QuickLogScreen() {
         <Text style={styles.total}>{formatEnergy(totalKcal, profile.energyUnit, 0, language)} · {copy.protein} {formatNumber(totalProtein, 0, language)}g</Text>
       </Card>
       {waiting ? <Notice>{copy.waiting(waiting)}</Notice> : null}
-      <PrimaryButton label={copy.logMeal(t(meal), included.length)} onPress={save} disabled={!included.length || needsShare} />
+      <PrimaryButton label={copy.logMeal(t(meal), included.length, waiting)} onPress={save} disabled={!included.length || needsShare} />
       <SecondaryButton label={t('cancel')} onPress={() => router.back()} />
     </> : null}
   </Screen>;
