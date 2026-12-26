@@ -25,7 +25,7 @@ export const DRINK_TEMPLATES: DrinkTemplate[] = [
 ];
 
 export const SUGAR_LEVELS = [
-  { id: '0', label: '无糖', labelEn: 'No sugar', ratio: 0 },
+  { id: '0', label: '不另加糖', labelEn: 'No added sugar', ratio: 0 },
   { id: '30', label: '三分糖', labelEn: '30% sugar', ratio: 0.3 },
   { id: '50', label: '五分糖', labelEn: '50% sugar', ratio: 0.5 },
   { id: '70', label: '七分糖', labelEn: '70% sugar', ratio: 0.7 },

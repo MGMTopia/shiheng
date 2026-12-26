@@ -368,6 +368,7 @@ export default function QuickLogScreen() {
   const included = prepared.filter(({ row, portion }) => row.included && portion);
   const waiting = prepared.filter(({ row, pickFirst }) => row.included && pickFirst && !row.ingredientsNeeded).length;
   const needsShare = included.some(({ row }) => row.amountScope === 'whole' && !row.wholeConfirmed);
+  const mealsLogged = [...new Set(included.map(({ row }) => row.item.meal ?? meal))];
   const totalKcal = included.reduce((sum, { intake }) => sum + (intake?.energyKcal ?? 0), 0);
   const totalProtein = included.reduce((sum, { intake }) => sum + (intake?.proteinG ?? 0), 0);
 
@@ -398,11 +399,14 @@ export default function QuickLogScreen() {
   const save = () => {
     if (saved.current || !included.length || needsShare) return;
     saved.current = true;
-    const groupId = newGroupId();
-    for (const { draft, food, portion } of included) {
+    // One group per meal, so a sentence naming lunch and dinner becomes two meals in the diary.
+    const groups = new Map<MealType, string>();
+    for (const { row, draft, food, portion } of included) {
       if (!food || !portion) continue;
       const foodId = draft ? createCustomFood(draft, food.source).id : food.id;
-      addEntry({ ...portion, foodId, meal, mealGroupId: groupId, dateKey: mealDate });
+      const entryMeal = row.item.meal ?? meal;
+      if (!groups.has(entryMeal)) groups.set(entryMeal, newGroupId());
+      addEntry({ ...portion, foodId, meal: entryMeal, mealGroupId: groups.get(entryMeal), dateKey: mealDate });
     }
     router.replace(dateKey || mealDate !== localDateKey() ? { pathname: '/(tabs)/log', params: { dateKey: mealDate } } : '/(tabs)');
   };
@@ -423,7 +427,6 @@ export default function QuickLogScreen() {
         multiline
         style={[styles.input, en && styles.inputEn]}
       />
-      {!text && !rows.length ? <View style={styles.examples}>{examples.map((example) => <Chip key={example} label={example} onPress={() => changeText(example)} />)}</View> : null}
       {speechTexts.length && !rows.length ? <Text style={styles.hint}>{copy.voiceReview}</Text> : null}
       {speechTexts.length > 1 && !rows.length ? <View style={styles.examples}>
         <Text style={styles.hint}>{copy.voiceAlternatives}</Text>
@@ -442,6 +445,8 @@ export default function QuickLogScreen() {
           <Text style={styles.goText}>{busy ? copy.analysing : copy.analyse}</Text>
         </Pressable>
       </View>
+      {/* Examples sit below the buttons, so picking one does not move the recognise button. */}
+      {!text && !rows.length ? <View style={styles.examples}>{examples.map((example) => <Chip key={example} label={example} onPress={() => changeText(example)} />)}</View> : null}
       <View style={styles.voiceLanguages}>
         <Text style={styles.hint}>{copy.voiceLanguage}</Text>
         <Chip label={t('chinese')} active={(voiceLanguage ?? language) === 'zh'} onPress={() => setVoiceLanguage('zh')} />
@@ -489,6 +494,7 @@ export default function QuickLogScreen() {
           <View style={styles.rowHead}>
             <View style={styles.flex}>
               <Text style={styles.rowTitle}>{rowName}</Text>
+              {row.item.meal && row.item.meal !== meal ? <Text style={styles.hint}>{t(row.item.meal)}</Text> : null}
               <Text style={styles.hint}>{chosen ? copy.catalogPick(displayFoodName(chosen, language))
                 : row.ingredientsNeeded ? copy.hotPotIngredients
                   : row.uncertainTranscript ? copy.uncertainPrawn
@@ -589,7 +595,7 @@ export default function QuickLogScreen() {
         <Text style={styles.total}>{formatEnergy(totalKcal, profile.energyUnit, 0, language)} · {copy.protein} {formatNumber(totalProtein, 0, language)}g</Text>
       </Card>
       {waiting ? <Notice>{copy.waiting(waiting)}</Notice> : null}
-      <PrimaryButton label={copy.logMeal(t(meal), included.length, waiting)} onPress={save} disabled={!included.length || needsShare} />
+      <PrimaryButton label={copy.logMeal(mealsLogged.length > 1 ? mealsLogged.map((item) => t(item)).join(language === 'en' ? ' & ' : '、') : t(mealsLogged[0] ?? meal), included.length, waiting)} onPress={save} disabled={!included.length || needsShare} />
       <SecondaryButton label={t('cancel')} onPress={() => router.back()} />
     </> : null}
   </Screen>;

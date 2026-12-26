@@ -1651,5 +1651,36 @@ console.log('i18n, nutrient quality and migration checks passed.');
   assert.equal(parseMealLocally('晚饭四个人吃番茄炒蛋、清蒸鱼，我吃了一碗米饭', 'zh', ['番茄炒蛋', '清蒸鱼', '米饭']).items.map((item) => item.grams)[0], 150);
   console.log('Quantity and headcount checks passed.');
 }
+{
+  const { parseMealLocally } = await import('../src/domain/local-meal.ts');
+  const { matchQuickLogFood } = await import('../src/domain/ai-match.ts');
+  const names = (text, terms = [], lang = /[\u3400-\u9fff]/.test(text) ? 'zh' : 'en') => parseMealLocally(text, lang, terms).items.map((item) => (lang === 'en' ? item.nameEn : item.nameZh).toLowerCase());
+  // A negation drops only the food it names.
+  assert.deepEqual(names('午饭不吃牛肉只吃鸡肉', ['牛肉', '鸡肉']), ['鸡肉']);
+  assert.deepEqual(names('no rice just chicken', ['rice', 'chicken']), ['chicken']);
+  assert.deepEqual(names('没吃米饭，只吃了两个鸡蛋', ['米饭', '鸡蛋']), ['鸡蛋']);
+  assert.deepEqual(names('我不吃香菜'), []);
+  assert.deepEqual(names('跳过早餐'), []);
+  assert.deepEqual(names('孩子吃了薯条我只吃了个汉堡', ['薯条', '汉堡']), ['汉堡'], 'what someone else ate is not mine');
+  // Drink settings and clock times are not foods.
+  assert.deepEqual(names('no sugar latte', ['latte']), ['latte']);
+  assert.deepEqual(names('一杯三分糖去冰珍珠奶茶', ['珍珠奶茶']), ['珍珠奶茶']);
+  assert.deepEqual(names('large iced latte with less sugar', ['latte']), ['latte']);
+  assert.deepEqual(names('a cup of black coffee without sugar', ['black coffee']), ['black coffee']);
+  assert.deepEqual(names('昨天夜里十一点一杯牛奶', ['牛奶']), ['牛奶']);
+  assert.deepEqual(names('dinner at 7 pm steak and chips', ['steak', 'chips']), ['steak', 'chips']);
+  assert.ok(names('无糖豆浆250毫升', ['无糖豆浆', '豆浆'])[0].includes('无糖'), '无糖 in a product name stays');
+  // Two meals in one sentence keep their own meals.
+  const two = parseMealLocally('午餐一碗面，晚餐一碗饭', 'zh').items;
+  assert.deepEqual(two.map((item) => [item.meal, item.grams]), [['lunch', 450], ['dinner', 200]]);
+  assert.equal(parseMealLocally('午饭吃了两个鸡蛋', 'zh').items[0].meal, undefined, 'one meal: items carry no meal of their own');
+  // Australian "chips" offers hot chips and crisps without picking one.
+  const fries = { id: 'fries', nameZh: '薯条', nameEn: 'Hot chips', aliases: [], source: { dataset: 'fsanz-afcd' } };
+  const crisps = { id: 'crisps', nameZh: '薯片', nameEn: 'Potato crisps', aliases: [], source: { dataset: 'fsanz-afcd' } };
+  const chips = matchQuickLogFood(parseMealLocally('chips', 'en').items[0], (q) => (q === '薯条' ? [fries] : q === '薯片' ? [crisps] : [crisps]), () => undefined);
+  assert.equal(chips.best, undefined);
+  assert.deepEqual(chips.candidates.map((food) => food.id), ['fries', 'crisps']);
+  console.log('Negation, drink setting and meal grouping checks passed.');
+}
 
 }

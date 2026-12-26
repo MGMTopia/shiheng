@@ -79,16 +79,61 @@ export function isUnspecifiedHotPot(name: string): boolean {
   return findMealIngredient(name)?.zh === '火锅';
 }
 
+const MEAL_WORD = new RegExp(MEAL_HINTS.flatMap(({ words }) => words).map((word) => (/[a-z]/.test(word) ? `\\b${word}\\b` : word)).join('|'), 'gi');
+const mealOfWord = (word: string) => MEAL_HINTS.find(({ words }) => words.includes(word.toLowerCase()))?.meal;
+
+/** "午餐一碗面，晚餐一碗饭": one part per meal, so each item keeps its own meal. One part when only one meal is named. */
+function splitByMeal(raw: string): string[] {
+  const starts = [...raw.matchAll(MEAL_WORD)].map((match) => ({ at: match.index ?? 0, meal: mealOfWord(match[0]) }));
+  if (new Set(starts.map(({ meal }) => meal)).size < 2) return [raw];
+  const cuts = starts.filter((start, index) => index === 0 || start.meal !== starts[index - 1].meal).map(({ at }) => at);
+  if (cuts[0] > 0 && !raw.slice(0, cuts[0]).replace(/[\s，,。；;]+/g, '')) cuts[0] = 0;
+  return [raw.slice(0, cuts[0]), ...cuts.map((at, index) => raw.slice(at, cuts[index + 1]))].filter((part) => part.trim());
+}
+
+// Drink order words are settings of the drink, not foods ("三分糖去冰", "no sugar", "iced").
+const DRINK_SETTINGS = /[一二三四五六七八九十]分糖|全糖|半糖|少糖|微糖|去糖|不加糖|多糖|去冰|少冰|多冰|正常冰|常温|\bwith\s+(?=(?:no|less|extra)\s+(?:sugar|ice)\b)|\b(?:no|less|extra|half|light|without)\s+(?:sugar|ice|syrup|cream|foam)\b|\b(?:iced|decaf)\b|\bhot\s+(?=(?:latte|coffee|chocolate|tea|flat white|cappuccino|mocha)\b)/gi;
+// Clock times are not food ("夜里十一点", "at 7 pm").
+const CLOCK = /(?:凌晨|早上|上午|中午|下午|晚上|夜里|半夜)?\s*[\d一二两三四五六七八九十]{1,3}\s*点(?:半|钟|多|\d{1,2}分?)?(?!点)|\b(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\bat\s+\d{1,2}:\d{2}\b/gi;
+
+/** Only the food after a negation is dropped: "不吃牛肉只吃鸡肉" keeps 鸡肉, "no rice just chicken" keeps chicken. */
+function dropNegatedFoods(clause: string): string {
+  return clause
+    .replace(/(?:没有?|不)(?:吃|喝|要)[^，,。；;]*?(?=(?:只|就|光|但是?|而是)\s*(?:吃|喝|要|有)?)/g, '')
+    .replace(/\b(?:no|not|without)\s+[a-z][a-z\s]*?,?\s*(?=\b(?:just|only|but)\b)/gi, '')
+    .replace(/\bdid(?:n'?t| not)\s+(?:eat|have|drink)\s+[^,;.]*?(?=\bbut\b)/gi, '')
+    .replace(/(?:只|就|光|但是?|而是)(?=\s*(?:吃|喝|要|有))/g, ' ')
+    .replace(/\b(?:just|only|but)\b/gi, ' ');
+}
+
 /** Split a spoken meal sentence into catalog-searchable items. No model required. */
 export function parseMealLocally(text: string, language: 'zh' | 'en' = 'zh', catalogTerms: readonly string[] = []): AiMealResult {
-  const raw = text.normalize('NFKC').trim();
+  const whole = text.normalize('NFKC').trim();
+  const meals = splitByMeal(whole);
+  if (meals.length > 1) {
+    const items = meals.flatMap((part) => {
+      const result = parseMealLocally(part, language, catalogTerms);
+      return result.items.map((item) => (result.meal ? { ...item, meal: result.meal } : item));
+    }).slice(0, 12);
+    return {
+      meal: items[0]?.meal,
+      summary: items.length ? (language === 'en' ? `Split on this device into ${items.length} items across meals.` : `本机拆成 ${items.length} 项，分属不同餐次。`) : undefined,
+      items,
+    };
+  }
+  const raw = whole
+    .replace(DRINK_SETTINGS, ' ')
+    .replace(CLOCK, ' ')
+    // "孩子吃了薯条我只吃了个汉堡": what I ate starts its own clause.
+    .replace(/(?<=[^\s，,。；;！!？?])(?=我(?:只|就|也|自己)?(?:吃|喝))/g, '，');
   const meal = MEAL_HINTS.find(({ words }) => words.some((word) => /[a-z]/.test(word)
     ? new RegExp(`\\b${word}\\b`, 'i').test(raw) : raw.includes(word)))?.meal;
   // Drop clauses that say a food was not eaten or was eaten by someone else. Only clause-level, so
   // an unpunctuated sentence keeps everything (the confirm screen lets the user skip extras).
   const eaten = raw
     .split(/(?<=[，,。；;！!？?]|\.(?!\d))/)
-    .filter((clause) => !/没(?:吃|喝|动)|不吃|不喝|^\s*(?:孩子|小孩|朋友|老公|老婆|妈妈|爸爸|他们|她们|他|她)(?:吃|喝)|\b(?:skipped|didn'?t (?:eat|have|drink)|did not (?:eat|have|drink)|no)\b|\b(?:the kids?|my (?:son|daughter|partner|wife|husband|friend))\s+(?:had|ate|drank)\b/i.test(clause))
+    .map(dropNegatedFoods)
+    .filter((clause) => !/跳过|没(?:吃|喝|动)|不吃|不喝|^\s*(?:孩子|小孩|朋友|老公|老婆|妈妈|爸爸|他们|她们|他|她)(?:吃|喝)|\b(?:skipped|didn'?t (?:eat|have|drink)|did not (?:eat|have|drink)|no)\b|\b(?:the kids?|my (?:son|daughter|partner|wife|husband|friend))\s+(?:had|ate|drank)\b/i.test(clause))
     .join('');
   const cleaned = eaten
     // A spoken correction ("一碗饭，不对，半碗饭" / "100g rice, sorry 50g rice") replaces the clause before it.

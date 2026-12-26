@@ -43,3 +43,26 @@ export function localeTag(language: AppLanguage): 'zh-CN' | 'en-AU' {
 export function defaultFirstName(language: AppLanguage): string {
   return language === 'en' ? 'friend' : '朋友';
 }
+
+/** The stored placeholder name follows the current language ("friend" was saved when the phone was in English). */
+export function displayFirstName(stored: string, language: AppLanguage): string {
+  const name = stored.trim();
+  return name === defaultFirstName('en') || name === defaultFirstName('zh') ? defaultFirstName(language) : name;
+}
+
+const ZH_WEEKDAYS = '日一二三四五六';
+
+/**
+ * Dates on the home screen. Chinese is built by hand: some Android builds ship JavaScript date
+ * formatting without Chinese data and silently print English.
+ */
+export function formatDayLabel(date: Date, language: AppLanguage, style: 'long' | 'short' | 'narrow'): string {
+  if (language === 'zh') {
+    const weekday = ZH_WEEKDAYS[date.getDay()];
+    if (style === 'narrow') return weekday;
+    return style === 'long' ? `${date.getMonth() + 1}月${date.getDate()}日星期${weekday}` : `${date.getMonth() + 1}月${date.getDate()}日 周${weekday}`;
+  }
+  const options: Intl.DateTimeFormatOptions = style === 'long' ? { month: 'long', day: 'numeric', weekday: 'long' }
+    : style === 'short' ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'narrow' };
+  return new Intl.DateTimeFormat(localeTag(language), options).format(date);
+}

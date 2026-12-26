@@ -21,7 +21,9 @@ let present: ((request: AlertRequest) => void) | null = null;
 export function appAlert(title: string, message?: string, buttons?: AppAlertButton[]) {
   const resolved = buttons?.length ? buttons : [{ text: t(currentAppLanguage(), 'ok') }];
   if (Platform.OS !== 'web') {
-    Alert.alert(title, message, resolved);
+    // The system back key (or a tap outside) acts as the cancel button, as on web; without one the alert stays modal.
+    const cancel = resolved.find((button) => button.style === 'cancel');
+    Alert.alert(title, message, resolved, cancel ? { cancelable: true, onDismiss: cancel.onPress } : undefined);
     return;
   }
   present?.({ title, message, buttons: resolved });

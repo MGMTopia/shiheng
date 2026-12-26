@@ -89,10 +89,11 @@ export default function ScanScreen() {
     if (!settings.onlineBarcodeLookup) {
       appAlert(t('scanAskOnlineTitle'), t('scanAskOnlineBody'), [
         { text: t('scanAskNever'), style: 'cancel', onPress: () => setPhase({ kind: 'miss', code, reason: t('scanMissLocalOff') }) },
-        { text: t('scanAskOnce'), onPress: () => { void lookupOnline(code); } },
         { text: t('scanAskAlways'), onPress: () => {
           void saveAiSettings({ ...settings, onlineBarcodeLookup: true }).then(() => lookupOnline(code));
         } },
+        // A single lookup is the main choice; turning lookups on for good is the secondary one.
+        { text: t('scanAskOnce'), onPress: () => { void lookupOnline(code); } },
       ]);
       return;
     }

@@ -14,6 +14,7 @@ import { VARIETY_GOAL, daysSinceLastEntry, weeklyTitle, weeklyVariety } from '@/
 import { displayFoodName, entriesForDate, entryPortionShare, foodGroupServes, formatEnergy, formatNumber, frequentFoodIds, FRUIT_SERVE_TARGET, latestMealBefore, localDateKey, mealCardsForDate, nextMealSuggestion, nutrientNumber, percent, recentFoodIds, suggestedMealSlot, totalForEntries, withSnapshotFoods } from '@/domain/nutrition';
 import { periodDays, periodSummary } from '@/domain/trends';
 import { describeServing } from '@/domain/units';
+import { displayFirstName, formatDayLabel } from '@/i18n/locale';
 import { useI18n } from '@/i18n/use-i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { aiConfigured, useAiSettings } from '@/services/ai-settings';
@@ -50,7 +51,7 @@ export default function TodayScreen() {
   const { hydrated } = useSession();
   const foods = useFoodRepository();
   const ai = aiConfigured(useAiSettings());
-  const { t, language, locale } = useI18n();
+  const { t, language } = useI18n();
   const zh = language === 'zh';
   const [toast, setToast] = useState<{ text: string; entryId?: string } | null>(null);
   const [hideAdvice, setHideAdvice] = useState(false);
@@ -67,7 +68,7 @@ export default function TodayScreen() {
   const now = new Date();
   const hour = now.getHours();
   const hello = hour < 5 ? t('todayLate') : hour < 11 ? t('todayMorning') : hour < 14 ? t('todayNoon') : hour < 18 ? t('todayAfternoon') : t('todayEvening');
-  const date = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', weekday: 'long' }).format(now);
+  const date = formatDayLabel(now, language, 'long');
   const target = profile.targets.energyKcal;
   // NaN until the diary has loaded, so opening the app shows the total at once instead of counting up from zero.
   const largeText = useLargeText();
@@ -82,7 +83,7 @@ export default function TodayScreen() {
   const title = weeklyTitle(week, profile.targets, variety);
   const titleKey = WEEKLY_TITLE_KEYS[title.title];
   const days = periodDays(entries, foodIndex, 7);
-  const dayLabels = days.map((day) => new Intl.DateTimeFormat(locale, { weekday: 'narrow' }).format(new Date(`${day.dateKey}T12:00:00`)));
+  const dayLabels = days.map((day) => formatDayLabel(new Date(`${day.dateKey}T12:00:00`), language, 'narrow'));
   const mealName = (meal: MealType) => t(meal);
 
   // Slot-aware shortcuts: foods you usually eat at this meal first, then favourites and recents.
@@ -126,7 +127,7 @@ export default function TodayScreen() {
     const eaten = formatEnergy(eatenShown, profile.energyUnit, 0, language);
     const targetLabel = formatEnergy(target, profile.energyUnit, 0, language);
     const remain = formatEnergy(Math.abs(left), profile.energyUnit, 0, language);
-    const shortDate = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(now);
+    const shortDate = formatDayLabel(now, language, 'short');
     return <Screen>
       <StorageRecoveryBanner />
       <View style={styles.enTop}>
@@ -186,7 +187,7 @@ export default function TodayScreen() {
     <StorageRecoveryBanner />
     <View style={styles.header}>
       <View style={styles.flex}>
-        <Text style={[styles.greeting, zh && styles.greetingZh]}>{profile.firstName.trim() ? t('todayGreetingNamed', { hello, name: profile.firstName.trim() }) : hello}</Text>
+        <Text style={[styles.greeting, zh && styles.greetingZh]}>{profile.firstName.trim() ? t('todayGreetingNamed', { hello, name: displayFirstName(profile.firstName, language) }) : hello}</Text>
         <Text style={[styles.eyebrow, zh && styles.eyebrowZh]}>{date}</Text>
       </View>
       <Pressable onPress={() => router.push('/weekly')} accessibilityLabel={t('stackWeekly')}>{zh ? <OverviewBrandMark size={42} /> : <BrandMarkTile size={42} />}</Pressable>

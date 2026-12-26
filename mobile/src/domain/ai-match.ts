@@ -23,6 +23,12 @@ export function matchQuickLogFood(
     const candidates = ingredient.references.map(lookup).filter((food): food is Food => Boolean(food));
     return { best: ingredient.uncertain ? undefined : candidates[0], candidates, reference: true, uncertainTranscript: ingredient.uncertain };
   }
+  // In Australia "chips" is both hot chips and crisps: offer both, pick neither.
+  if (/^(?:hot\s+)?chips$/i.test(item.nameEn.trim()) || /^(?:hot\s+)?chips$/i.test(item.nameZh.trim())) {
+    const both = [...search('薯条').slice(0, 2), ...search('薯片').slice(0, 2)];
+    const candidates = both.filter((food, index) => both.findIndex((other) => other.id === food.id) === index);
+    if (candidates.length > 1) return { candidates, ambiguous: true };
+  }
   return matchCatalog(item, search);
 }
 

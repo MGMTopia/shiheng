@@ -21,6 +21,8 @@ export type AiMealItem = {
   note?: string;
   /** per100g is only a stand-in (no model, no catalog match): never log it as data. */
   placeholder?: boolean;
+  /** Set only when one sentence names two meals ("午餐一碗面，晚餐一碗饭"). */
+  meal?: MealType;
 };
 
 export type AiMealResult = { items: AiMealItem[]; meal?: MealType; summary?: string };
